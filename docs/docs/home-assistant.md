@@ -275,3 +275,53 @@ without the `complain`-mode-plus-audit-log process the official Home
 Assistant add-on template itself recommends risks breaking add-on startup
 outright, which is worse than a somewhat generous bootstrap profile in
 front of a tightly-scoped one for the actual long-running process.
+
+## Supervisor 2026.12 reduced default capabilities
+
+Supervisor 2026.12 stops granting `NET_RAW`, `MKNOD`, `AUDIT_WRITE` and
+`SETFCAP` to app containers on new installations unless the app lists them
+in `privileged`, and applies that to all installations no later than
+Supervisor 2027.05 (developer blog, "Apps will lose four default Linux
+capabilities", 2026-11-06). DynGlance requests none of them, and
+`config.yaml` is unchanged: the audit of 2026-12-03 found nothing that
+needs one. The security rating above does not change.
+
+The main evidence is the AppArmor profile. Neither the bootstrap profile
+`dynglance` nor the `dynglance_bin` profile for the running binary has a
+`capability` rule, and the only network rules are `inet`/`inet6` `stream`
+and `dgram` (no `raw` or `packet`). A profile that does not allow a
+capability already blocks it today, so dropping the four from the bounding
+set changes nothing for either process.
+
+| Capability | Result | Evidence |
+| --- | --- | --- |
+| `NET_RAW` | Not needed | No `SOCK_RAW`, ICMP or `ip4:` listener in the Go source. The `monitor` widget checks sites with HTTP requests (`internal/dynglance/widget-monitor.go`), not ping. The only other dials are TCP (`widget-reddit.go`) and the Docker unix socket. |
+| `MKNOD` | Not needed | No `mknod` in `run.sh` or either Dockerfile. |
+| `AUDIT_WRITE` | Not needed | No `sshd`, `su`, `login` or PAM in the image; `run.sh` `exec`s the binary directly as root. |
+| `SETFCAP` | Not needed | No `setcap` anywhere; the image adds only `tzdata` and `curl` to the Alpine base. |
+
+The multicast plugin deprecation (developer blog, "The multicast plugin is
+being deprecated", 2026-11-17) does not apply. DynGlance runs on the
+internal network and does no mDNS, SSDP or multicast discovery: the only
+multicast reference in the source is `isDisallowedIP` in
+`internal/dynglance/sse.go`, which rejects multicast addresses.
+
+Not verified: file capabilities on binaries in the built image. No
+Dockerfile sets one and `iputils` is not installed, but the image itself
+was not inspected. The device test below settles it. It has not been run.
+
+Device test (Supervisor 2026.09.3 or newer, `ha` CLI 5.1.0 or newer):
+
+1. Run
+   `ha supervisor options --feature-flag app_drop_net_raw=true --feature-flag app_reduced_capabilities=true`
+   and confirm both flags with `ha supervisor info`.
+2. Restart the app.
+3. In the container, `grep CapBnd /proc/1/status` should print
+   `00000000000405fb`, the post's value for an app that requests nothing,
+   which this app does. Bits 13 (`NET_RAW`), 27 (`MKNOD`), 29
+   (`AUDIT_WRITE`) and 31 (`SETFCAP`) must be clear.
+4. If `getcap` is available, `getcap -r /` should print nothing.
+5. Load a page with `monitor`, `server-stats`, `dns-stats` and a Home
+   Assistant `custom-api` widget, and watch the log for
+   `Operation not permitted`.
+6. To go back, set both flags to `false` and restart the app.

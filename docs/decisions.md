@@ -222,3 +222,19 @@ High; fixed by 0.62.0), `github.com/andybalholm/brotli` 1.0.6
 `golang.org/x/crypto`, `x/sys` and `x/text` with x/net as its minimum
 requirements. brotli and compress are indirect (pulled in by `utls`), and
 the build and test suite pass unchanged. No ignores for any of these.
+
+## 2026-12-03: no capability added for the Supervisor 2026.12 reduced default set
+
+`ha-addon/dynglance/config.yaml` and `apparmor.txt`. Supervisor 2026.12
+removes `NET_RAW`, `MKNOD`, `AUDIT_WRITE` and `SETFCAP` from the default
+capability set of app containers ("Apps will lose four default Linux
+capabilities", 2026-11-06); an app that needs one has to list it in
+`privileged`. The manifest has no `privileged` key and keeps none. Neither
+AppArmor profile grants any capability or a `raw`/`packet` network rule,
+so the four are already blocked today, and the Go source opens no raw
+socket (the `monitor` widget is HTTP-only). Rejected: requesting `NET_RAW`
+as a precaution, which would cost a rating point for a capability the
+profile denies anyway. The multicast plugin deprecation (2026-11-17) does
+not apply: the app does no mDNS or SSDP discovery. Evidence and the device
+test are in `docs/docs/home-assistant.md` under "Supervisor 2026.12
+reduced default capabilities". The device test has not been run.
