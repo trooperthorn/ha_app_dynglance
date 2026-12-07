@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -940,6 +941,55 @@ func (a *application) securityHeadersMiddleware(next http.Handler) http.Handler 
 	})
 }
 
+// Blocks cross-site writes such as a form POST to a widget action from another website. Browsers
+// always send Origin on unsafe methods; a request with neither Origin nor cookies is an API client.
+// Under HA Ingress the Supervisor proxy rewrites Host to the add-on's own address and carries the
+// browser-facing host in X-Forwarded-Host, so that value is accepted too. A cross-site page can't set
+// that header on a form or simple fetch, so accepting it doesn't reopen CSRF; see docs/decisions.md.
+func (a *application) sameOriginMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if !requestIsSameOrigin(r) {
+				http.Error(w, "cross-origin request rejected", http.StatusForbidden)
+				return
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func requestIsSameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		// No Origin and no cookies means an API client, not a browser.
+		return len(r.Cookies()) == 0
+	}
+
+	host := originHost(origin)
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, r.Host) {
+		return true
+	}
+
+	forwardedHost, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	forwardedHost = strings.TrimSpace(forwardedHost)
+	return forwardedHost != "" && strings.EqualFold(host, forwardedHost)
+}
+
+func originHost(origin string) string {
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return ""
+	}
+
+	return parsed.Host
+}
+
 func (a *application) isRequestHTTPS(r *http.Request) bool {
 	if a.Config.Server.HTTPS {
 		return true
@@ -1007,10 +1057,12 @@ func (a *application) server() (func() error, func() error) {
 	)
 
 	if a.Config.Server.CacheDir != "" {
-		cacheHandler := http.StripPrefix(
+		// Cached files are fetched from remote widget content and an SVG among them would
+		// otherwise run scripts on this origin when opened directly.
+		cacheHandler := sandboxedHandler(http.StripPrefix(
 			"/.cache",
 			fileServerWithCache(http.Dir(a.Config.Server.CacheDir), REMOTE_IMAGE_CACHE_DURATION),
-		)
+		))
 
 		if a.RequiresAuth {
 			mux.Handle("GET /.cache/{path...}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1064,7 +1116,7 @@ func (a *application) server() (func() error, func() error) {
 
 	server := http.Server{
 		Addr:              fmt.Sprintf("%s:%d", a.Config.Server.Host, a.Config.Server.Port),
-		Handler:           a.securityHeadersMiddleware(mux),
+		Handler:           a.securityHeadersMiddleware(a.sameOriginMiddleware(mux)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
