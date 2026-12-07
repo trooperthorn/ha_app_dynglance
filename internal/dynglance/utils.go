@@ -93,7 +93,6 @@ func maybeCopySliceWithoutZeroValues[T int | float64](values []T) []T {
 
 var urlSchemePattern = regexp.MustCompile(`^[a-z]+:\/\/`)
 
-
 // Widgets that authenticate through the query string (?token=, ?api_key=, ?X-Plex-Token=)
 // would otherwise leak the credential anywhere the URL is echoed back, such as fetch errors.
 var secretQueryParamPattern = regexp.MustCompile(`(?i)([?&][^=&\s"']*(?:token|key|secret|password|auth)[^=&\s"']*=)[^&\s"']*`)

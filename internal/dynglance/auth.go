@@ -127,7 +127,7 @@ func verifySessionToken(token string, secretBytes []byte, now time.Time) ([]byte
 		return nil, false, fmt.Errorf("signature does not match")
 	}
 
-	expiresTimestamp := int64(binary.LittleEndian.Uint64(timestampBytes))
+	expiresTimestamp := int64(binary.LittleEndian.Uint64(timestampBytes)) // #nosec G115 -- the HMAC check above means only server-issued expiries reach here
 	if now.Unix() > expiresTimestamp {
 		return nil, false, fmt.Errorf("token has expired")
 	}

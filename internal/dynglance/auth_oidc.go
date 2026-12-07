@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -180,7 +181,7 @@ func (a *application) handleOIDCCallback(w http.ResponseWriter, r *http.Request)
 	}
 
 	if a.oidcUsernameTaken(username) {
-		slog.Warn("OIDC username matches a password user, login refused", "username", username)
+		slog.Warn("OIDC username matches a password user, login refused", "username", strconv.Quote(username))
 		http.Redirect(w, r, baseURL+"/login?error=username_taken", http.StatusSeeOther) // #nosec G710 -- baseURL is effectiveBaseURL, which validates the Ingress header; see docs/decisions.md
 		return
 	}

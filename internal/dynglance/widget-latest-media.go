@@ -520,7 +520,6 @@ func (widget *latestMediaWidget) fetchJellyfinEmbyLatestFromParent(
 	return items, nil
 }
 
-
 func containsString(slice []string, s string) bool {
 	for _, v := range slice {
 		if v == s {

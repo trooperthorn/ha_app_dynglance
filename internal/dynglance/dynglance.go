@@ -64,7 +64,7 @@ type application struct {
 	oauth2Config *oauth2.Config
 	oidcSessions *sessionStore
 
-	todoStorage      *todoStorage
+	todoStorage       *todoStorage
 	todoListIDToPages map[string][]*page
 
 	sseMu                sync.RWMutex

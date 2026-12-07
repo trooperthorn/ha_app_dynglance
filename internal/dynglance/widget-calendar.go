@@ -60,11 +60,11 @@ type calendarReleaseCacheEntry struct {
 }
 
 type calendarWidget struct {
-	widgetBase             `yaml:",inline"`
-	FirstDayOfWeek         string                   `yaml:"first-day-of-week"`
-	FirstDay               int                      `yaml:"-"`
-	Frameless              bool                     `yaml:"frameless"`
-	Hosts                  []calendarReleaseService `yaml:"hosts"`
+	widgetBase     `yaml:",inline"`
+	FirstDayOfWeek string                   `yaml:"first-day-of-week"`
+	FirstDay       int                      `yaml:"-"`
+	Frameless      bool                     `yaml:"frameless"`
+	Hosts          []calendarReleaseService `yaml:"hosts"`
 
 	cachedHTML       template.HTML `yaml:"-"`
 	releasesInterval time.Duration `yaml:"-"`
