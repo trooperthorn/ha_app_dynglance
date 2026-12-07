@@ -65,7 +65,7 @@ type application struct {
 	oidcSessions *sessionStore
 
 	todoStorage      *todoStorage
-	todoListIDToPage map[string]*page
+	todoListIDToPages map[string][]*page
 
 	sseMu                sync.RWMutex
 	sseClients           map[*sseClient]struct{}
@@ -93,7 +93,7 @@ func newApplication(c *config) (*application, error) {
 		widgetToPage:       make(map[uint64]*page),
 		sseClients:         make(map[*sseClient]struct{}),
 		imageProxyURLs:     make(map[string]imageProxyInfo),
-		todoListIDToPage:   make(map[string]*page),
+		todoListIDToPages:  make(map[string][]*page),
 		failedAuthAttempts: make(map[string]*failedAuthAttempt),
 	}
 	config := &app.Config
@@ -344,7 +344,7 @@ func newApplication(c *config) (*application, error) {
 				switch v := w.(type) {
 				case *todoWidget:
 					if v.Storage == "server" && v.TodoID != "" {
-						app.todoListIDToPage[v.TodoID] = page
+						app.todoListIDToPages[v.TodoID] = append(app.todoListIDToPages[v.TodoID], page)
 					}
 				case *groupWidget:
 					collectTodoListIDs(v.Widgets)
@@ -879,13 +879,16 @@ const todoMaxBodyBytes = 1 << 20 // 1 MiB
 
 func (a *application) authorizeTodoRequest(w http.ResponseWriter, r *http.Request) (string, bool) {
 	listID := r.PathValue("listID")
-	pg, exists := a.todoListIDToPage[listID]
+	pages, exists := a.todoListIDToPages[listID]
 	if !exists {
 		a.handleNotFound(w, r)
 		return "", false
 	}
-	if a.handleAccessControl(w, r, pg, showUnauthorizedJSON) {
-		return "", false
+	// A list shared by several pages is only reachable by users allowed on all of them.
+	for _, pg := range pages {
+		if a.handleAccessControl(w, r, pg, showUnauthorizedJSON) {
+			return "", false
+		}
 	}
 	return listID, true
 }

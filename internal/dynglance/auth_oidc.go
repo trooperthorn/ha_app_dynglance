@@ -179,6 +179,12 @@ func (a *application) handleOIDCCallback(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	if a.oidcUsernameTaken(username) {
+		slog.Warn("OIDC username matches a password user, login refused", "username", username)
+		http.Redirect(w, r, baseURL+"/login?error=username_taken", http.StatusSeeOther) // #nosec G710 -- baseURL is effectiveBaseURL, which validates the Ingress header; see docs/decisions.md
+		return
+	}
+
 	groupsClaim := a.Config.Auth.OIDC.GroupsClaim
 	if groupsClaim == "" {
 		groupsClaim = "groups"
@@ -279,4 +285,9 @@ func extractGroupsClaim(claims map[string]interface{}, claimName string) []strin
 	}
 
 	return nil
+}
+
+// Usernames are shared by page access rules, so an IdP user must not take over a password user's name.
+func (a *application) oidcUsernameTaken(username string) bool {
+	return a.Config.Auth.Users[username] != nil && !a.Config.Auth.DisablePassword
 }
