@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -220,7 +219,7 @@ func (widget *torrentingWidget) qbLogin(ctx context.Context, host *TorrentingHos
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readLimited(resp.Body)
 	if err != nil {
 		return err
 	}

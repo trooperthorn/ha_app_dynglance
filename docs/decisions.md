@@ -238,3 +238,22 @@ profile denies anyway. The multicast plugin deprecation (2026-11-17) does
 not apply: the app does no mDNS or SSDP discovery. Evidence and the device
 test are in `docs/docs/home-assistant.md` under "Supervisor 2026.12
 reduced default capabilities". The device test has not been run.
+
+## 2026-12-07: upstream security sync, same-origin check accepts X-Forwarded-Host
+
+`internal/dynglance/dynglance.go` (`sameOriginMiddleware`). Ported the
+security fixes from Panonim/dynacat f1550b3, da844ef, 943e025, c20d17d
+and 4453208 (1c3f04f needed nothing: the fork's cookies already set
+Secure/HttpOnly/SameSite and use `effectiveBaseURL`). Upstream rejects
+unsafe-method requests whose Origin host differs from `r.Host`. Behind HA
+Ingress the Supervisor proxy dials the app at its container address, so
+`r.Host` is not the host the browser used, and the browser-facing host
+arrives in `X-Forwarded-Host`; upstream's check would reject every POST
+through Ingress. The fork also accepts an Origin equal to
+`X-Forwarded-Host`. That doesn't reopen CSRF: a cross-site form or simple
+fetch can't set `X-Forwarded-Host`, and through Ingress the Supervisor sets
+it to the real HA host, which an attacker's Origin won't match. Rejected:
+trusting any request carrying `X-Ingress-Path`, which a direct client can
+send. Session cookies are invalidated once by the new token format
+(64-bit expiry, credential-bound username hash, nonce). The Ingress path
+has not been tested on a device.

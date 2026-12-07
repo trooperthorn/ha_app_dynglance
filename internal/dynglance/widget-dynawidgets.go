@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -323,7 +322,7 @@ func dynawidgetsResolveTemplate(slug string, repo string) (templateContent strin
 		return "", "", nil, fmt.Errorf("fetching template: %d %s", templateResp.StatusCode, http.StatusText(templateResp.StatusCode))
 	}
 
-	bodyBytes, err := io.ReadAll(templateResp.Body)
+	bodyBytes, err := readLimited(templateResp.Body)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("reading template body: %w", err)
 	}

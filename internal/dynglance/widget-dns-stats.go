@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"log/slog"
 	"math"
 	"net/http"
@@ -638,7 +637,7 @@ func fetchPiholeSessionID(instanceURL string, client *http.Client, password stri
 	}
 	defer response.Body.Close()
 
-	body, err := io.ReadAll(response.Body)
+	body, err := readLimited(response.Body)
 	if err != nil {
 		return "", fmt.Errorf("reading authentication response: %v", err)
 	}
