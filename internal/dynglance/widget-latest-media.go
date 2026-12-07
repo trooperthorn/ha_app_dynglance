@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -521,19 +520,6 @@ func (widget *latestMediaWidget) fetchJellyfinEmbyLatestFromParent(
 	return items, nil
 }
 
-// stripAPIKeysFromError removes sensitive API keys from error messages
-func stripAPIKeysFromError(err error) string {
-	if err == nil {
-		return ""
-	}
-	errStr := err.Error()
-	// Strip api_key parameter from URLs
-	errStr = regexp.MustCompile(`api_key=[^&\s"']+`).ReplaceAllString(errStr, "api_key=***")
-	// Strip X-Plex-Token from URLs (if it appears in the error)
-	errStr = regexp.MustCompile(`X-Plex-Token=[^&\s"']+`).ReplaceAllString(errStr, "X-Plex-Token=***")
-	return errStr
-}
-
 func containsString(slice []string, s string) bool {
 	for _, v := range slice {
 		if v == s {
@@ -627,7 +613,7 @@ func (widget *latestMediaWidget) cacheImageURLs() {
 					// Failed to cache, use a proxy URL that doesn't expose the API key
 					item.CoverURL = fmt.Sprintf("/api/image-proxy/%s", hash)
 					if err != nil {
-						slog.Debug("failed to cache cover image, using proxy", "hash", hash, "error", stripAPIKeysFromError(err))
+						slog.Debug("failed to cache cover image, using proxy", "hash", hash, "error", redactedError(err))
 					}
 				}
 			} else {
@@ -656,7 +642,7 @@ func (widget *latestMediaWidget) cacheImageURLs() {
 					// Failed to cache, use a proxy URL that doesn't expose the API key
 					item.ThumbnailURL = fmt.Sprintf("/api/image-proxy/%s", hash)
 					if err != nil {
-						slog.Debug("failed to cache thumbnail image, using proxy", "hash", hash, "error", stripAPIKeysFromError(err))
+						slog.Debug("failed to cache thumbnail image, using proxy", "hash", hash, "error", redactedError(err))
 					}
 				}
 			} else {

@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"html/template"
 	"math"
@@ -92,6 +93,31 @@ func maybeCopySliceWithoutZeroValues[T int | float64](values []T) []T {
 
 var urlSchemePattern = regexp.MustCompile(`^[a-z]+:\/\/`)
 
+// Widgets that authenticate through the query string (?token=, ?api_key=, ?X-Plex-Token=)
+// would otherwise leak the credential anywhere the URL is echoed back, such as fetch errors.
+var secretQueryParamPattern = regexp.MustCompile(`(?i)([?&][^=&\s"']*(?:token|key|secret|password|auth)[^=&\s"']*=)[^&\s"']*`)
+
+func redactSecretQueryParams(value string) string {
+	if !strings.Contains(value, "=") {
+		return value
+	}
+
+	return secretQueryParamPattern.ReplaceAllString(value, "${1}redacted")
+}
+
+func redactedError(err error) error {
+	if err == nil {
+		return nil
+	}
+
+	redacted := redactSecretQueryParams(err.Error())
+	if redacted == err.Error() {
+		return err
+	}
+
+	return errors.New(redacted)
+}
+
 func stripURLScheme(url string) string {
 	return urlSchemePattern.ReplaceAllString(url, "")
 }
@@ -155,6 +181,13 @@ func fileServerWithCache(fs http.FileSystem, cacheDuration time.Duration) http.H
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", cacheControlValue)
 		server.ServeHTTP(w, r)
+	})
+}
+
+func sandboxedHandler(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "sandbox")
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -236,13 +269,6 @@ func hslToHex(h, s, l float64) string {
 		b = hueToRgb(p, q, h-1.0/3.0)
 	}
 
-	ir := int(math.Round(r * 255.0))
-	ig := int(math.Round(g * 255.0))
-	ib := int(math.Round(b * 255.0))
-
-	ir = int(math.Max(0, math.Min(255, float64(ir))))
-	ig = int(math.Max(0, math.Min(255, float64(ig))))
-	ib = int(math.Max(0, math.Min(255, float64(ib))))
-
-	return fmt.Sprintf("#%02x%02x%02x", ir, ig, ib)
+	return fmt.Sprintf("#%02x%02x%02x",
+		int(math.Round(r*255.0)), int(math.Round(g*255.0)), int(math.Round(b*255.0)))
 }

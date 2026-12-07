@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -27,8 +29,9 @@ const AUTH_RATE_LIMIT_MAX_ATTEMPTS = 5
 const AUTH_TOKEN_SECRET_LENGTH = 32
 const AUTH_USERNAME_HASH_LENGTH = 32
 const AUTH_SECRET_KEY_LENGTH = AUTH_TOKEN_SECRET_LENGTH + AUTH_USERNAME_HASH_LENGTH
-const AUTH_TIMESTAMP_LENGTH = 4 // uint32
-const AUTH_TOKEN_DATA_LENGTH = AUTH_USERNAME_HASH_LENGTH + AUTH_TIMESTAMP_LENGTH
+const AUTH_TIMESTAMP_LENGTH = 8
+const AUTH_TOKEN_NONCE_LENGTH = 16
+const AUTH_TOKEN_DATA_LENGTH = AUTH_USERNAME_HASH_LENGTH + AUTH_TIMESTAMP_LENGTH + AUTH_TOKEN_NONCE_LENGTH
 
 // How long the token will be valid for
 const AUTH_TOKEN_VALID_PERIOD = 14 * 24 * time.Hour // 14 days
@@ -55,20 +58,23 @@ type failedAuthAttempt struct {
 	first    time.Time
 }
 
-func generateSessionToken(username string, secret []byte, now time.Time) (string, error) {
+func generateSessionToken(usernameHash []byte, secret []byte, now time.Time) (string, error) {
 	if len(secret) != AUTH_SECRET_KEY_LENGTH {
 		return "", fmt.Errorf("secret key length is not %d bytes", AUTH_SECRET_KEY_LENGTH)
 	}
 
-	usernameHash, err := computeUsernameHash(username, secret)
-	if err != nil {
-		return "", err
+	if len(usernameHash) != AUTH_USERNAME_HASH_LENGTH {
+		return "", fmt.Errorf("username hash length is not %d bytes", AUTH_USERNAME_HASH_LENGTH)
 	}
 
 	data := make([]byte, AUTH_TOKEN_DATA_LENGTH)
 	copy(data, usernameHash)
 	expires := now.Add(AUTH_TOKEN_VALID_PERIOD).Unix()
-	binary.LittleEndian.PutUint32(data[AUTH_USERNAME_HASH_LENGTH:], uint32(expires)) // #nosec G115 -- a uint32 unix timestamp does not wrap until 2106, long past AUTH_TOKEN_VALID_PERIOD
+	binary.LittleEndian.PutUint64(data[AUTH_USERNAME_HASH_LENGTH:], uint64(expires)) // #nosec G115 -- a positive unix timestamp always fits
+	// The nonce keeps a login in the same second as a logout from reissuing the revoked token.
+	if _, err := rand.Read(data[AUTH_USERNAME_HASH_LENGTH+AUTH_TIMESTAMP_LENGTH:]); err != nil {
+		return "", err
+	}
 
 	h := hmac.New(sha256.New, secret[0:AUTH_TOKEN_SECRET_LENGTH])
 	h.Write(data)
@@ -80,19 +86,23 @@ func generateSessionToken(username string, secret []byte, now time.Time) (string
 	return encodedToken, nil
 }
 
-func computeUsernameHash(username string, secret []byte) ([]byte, error) {
+// Mixing in the credential invalidates old tokens whenever the password changes.
+func computeUsernameHash(username string, credential string, secret []byte) ([]byte, error) {
 	if len(secret) != AUTH_SECRET_KEY_LENGTH {
 		return nil, fmt.Errorf("secret key length is not %d bytes", AUTH_SECRET_KEY_LENGTH)
 	}
 
 	h := hmac.New(sha256.New, secret[AUTH_TOKEN_SECRET_LENGTH:])
 	h.Write([]byte(username))
+	h.Write([]byte{0})
+	h.Write([]byte(credential))
 
 	return h.Sum(nil), nil
 }
 
 func verifySessionToken(token string, secretBytes []byte, now time.Time) ([]byte, bool, error) {
-	tokenBytes, err := base64.StdEncoding.DecodeString(token)
+	// Strict rejects non-zero padding bits, so a revoked token can't be re-encoded into a string the denylist doesn't know.
+	tokenBytes, err := base64.StdEncoding.Strict().DecodeString(token)
 	if err != nil {
 		return nil, false, err
 	}
@@ -117,7 +127,7 @@ func verifySessionToken(token string, secretBytes []byte, now time.Time) ([]byte
 		return nil, false, fmt.Errorf("signature does not match")
 	}
 
-	expiresTimestamp := int64(binary.LittleEndian.Uint32(timestampBytes))
+	expiresTimestamp := int64(binary.LittleEndian.Uint64(timestampBytes)) // #nosec G115 -- the HMAC check above means only server-issued expiries reach here
 	if now.Unix() > expiresTimestamp {
 		return nil, false, fmt.Errorf("token has expired")
 	}
@@ -203,7 +213,7 @@ func (a *application) handleAuthenticationAttempt(w http.ResponseWriter, r *http
 	}
 
 	logAuthFailure := func() {
-		slog.Warn("Failed login attempt", "username", creds.Username, "ip", ip)
+		slog.Warn("Failed login attempt", "username", strconv.Quote(creds.Username), "ip", ip)
 	}
 
 	if len(creds.Username) == 0 || len(creds.Password) == 0 {
@@ -219,22 +229,15 @@ func (a *application) handleAuthenticationAttempt(w http.ResponseWriter, r *http
 		return
 	}
 
-	u, exists := a.Config.Auth.Users[creds.Username]
-	if !exists {
+	u := a.userWithPassword(creds.Username, creds.Password)
+	if u == nil {
 		logAuthFailure()
 		time.Sleep(waitOnFailure)
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
 
-	if err := bcrypt.CompareHashAndPassword(u.PasswordHash, []byte(creds.Password)); err != nil {
-		logAuthFailure()
-		time.Sleep(waitOnFailure)
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
-
-	token, err := generateSessionToken(creds.Username, a.authSecretKey, time.Now())
+	token, err := generateSessionToken(u.usernameHash, a.authSecretKey, time.Now())
 	if err != nil {
 		slog.Error("Could not compute session token during login attempt", "error", err)
 		time.Sleep(waitOnFailure)
@@ -244,9 +247,7 @@ func (a *application) handleAuthenticationAttempt(w http.ResponseWriter, r *http
 
 	a.setAuthSessionCookie(w, r, token, time.Now().Add(AUTH_TOKEN_VALID_PERIOD))
 
-	a.authAttemptsMu.Lock()
-	delete(a.failedAuthAttempts, ip)
-	a.authAttemptsMu.Unlock()
+	a.clearAuthRateLimit(ip)
 
 	redirect := a.takeLoginRedirect(w, r)
 	w.Header().Set("Content-Type", "application/json")
@@ -254,18 +255,63 @@ func (a *application) handleAuthenticationAttempt(w http.ResponseWriter, r *http
 	json.NewEncoder(w).Encode(map[string]string{"redirect": redirect})
 }
 
+// Unknown usernames still run bcrypt against a dummy hash so they take as long to reject as a wrong password.
+func (a *application) userWithPassword(username, password string) *user {
+	u, exists := a.Config.Auth.Users[username]
+	hash := a.Config.Auth.dummyPasswordHash
+	if exists {
+		hash = u.PasswordHash
+	}
+
+	if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil || !exists {
+		return nil
+	}
+
+	return u
+}
+
+// Logged-out password session tokens mapped to when they would expire anyway, shared across config reloads but not restarts.
+var revokedSessionTokens sync.Map
+var revokedSessionTokensPruned atomic.Int64
+
+func revokeSessionToken(token string) {
+	now := time.Now()
+	// The swap lets a single logout per minute do the pruning.
+	if last := revokedSessionTokensPruned.Load(); now.Unix()-last >= 60 && revokedSessionTokensPruned.CompareAndSwap(last, now.Unix()) {
+		revokedSessionTokens.Range(func(k, expires any) bool {
+			if now.After(expires.(time.Time)) {
+				revokedSessionTokens.Delete(k)
+			}
+			return true
+		})
+	}
+	revokedSessionTokens.Store(token, now.Add(AUTH_TOKEN_VALID_PERIOD))
+}
+
+func sessionTokenRevoked(token string) bool {
+	_, revoked := revokedSessionTokens.Load(token)
+	return revoked
+}
+
+// Drops the IP's counter after a successful login so valid callers are never throttled.
+func (a *application) clearAuthRateLimit(ip string) {
+	a.authAttemptsMu.Lock()
+	delete(a.failedAuthAttempts, ip)
+	a.authAttemptsMu.Unlock()
+}
+
 func (a *application) getAuthenticatedUser(w http.ResponseWriter, r *http.Request) *authenticatedUser {
 	// Check password session cookie
 	if a.PasswordEnabled && len(a.Config.Auth.Users) > 0 {
 		token, err := r.Cookie(AUTH_SESSION_COOKIE_NAME)
-		if err == nil && token.Value != "" {
+		if err == nil && token.Value != "" && !sessionTokenRevoked(token.Value) {
 			usernameHash, shouldRegenerate, err := verifySessionToken(token.Value, a.authSecretKey, time.Now())
 			if err == nil {
 				username, exists := a.usernameHashToUsername[string(usernameHash)]
 				if exists {
-					if _, exists = a.Config.Auth.Users[username]; exists {
+					if u, exists := a.Config.Auth.Users[username]; exists {
 						if shouldRegenerate {
-							newToken, err := generateSessionToken(username, a.authSecretKey, time.Now())
+							newToken, err := generateSessionToken(u.usernameHash, a.authSecretKey, time.Now())
 							if err != nil {
 								slog.Error("Could not compute session token during regeneration", "error", err)
 							} else {
@@ -353,25 +399,11 @@ func (a *application) canUserAccessPage(user *authenticatedUser, p *page) bool {
 func (a *application) handleAccessControl(w http.ResponseWriter, r *http.Request, p *page, fallback doWhenUnauthorized) bool {
 	user := a.getAuthenticatedUser(w, r)
 
-	pageHasRestrictions := len(p.AllowedUsers) > 0 || len(p.AllowedGroups) > 0
-	allowed := a.canUserAccessPage(user, p)
-
-	if allowed {
+	if a.canUserAccessPage(user, p) {
 		return false
 	}
 
-	if user == nil {
-		switch fallback {
-		case redirectToLogin:
-			a.redirectToLoginPage(w, r)
-		case showUnauthorizedJSON:
-			w.WriteHeader(http.StatusUnauthorized)
-			w.Write([]byte(`{"error": "Unauthorized"}`))
-		}
-		return true
-	}
-
-	if pageHasRestrictions {
+	if user != nil {
 		w.WriteHeader(http.StatusForbidden)
 		w.Write([]byte("Forbidden"))
 		return true
@@ -384,8 +416,8 @@ func (a *application) handleAccessControl(w http.ResponseWriter, r *http.Request
 		w.WriteHeader(http.StatusUnauthorized)
 		w.Write([]byte(`{"error": "Unauthorized"}`))
 	}
-	return true
 
+	return true
 }
 
 // Handles sending the appropriate response for an unauthorized request and returns true if the request was unauthorized
@@ -458,6 +490,13 @@ func (a *application) AnyAuthEnabled() bool {
 }
 
 func (a *application) handleLogoutRequest(w http.ResponseWriter, r *http.Request) {
+	// Only validly signed tokens are stored, so junk cookies can't grow the denylist.
+	if token, err := r.Cookie(AUTH_SESSION_COOKIE_NAME); err == nil && token.Value != "" {
+		if _, _, err := verifySessionToken(token.Value, a.authSecretKey, time.Now()); err == nil {
+			revokeSessionToken(token.Value)
+		}
+	}
+
 	a.setAuthSessionCookie(w, r, "", time.Now().Add(-1*time.Hour))
 
 	// Clear OIDC session if present

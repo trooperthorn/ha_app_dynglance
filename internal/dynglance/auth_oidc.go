@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -179,6 +180,12 @@ func (a *application) handleOIDCCallback(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	if a.oidcUsernameTaken(username) {
+		slog.Warn("OIDC username matches a password user, login refused", "username", strconv.Quote(username))
+		http.Redirect(w, r, baseURL+"/login?error=username_taken", http.StatusSeeOther) // #nosec G710 -- baseURL is effectiveBaseURL, which validates the Ingress header; see docs/decisions.md
+		return
+	}
+
 	groupsClaim := a.Config.Auth.OIDC.GroupsClaim
 	if groupsClaim == "" {
 		groupsClaim = "groups"
@@ -228,13 +235,14 @@ func (a *application) handleOIDCCallback(w http.ResponseWriter, r *http.Request)
 		CreatedAt: time.Now(),
 	})
 
+	// Strict would not survive the redirect back from the provider.
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure/SameSite/HttpOnly are all set; gosec can't verify a non-literal Secure value
 		Name:     OIDC_SESSION_COOKIE_NAME,
 		Value:    sessionID,
 		Expires:  time.Now().Add(OIDC_SESSION_VALID_PERIOD),
 		Secure:   a.isRequestHTTPS(r),
 		Path:     baseURL + "/",
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		HttpOnly: true,
 	})
 
@@ -278,4 +286,9 @@ func extractGroupsClaim(claims map[string]interface{}, claimName string) []strin
 	}
 
 	return nil
+}
+
+// Usernames are shared by page access rules, so an IdP user must not take over a password user's name.
+func (a *application) oidcUsernameTaken(username string) bool {
+	return a.Config.Auth.Users[username] != nil && !a.Config.Auth.DisablePassword
 }

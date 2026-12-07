@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,8 +64,8 @@ type application struct {
 	oauth2Config *oauth2.Config
 	oidcSessions *sessionStore
 
-	todoStorage      *todoStorage
-	todoListIDToPage map[string]*page
+	todoStorage       *todoStorage
+	todoListIDToPages map[string][]*page
 
 	sseMu                sync.RWMutex
 	sseClients           map[*sseClient]struct{}
@@ -92,7 +93,7 @@ func newApplication(c *config) (*application, error) {
 		widgetToPage:       make(map[uint64]*page),
 		sseClients:         make(map[*sseClient]struct{}),
 		imageProxyURLs:     make(map[string]imageProxyInfo),
-		todoListIDToPage:   make(map[string]*page),
+		todoListIDToPages:  make(map[string][]*page),
 		failedAuthAttempts: make(map[string]*failedAuthAttempt),
 	}
 	config := &app.Config
@@ -125,12 +126,22 @@ func newApplication(c *config) (*application, error) {
 		app.PasswordEnabled = true
 		app.usernameHashToUsername = make(map[string]string)
 
+		// Unknown usernames are checked against a dummy hash of the slowest configured cost.
+		dummyCost := 0
+
 		for username := range config.Auth.Users {
 			user := config.Auth.Users[username]
-			usernameHash, err := computeUsernameHash(username, app.authSecretKey)
+
+			credential := user.PasswordHashString
+			if credential == "" {
+				credential = user.Password
+			}
+
+			usernameHash, err := computeUsernameHash(username, credential, app.authSecretKey)
 			if err != nil {
 				return nil, fmt.Errorf("computing username hash for user %s: %v", username, err)
 			}
+			user.usernameHash = usernameHash
 			app.usernameHashToUsername[string(usernameHash)] = username
 
 			if user.PasswordHashString != "" {
@@ -145,7 +156,17 @@ func newApplication(c *config) (*application, error) {
 				user.Password = ""
 				user.PasswordHash = hashedPassword
 			}
+
+			if cost, err := bcrypt.Cost(user.PasswordHash); err == nil && cost > dummyCost {
+				dummyCost = cost
+			}
 		}
+
+		dummyPasswordHash, err := bcrypt.GenerateFromPassword([]byte("dummy"), ternary(dummyCost > 0, dummyCost, bcrypt.DefaultCost))
+		if err != nil {
+			return nil, fmt.Errorf("hashing dummy password: %v", err)
+		}
+		config.Auth.dummyPasswordHash = dummyPasswordHash
 	}
 
 	if config.ConfigUpload.Enabled {
@@ -323,7 +344,7 @@ func newApplication(c *config) (*application, error) {
 				switch v := w.(type) {
 				case *todoWidget:
 					if v.Storage == "server" && v.TodoID != "" {
-						app.todoListIDToPage[v.TodoID] = page
+						app.todoListIDToPages[v.TodoID] = append(app.todoListIDToPages[v.TodoID], page)
 					}
 				case *groupWidget:
 					collectTodoListIDs(v.Widgets)
@@ -704,40 +725,40 @@ func (a *application) handlePageContentRequest(w http.ResponseWriter, r *http.Re
 	w.Write(responseBytes.Bytes())
 }
 
-func (a *application) addressOfRequest(r *http.Request) string {
-	remoteAddrWithoutPort := func() string {
-		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-			return host
+func remoteAddrWithoutPort(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func (a *application) ipIsTrustedProxy(ipStr string) bool {
+	ip := net.ParseIP(strings.TrimSpace(ipStr))
+	if ip == nil {
+		return false
+	}
+	for _, n := range a.Config.Server.trustedProxyNets {
+		if n.Contains(ip) {
+			return true
 		}
-		return r.RemoteAddr
 	}
+	return false
+}
 
-	if !a.Config.Server.Proxied {
-		return remoteAddrWithoutPort()
-	}
+// Without trusted-proxies there is nothing to check the peer against.
+func (a *application) requestCameThroughTrustedProxy(r *http.Request) bool {
+	return len(a.Config.Server.trustedProxyNets) == 0 || a.ipIsTrustedProxy(remoteAddrWithoutPort(r))
+}
 
-	remote := remoteAddrWithoutPort()
-	trustedNets := a.Config.Server.trustedProxyNets
+// Without a trusted-proxies allow-list, honoring XFF would let clients spoof.
+func (a *application) addressOfRequest(r *http.Request) string {
+	remote := remoteAddrWithoutPort(r)
 
-	// Without a trusted-proxies allow-list, honoring XFF would let clients spoof.
-	if len(trustedNets) == 0 {
+	if !a.Config.Server.Proxied || len(a.Config.Server.trustedProxyNets) == 0 {
 		return remote
 	}
 
-	ipIsTrusted := func(ipStr string) bool {
-		ip := net.ParseIP(strings.TrimSpace(ipStr))
-		if ip == nil {
-			return false
-		}
-		for _, n := range trustedNets {
-			if n.Contains(ip) {
-				return true
-			}
-		}
-		return false
-	}
-
-	if !ipIsTrusted(remote) {
+	if !a.ipIsTrustedProxy(remote) {
 		return remote
 	}
 
@@ -753,7 +774,7 @@ func (a *application) addressOfRequest(r *http.Request) string {
 		if candidate == "" {
 			continue
 		}
-		if ipIsTrusted(candidate) {
+		if a.ipIsTrustedProxy(candidate) {
 			continue
 		}
 		return candidate
@@ -798,7 +819,10 @@ func (a *application) handleWidgetContentRequest(w http.ResponseWriter, r *http.
 	page.mu.Lock()
 	defer page.mu.Unlock()
 
-	widget.update(context.Background())
+	// Only refresh when the widget is due (or still lazy), so callers can't force upstream fetches.
+	if now := time.Now(); widget.requiresUpdate(&now) || widget.IsLazyLoad() {
+		widget.update(context.Background())
+	}
 
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -832,6 +856,9 @@ func (a *application) handleWidgetActionRequest(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	page.mu.Lock()
+	defer page.mu.Unlock()
+
 	widget.handleRequest(w, r)
 }
 
@@ -852,13 +879,16 @@ const todoMaxBodyBytes = 1 << 20 // 1 MiB
 
 func (a *application) authorizeTodoRequest(w http.ResponseWriter, r *http.Request) (string, bool) {
 	listID := r.PathValue("listID")
-	pg, exists := a.todoListIDToPage[listID]
+	pages, exists := a.todoListIDToPages[listID]
 	if !exists {
 		a.handleNotFound(w, r)
 		return "", false
 	}
-	if a.handleAccessControl(w, r, pg, showUnauthorizedJSON) {
-		return "", false
+	// A list shared by several pages is only reachable by users allowed on all of them.
+	for _, pg := range pages {
+		if a.handleAccessControl(w, r, pg, showUnauthorizedJSON) {
+			return "", false
+		}
 	}
 	return listID, true
 }
@@ -910,10 +940,8 @@ func (a *application) handleTodoSave(w http.ResponseWriter, r *http.Request) {
 
 func (a *application) securityHeadersMiddleware(next http.Handler) http.Handler {
 	frameAncestors := "'self'"
-	xFrameOptions := "SAMEORIGIN"
 	if len(a.Config.Server.AllowedEmbedHosts) > 0 {
 		frameAncestors = "'self' " + strings.Join(a.Config.Server.AllowedEmbedHosts, " ")
-		xFrameOptions = "ALLOW-FROM " + strings.Join(a.Config.Server.AllowedEmbedHosts, " ")
 	}
 	csp := "default-src 'self'; " +
 		"img-src 'self' data: blob: https: http:; " +
@@ -930,7 +958,10 @@ func (a *application) securityHeadersMiddleware(next http.Handler) http.Handler 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("X-Frame-Options", xFrameOptions)
+		// Only the default case is expressible in this header, embed hosts are covered by frame-ancestors.
+		if len(a.Config.Server.AllowedEmbedHosts) == 0 {
+			h.Set("X-Frame-Options", "SAMEORIGIN")
+		}
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Content-Security-Policy", csp)
 		if a.Config.Server.HTTPS || a.isRequestHTTPS(r) {
@@ -940,6 +971,55 @@ func (a *application) securityHeadersMiddleware(next http.Handler) http.Handler 
 	})
 }
 
+// Blocks cross-site writes such as a form POST to a widget action from another website. Browsers
+// always send Origin on unsafe methods; a request with neither Origin nor cookies is an API client.
+// Under HA Ingress the Supervisor proxy rewrites Host to the add-on's own address and carries the
+// browser-facing host in X-Forwarded-Host, so that value is accepted too. A cross-site page can't set
+// that header on a form or simple fetch, so accepting it doesn't reopen CSRF; see docs/decisions.md.
+func (a *application) sameOriginMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			if !requestIsSameOrigin(r) {
+				http.Error(w, "cross-origin request rejected", http.StatusForbidden)
+				return
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func requestIsSameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		// No Origin and no cookies means an API client, not a browser.
+		return len(r.Cookies()) == 0
+	}
+
+	host := originHost(origin)
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, r.Host) {
+		return true
+	}
+
+	forwardedHost, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Host"), ",")
+	forwardedHost = strings.TrimSpace(forwardedHost)
+	return forwardedHost != "" && strings.EqualFold(host, forwardedHost)
+}
+
+func originHost(origin string) string {
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return ""
+	}
+
+	return parsed.Host
+}
+
 func (a *application) isRequestHTTPS(r *http.Request) bool {
 	if a.Config.Server.HTTPS {
 		return true
@@ -947,7 +1027,7 @@ func (a *application) isRequestHTTPS(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
 	}
-	if a.Config.Server.Proxied {
+	if a.Config.Server.Proxied && a.requestCameThroughTrustedProxy(r) {
 		return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 	}
 	return false
@@ -1007,10 +1087,12 @@ func (a *application) server() (func() error, func() error) {
 	)
 
 	if a.Config.Server.CacheDir != "" {
-		cacheHandler := http.StripPrefix(
+		// Cached files are fetched from remote widget content and an SVG among them would
+		// otherwise run scripts on this origin when opened directly.
+		cacheHandler := sandboxedHandler(http.StripPrefix(
 			"/.cache",
 			fileServerWithCache(http.Dir(a.Config.Server.CacheDir), REMOTE_IMAGE_CACHE_DURATION),
-		)
+		))
 
 		if a.RequiresAuth {
 			mux.Handle("GET /.cache/{path...}", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1064,7 +1146,7 @@ func (a *application) server() (func() error, func() error) {
 
 	server := http.Server{
 		Addr:              fmt.Sprintf("%s:%d", a.Config.Server.Host, a.Config.Server.Port),
-		Handler:           a.securityHeadersMiddleware(mux),
+		Handler:           a.securityHeadersMiddleware(a.sameOriginMiddleware(mux)),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}

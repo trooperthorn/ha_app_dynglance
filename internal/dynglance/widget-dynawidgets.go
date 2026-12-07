@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -23,7 +22,7 @@ const dynawidgetsDefaultRepo = "main"
 const dynawidgetsAssetsDir = "/app/assets/dynawidgets"
 
 var dynawidgetsSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
-var dynawidgetsRepoPattern = regexp.MustCompile(`^[a-zA-Z0-9._/-]{1,64}$`)
+var dynawidgetsRepoPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 var dynawidgetsTemplateHost = "raw.githubusercontent.com"
 
 type dynawidgetsWidget struct {
@@ -190,13 +189,8 @@ func dynawidgetsParseTemplate(raw string) (templateContent string, required *dyn
 		return templateContent, nil
 	}
 
-	expanded, err := parseConfigVariables([]byte(requiredRaw))
-	if err != nil {
-		slog.Error("Failed to expand variables in dynawidget required section", "error", err)
-		return templateContent, nil
-	}
-	requiredRaw = string(expanded)
-
+	// Deliberately not run through parseConfigVariables: this block comes from a remote
+	// template, and expanding ${...} there would hand it the host's env vars and secret files.
 	required = &dynawidgetsRequired{}
 	if err := yaml.Unmarshal([]byte(requiredRaw), required); err != nil {
 		slog.Error("Failed to parse dynawidget required section", "error", err)
@@ -328,7 +322,7 @@ func dynawidgetsResolveTemplate(slug string, repo string) (templateContent strin
 		return "", "", nil, fmt.Errorf("fetching template: %d %s", templateResp.StatusCode, http.StatusText(templateResp.StatusCode))
 	}
 
-	bodyBytes, err := io.ReadAll(templateResp.Body)
+	bodyBytes, err := readLimited(templateResp.Body)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("reading template body: %w", err)
 	}

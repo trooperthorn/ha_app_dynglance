@@ -18,9 +18,17 @@ type sseClient struct {
 	user *authenticatedUser
 }
 
+// Dropped once full, widgets re-register their images on the next update.
+const imageProxyMaxEntries = 10000
+
 func (a *application) registerImageProxy(hash string, url string, allowInsecure bool) {
 	a.imageProxyMu.Lock()
 	defer a.imageProxyMu.Unlock()
+
+	if len(a.imageProxyURLs) >= imageProxyMaxEntries {
+		clear(a.imageProxyURLs)
+	}
+
 	a.imageProxyURLs[hash] = imageProxyInfo{URL: url, AllowInsecure: allowInsecure}
 }
 
@@ -31,7 +39,7 @@ func (a *application) getImageProxyInfo(hash string) (imageProxyInfo, bool) {
 	return info, ok
 }
 
-func validateImageProxyURL(rawURL string) error {
+func validatePublicFetchURL(rawURL string) error {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return err
@@ -87,13 +95,12 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := validateImageProxyURL(info.URL); err != nil {
+	if err := validatePublicFetchURL(info.URL); err != nil {
 		http.Error(w, "Forbidden URL", http.StatusForbidden)
 		return
 	}
 
-	// Fetch the image using the stored URL with the appropriate client
-	client := ternary(info.AllowInsecure, defaultInsecureHTTPClient, defaultHTTPClient)
+	client := ternary(info.AllowInsecure, publicOnlyInsecureHTTPClient, publicOnlyHTTPClient)
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, info.URL, nil)
 	if err != nil {
 		http.Error(w, "Failed to fetch image", http.StatusInternalServerError)
@@ -116,15 +123,21 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 	}
 
 	// Set appropriate headers for the response
-	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+	// The proxied URL comes from remote widget content, so reflecting its content type would
+	// let an upstream serve HTML from this origin.
+	contentType := resp.Header.Get("Content-Type")
+	if extensionFromContentType(contentType) == "" {
+		http.Error(w, "Not an image", http.StatusUnsupportedMediaType)
+		return
+	}
+
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "public, max-age=2592000, immutable") // 30 days
 	w.WriteHeader(http.StatusOK)
 
-	// Stream the image to the client
-	if _, err := io.Copy(w, resp.Body); err != nil {
-		// Error writing response, client may have disconnected
-		return
-	}
+	// Stream the image to the client, bounded like every other upstream body
+	io.Copy(w, io.LimitReader(resp.Body, maxResponseBytes))
 }
 
 func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +207,7 @@ func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *
 	}
 	setBrowserUserAgentHeader(req)
 
-	resp, err := defaultHTTPClient.Do(req)
+	resp, err := publicOnlyHTTPClient.Do(req)
 	if err != nil {
 		http.Error(w, "Failed to fetch suggestions", http.StatusBadGateway)
 		return
@@ -202,7 +215,7 @@ func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *
 	defer resp.Body.Close()
 
 	w.WriteHeader(http.StatusOK)
-	io.Copy(w, resp.Body)
+	io.Copy(w, io.LimitReader(resp.Body, maxResponseBytes))
 }
 
 func (a *application) handleSSEUpdates(w http.ResponseWriter, r *http.Request) {
@@ -239,7 +252,7 @@ func (a *application) handleSSEUpdates(w http.ResponseWriter, r *http.Request) {
 	a.sseRegisterClient(client)
 	defer a.sseUnregisterClient(client)
 
-	authRecheck := time.NewTicker(60 * time.Second)
+	authRecheck := time.NewTicker(15 * time.Second)
 	defer authRecheck.Stop()
 
 	for {

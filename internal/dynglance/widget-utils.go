@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"regexp"
@@ -47,6 +48,24 @@ var (
 
 const defaultClientTimeout = 5 * time.Second
 
+// Upstreams are not trusted to stop sending, so every buffered response body is bounded.
+const maxResponseBytes = 16 << 20
+
+var errResponseTooLarge = errors.New("response exceeds the maximum size of 16MB")
+
+func readLimited(body io.Reader) ([]byte, error) {
+	contents, err := io.ReadAll(io.LimitReader(body, maxResponseBytes+1))
+	if err != nil {
+		return nil, err
+	}
+
+	if len(contents) > maxResponseBytes {
+		return nil, errResponseTooLarge
+	}
+
+	return contents, nil
+}
+
 var defaultHTTPClient = &http.Client{
 	Transport: &http.Transport{
 		MaxIdleConnsPerHost: 10,
@@ -65,6 +84,27 @@ var defaultInsecureHTTPClient = &http.Client{
 		Proxy:           http.ProxyFromEnvironment,
 	},
 }
+
+// Re-checks every hop so a public host cannot redirect the fetch to a private address.
+func checkPublicRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+
+	return validatePublicFetchURL(req.URL.String())
+}
+
+func newPublicOnlyHTTPClient(base *http.Client) *http.Client {
+	return &http.Client{
+		Transport:     base.Transport,
+		Timeout:       defaultClientTimeout,
+		CheckRedirect: checkPublicRedirect,
+	}
+}
+
+var publicOnlyHTTPClient = newPublicOnlyHTTPClient(defaultHTTPClient)
+
+var publicOnlyInsecureHTTPClient = newPublicOnlyHTTPClient(defaultInsecureHTTPClient)
 
 type requestDoer interface {
 	Do(*http.Request) (*http.Response, error)

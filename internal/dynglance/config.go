@@ -49,6 +49,8 @@ type config struct {
 		DisablePassword bool             `yaml:"disable-password"`
 		Users           map[string]*user `yaml:"users"`
 		OIDC            *oidcConfig      `yaml:"oidc"`
+
+		dummyPasswordHash []byte
 	} `yaml:"auth"`
 
 	// ConfigUpload gates /config-upload (replace dynglance.yml or add an $include), independent of viewer auth.
@@ -105,6 +107,7 @@ type user struct {
 	Password           string `yaml:"password"`
 	PasswordHashString string `yaml:"password-hash"`
 	PasswordHash       []byte `yaml:"-"`
+	usernameHash       []byte `yaml:"-"`
 }
 
 type page struct {
