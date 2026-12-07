@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,15 +47,9 @@ type sharedFetcher struct {
 
 var globalSharedFetcher = &sharedFetcher{entries: make(map[string]*sharedFetchEntry)}
 
-// sharedFetchRelevantHeaders are folded into the cache key so requests that
-// differ in auth, content negotiation or conditional state never share.
-var sharedFetchRelevantHeaders = []string{
-	"Authorization",
-	"Accept",
-	"Content-Type",
-	"If-None-Match",
-	"If-Modified-Since",
-}
+// Every header except these is folded into the cache key, so requests that differ in
+// credentials (Authorization, X-Api-Key, ...) or negotiation never share a response.
+var sharedFetchIgnoredHeaders = []string{"User-Agent"}
 
 func sharedFetchKey(client requestDoer, req *http.Request) string {
 	var b strings.Builder
@@ -67,9 +62,19 @@ func sharedFetchKey(client requestDoer, req *http.Request) string {
 	// insecure TLS, reddit uTLS, per widget proxy) must never share a response.
 	b.WriteString(fmt.Sprintf("%p", client))
 
-	for _, h := range sharedFetchRelevantHeaders {
+	names := make([]string, 0, len(req.Header))
+	for name := range req.Header {
+		if !slices.Contains(sharedFetchIgnoredHeaders, name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+
+	for _, name := range names {
 		b.WriteByte(0)
-		b.WriteString(req.Header.Get(h))
+		b.WriteString(name)
+		b.WriteByte(0)
+		b.WriteString(strings.Join(req.Header.Values(name), ","))
 	}
 
 	return hashString(b.String())
