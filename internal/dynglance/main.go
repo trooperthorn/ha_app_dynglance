@@ -1,12 +1,16 @@
 package dynglance
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -52,7 +56,12 @@ func Main() int {
 			return 1
 		}
 
-		if err := serveApp(options.configPath); err != nil {
+		// The HA add-on runs this binary as PID 1 (init: false, run.sh execs it), so it
+		// has to handle the Supervisor's SIGTERM itself to stop cleanly with exit code 0.
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+
+		if err := serveApp(ctx, options.configPath); err != nil {
 			fmt.Println(err)
 			return 1
 		}
@@ -141,13 +150,25 @@ func resolveConfigPath(primaryPath string) string {
 	return primaryPath
 }
 
-func serveApp(configPath string) error {
+func serveApp(ctx context.Context, configPath string) error {
 	exitChannel := make(chan struct{})
+	var exitErr error
 	hadValidConfigOnStartup := false
+
+	// stopServer is set from the server goroutine and read on reload and shutdown.
+	var stopServerMu sync.Mutex
 	var stopServer func() error
+	callStopServer := func() error {
+		stopServerMu.Lock()
+		defer stopServerMu.Unlock()
+		if stopServer == nil {
+			return nil
+		}
+		return stopServer()
+	}
 
 	onChange := func(newContents []byte) {
-		if stopServer != nil {
+		if hadValidConfigOnStartup {
 			slog.Info("Config file changed, reloading")
 		}
 
@@ -178,15 +199,15 @@ func serveApp(configPath string) error {
 			hadValidConfigOnStartup = true
 		}
 
-		if stopServer != nil {
-			if err := stopServer(); err != nil {
-				slog.Error("Error while trying to stop server", "error", err)
-			}
+		if err := callStopServer(); err != nil {
+			slog.Error("Error while trying to stop server", "error", err)
 		}
 
 		go func() {
-			var startServer func() error
-			startServer, stopServer = app.server()
+			startServer, stop := app.server()
+			stopServerMu.Lock()
+			stopServer = stop
+			stopServerMu.Unlock()
 
 			if err := startServer(); err != nil {
 				slog.Error("Failed to start server", "error", err)
@@ -220,14 +241,29 @@ func serveApp(configPath string) error {
 		}
 		app.ConfigPath = configPath
 
-		startServer, _ := app.server()
-		if err := startServer(); err != nil {
-			return fmt.Errorf("starting server: %w", err)
-		}
+		startServer, stop := app.server()
+		stopServerMu.Lock()
+		stopServer = stop
+		stopServerMu.Unlock()
+
+		go func() {
+			if err := startServer(); err != nil {
+				exitErr = fmt.Errorf("starting server: %w", err)
+				close(exitChannel)
+			}
+		}()
 	}
 
-	<-exitChannel
-	return nil
+	select {
+	case <-exitChannel:
+		return exitErr
+	case <-ctx.Done():
+		slog.Info("Shutting down")
+		if err := callStopServer(); err != nil {
+			slog.Error("Error while trying to stop server", "error", err)
+		}
+		return nil
+	}
 }
 
 func serveUpdateNoticeIfConfigLocationNotMigrated(configPath string) bool {

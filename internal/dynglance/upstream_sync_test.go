@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
 func TestSessionTokensAreUniqueAndRevocable(t *testing.T) {
@@ -130,5 +131,31 @@ func TestReadLimited(t *testing.T) {
 	}
 	if b, err := readLimited(strings.NewReader("ok")); err != nil || string(b) != "ok" {
 		t.Fatalf("small body: %q %v", b, err)
+	}
+}
+
+func TestMonitorRequiresSiteURL(t *testing.T) {
+	cases := map[string]struct {
+		yaml    string
+		wantErr bool
+	}{
+		"missing url":    {"sites:\n  - title: No URL\n", true},
+		"url":            {"sites:\n  - title: Ok\n    url: https://example.com\n", false},
+		"check-url only": {"sites:\n  - title: Ok\n    check-url: http://10.0.0.2/health\n", false},
+		"method, no url": {"sites:\n  - title: Bad\n    method: HEAD\n", true},
+		"bad method":     {"sites:\n  - title: Bad\n    url: https://example.com\n    method: DELETE\n", true},
+	}
+
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			var widget monitorWidget
+			if err := yaml.Unmarshal([]byte(c.yaml), &widget); err != nil {
+				t.Fatal(err)
+			}
+			err := widget.initialize()
+			if (err != nil) != c.wantErr {
+				t.Fatalf("initialize() error = %v, wantErr %v", err, c.wantErr)
+			}
+		})
 	}
 }

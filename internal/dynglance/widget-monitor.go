@@ -21,7 +21,7 @@ var (
 
 type monitorWidget struct {
 	widgetBase `yaml:",inline"`
-	Frameless  bool   `yaml:"frameless"`
+	Frameless  bool `yaml:"frameless"`
 	Sites      []struct {
 		*SiteStatusRequest `yaml:",inline"`
 		Status             *siteStatus     `yaml:"-"`
@@ -55,7 +55,11 @@ func (widget *monitorWidget) initialize() error {
 
 	for i := range widget.Sites {
 		req := widget.Sites[i].SiteStatusRequest
-		if req == nil || req.Method == "" {
+		// A site without url or check-url used to pass here and crash on the first fetch.
+		if req == nil || req.statusURL() == "" {
+			return fmt.Errorf("site %q: url is required", widget.Sites[i].Title)
+		}
+		if req.Method == "" {
 			continue
 		}
 		method := strings.ToUpper(req.Method)
@@ -188,6 +192,14 @@ type siteStatus struct {
 	TimedOut     bool
 	ResponseTime time.Duration
 	Error        error
+}
+
+func (statusRequest *SiteStatusRequest) statusURL() string {
+	if statusRequest.CheckURL != "" {
+		return statusRequest.CheckURL
+	}
+
+	return statusRequest.DefaultURL
 }
 
 func fetchSiteStatusTask(statusRequest *SiteStatusRequest) (siteStatus, error) {
