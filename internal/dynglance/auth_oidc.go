@@ -228,13 +228,14 @@ func (a *application) handleOIDCCallback(w http.ResponseWriter, r *http.Request)
 		CreatedAt: time.Now(),
 	})
 
+	// Strict would not survive the redirect back from the provider.
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure/SameSite/HttpOnly are all set; gosec can't verify a non-literal Secure value
 		Name:     OIDC_SESSION_COOKIE_NAME,
 		Value:    sessionID,
 		Expires:  time.Now().Add(OIDC_SESSION_VALID_PERIOD),
 		Secure:   a.isRequestHTTPS(r),
 		Path:     baseURL + "/",
-		SameSite: http.SameSiteStrictMode,
+		SameSite: http.SameSiteLaxMode,
 		HttpOnly: true,
 	})
 

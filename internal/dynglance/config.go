@@ -105,6 +105,7 @@ type user struct {
 	Password           string `yaml:"password"`
 	PasswordHashString string `yaml:"password-hash"`
 	PasswordHash       []byte `yaml:"-"`
+	usernameHash       []byte `yaml:"-"`
 }
 
 type page struct {

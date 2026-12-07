@@ -18,9 +18,17 @@ type sseClient struct {
 	user *authenticatedUser
 }
 
+// Dropped once full, widgets re-register their images on the next update.
+const imageProxyMaxEntries = 10000
+
 func (a *application) registerImageProxy(hash string, url string, allowInsecure bool) {
 	a.imageProxyMu.Lock()
 	defer a.imageProxyMu.Unlock()
+
+	if len(a.imageProxyURLs) >= imageProxyMaxEntries {
+		clear(a.imageProxyURLs)
+	}
+
 	a.imageProxyURLs[hash] = imageProxyInfo{URL: url, AllowInsecure: allowInsecure}
 }
 
@@ -92,8 +100,7 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// Fetch the image using the stored URL with the appropriate client
-	client := ternary(info.AllowInsecure, defaultInsecureHTTPClient, defaultHTTPClient)
+	client := ternary(info.AllowInsecure, publicOnlyInsecureHTTPClient, publicOnlyHTTPClient)
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, info.URL, nil)
 	if err != nil {
 		http.Error(w, "Failed to fetch image", http.StatusInternalServerError)
@@ -129,11 +136,8 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 	w.Header().Set("Cache-Control", "public, max-age=2592000, immutable") // 30 days
 	w.WriteHeader(http.StatusOK)
 
-	// Stream the image to the client
-	if _, err := io.Copy(w, resp.Body); err != nil {
-		// Error writing response, client may have disconnected
-		return
-	}
+	// Stream the image to the client, bounded like every other upstream body
+	io.Copy(w, io.LimitReader(resp.Body, maxResponseBytes))
 }
 
 func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *http.Request) {
@@ -203,7 +207,7 @@ func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *
 	}
 	setBrowserUserAgentHeader(req)
 
-	resp, err := defaultHTTPClient.Do(req)
+	resp, err := publicOnlyHTTPClient.Do(req)
 	if err != nil {
 		http.Error(w, "Failed to fetch suggestions", http.StatusBadGateway)
 		return
@@ -211,7 +215,7 @@ func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *
 	defer resp.Body.Close()
 
 	w.WriteHeader(http.StatusOK)
-	io.Copy(w, resp.Body)
+	io.Copy(w, io.LimitReader(resp.Body, maxResponseBytes))
 }
 
 func (a *application) handleSSEUpdates(w http.ResponseWriter, r *http.Request) {
@@ -248,7 +252,7 @@ func (a *application) handleSSEUpdates(w http.ResponseWriter, r *http.Request) {
 	a.sseRegisterClient(client)
 	defer a.sseUnregisterClient(client)
 
-	authRecheck := time.NewTicker(60 * time.Second)
+	authRecheck := time.NewTicker(15 * time.Second)
 	defer authRecheck.Stop()
 
 	for {
