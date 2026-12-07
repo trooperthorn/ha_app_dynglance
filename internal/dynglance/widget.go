@@ -146,6 +146,7 @@ type widget interface {
 
 	initialize() error
 	requiresUpdate(*time.Time) bool
+	IsLazyLoad() bool
 	getCacheDuration() time.Duration
 	setProviders(*widgetProviders)
 	update(context.Context)

@@ -126,6 +126,9 @@ func newApplication(c *config) (*application, error) {
 		app.PasswordEnabled = true
 		app.usernameHashToUsername = make(map[string]string)
 
+		// Unknown usernames are checked against a dummy hash of the slowest configured cost.
+		dummyCost := 0
+
 		for username := range config.Auth.Users {
 			user := config.Auth.Users[username]
 
@@ -153,7 +156,17 @@ func newApplication(c *config) (*application, error) {
 				user.Password = ""
 				user.PasswordHash = hashedPassword
 			}
+
+			if cost, err := bcrypt.Cost(user.PasswordHash); err == nil && cost > dummyCost {
+				dummyCost = cost
+			}
 		}
+
+		dummyPasswordHash, err := bcrypt.GenerateFromPassword([]byte("dummy"), ternary(dummyCost > 0, dummyCost, bcrypt.DefaultCost))
+		if err != nil {
+			return nil, fmt.Errorf("hashing dummy password: %v", err)
+		}
+		config.Auth.dummyPasswordHash = dummyPasswordHash
 	}
 
 	if config.ConfigUpload.Enabled {
@@ -806,7 +819,10 @@ func (a *application) handleWidgetContentRequest(w http.ResponseWriter, r *http.
 	page.mu.Lock()
 	defer page.mu.Unlock()
 
-	widget.update(context.Background())
+	// Only refresh when the widget is due (or still lazy), so callers can't force upstream fetches.
+	if now := time.Now(); widget.requiresUpdate(&now) || widget.IsLazyLoad() {
+		widget.update(context.Background())
+	}
 
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
