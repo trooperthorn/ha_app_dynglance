@@ -53,6 +53,15 @@ const maxResponseBytes = 16 << 20
 
 var errResponseTooLarge = errors.New("response exceeds the maximum size of 16MB")
 
+// Jellyfin/Emby 12+ rejects the legacy ?api_key= query param; use the header instead.
+// Emby also gets X-Emby-Token in case it does not read the MediaBrowser Authorization header.
+func setJellyfinEmbyAuth(req *http.Request, serverType string, token string) {
+	req.Header.Set("Authorization", fmt.Sprintf(`MediaBrowser Token="%s"`, token))
+	if serverType == "emby" {
+		req.Header.Set("X-Emby-Token", token)
+	}
+}
+
 func readLimited(body io.Reader) ([]byte, error) {
 	contents, err := io.ReadAll(io.LimitReader(body, maxResponseBytes+1))
 	if err != nil {
