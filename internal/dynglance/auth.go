@@ -331,15 +331,17 @@ func (a *application) getAuthenticatedUser(w http.ResponseWriter, r *http.Reques
 		if err == nil && sessionCookie.Value != "" {
 			sess, ok := a.oidcSessions.get(sessionCookie.Value)
 			if ok {
-				// Check session expiry
-				if time.Since(sess.CreatedAt) < OIDC_SESSION_VALID_PERIOD {
+				// Sessions outlive config reloads, so re-check them against the current config.
+				if time.Since(sess.CreatedAt) < OIDC_SESSION_VALID_PERIOD &&
+					oidcUserAllowed(a.Config.Auth.OIDC, sess.Username, sess.Groups) &&
+					!a.oidcUsernameTaken(sess.Username) {
 					return &authenticatedUser{
 						Username: sess.Username,
 						Groups:   sess.Groups,
 						IsOIDC:   true,
 					}
 				}
-				// Expired - clean up
+				// Expired or no longer allowed - clean up
 				a.oidcSessions.delete(sessionCookie.Value)
 			}
 		}

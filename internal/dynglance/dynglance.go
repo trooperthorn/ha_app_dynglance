@@ -203,7 +203,7 @@ func newApplication(c *config) (*application, error) {
 		app.oidcProvider = provider
 		app.oidcVerifier = verifier
 		app.oauth2Config = oauth2Cfg
-		app.oidcSessions = newSessionStore()
+		app.oidcSessions = oidcSessionStoreFor(config.Auth.OIDC)
 		app.OIDCEnabled = true
 	}
 

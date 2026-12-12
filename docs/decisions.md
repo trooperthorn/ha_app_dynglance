@@ -285,3 +285,24 @@ per-request allowlist re-check as well; left for a separate decision), the
 Go module bumps (Dependabot covers them), and everything built on the
 upstream editor, setup screen, Windows build and widgets the fork lacks.
 None of this has been run on a device.
+
+## 2026-12-12: OIDC sessions survive config reloads
+
+`internal/dynglance/auth_session.go` (`oidcSessionStoreFor`), `auth.go`
+(`getAuthenticatedUser`). Ported Panonim/dynacat c1b2ef6: a config reload
+no longer logs every OIDC user out, and the OIDC `allowed-users` and
+`allowed-groups` lists are checked on every request, not only at login.
+Before this, the reload that built a new session store was also what
+enforced config changes on existing sessions, so the per-request checks are
+required, not optional.
+
+Two additions beyond upstream. The password-user conflict check from
+4453208 (`oidcUsernameTaken`) also runs on every request, so a reload that
+adds a password user with the same name ends that OIDC session instead of
+letting it act as the new user. The store is shared only while the issuer
+URL and client ID stay the same; a reload that points at another provider
+starts an empty store, since its sessions were issued by the old one. A
+session that fails a check is deleted, as an expired one is. Removing the
+`oidc:` block and restoring it with the same provider within 14 days brings
+back the old sessions, still subject to the checks. Not tested on a device
+or against a real provider.
