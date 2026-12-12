@@ -26,6 +26,28 @@ func newSessionStore() *sessionStore {
 	return &sessionStore{}
 }
 
+// Shared across config reloads so a reload does not log OIDC users out. A new
+// issuer or client ID starts a fresh store, since old sessions came from another provider.
+var (
+	sharedOIDCSessionsMu  sync.Mutex
+	sharedOIDCSessions    *sessionStore
+	sharedOIDCSessionsKey string
+)
+
+func oidcSessionStoreFor(cfg *oidcConfig) *sessionStore {
+	key := cfg.IssuerURL + "\x00" + cfg.ClientID
+
+	sharedOIDCSessionsMu.Lock()
+	defer sharedOIDCSessionsMu.Unlock()
+
+	if sharedOIDCSessions == nil || sharedOIDCSessionsKey != key {
+		sharedOIDCSessions = newSessionStore()
+		sharedOIDCSessionsKey = key
+	}
+
+	return sharedOIDCSessions
+}
+
 func (s *sessionStore) set(id string, session *oidcSession) {
 	s.sessions.Store(id, session)
 }

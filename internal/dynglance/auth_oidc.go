@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -193,31 +194,10 @@ func (a *application) handleOIDCCallback(w http.ResponseWriter, r *http.Request)
 	groups := extractGroupsClaim(claims, groupsClaim)
 
 	// Check OIDC-level allowed users/groups restrictions
-	oidcCfg := a.Config.Auth.OIDC
-	if len(oidcCfg.AllowedUsers) > 0 || len(oidcCfg.AllowedGroups) > 0 {
-		allowed := false
-		for _, u := range oidcCfg.AllowedUsers {
-			if u == username {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-		outer:
-			for _, g := range oidcCfg.AllowedGroups {
-				for _, ug := range groups {
-					if g == ug {
-						allowed = true
-						break outer
-					}
-				}
-			}
-		}
-		if !allowed {
-			slog.Warn("OIDC user not in allowed users/groups", "username", username)
-			http.Redirect(w, r, baseURL+"/login?error=not_allowed", http.StatusSeeOther) // #nosec G710 -- baseURL is effectiveBaseURL, which validates the Ingress header; see docs/decisions.md
-			return
-		}
+	if !oidcUserAllowed(a.Config.Auth.OIDC, username, groups) {
+		slog.Warn("OIDC user not in allowed users/groups", "username", username)
+		http.Redirect(w, r, baseURL+"/login?error=not_allowed", http.StatusSeeOther) // #nosec G710 -- baseURL is effectiveBaseURL, which validates the Ingress header; see docs/decisions.md
+		return
 	}
 
 	// Generate session ID and store session
@@ -289,6 +269,24 @@ func extractGroupsClaim(claims map[string]interface{}, claimName string) []strin
 }
 
 // Usernames are shared by page access rules, so an IdP user must not take over a password user's name.
+func oidcUserAllowed(cfg *oidcConfig, username string, groups []string) bool {
+	if len(cfg.AllowedUsers) == 0 && len(cfg.AllowedGroups) == 0 {
+		return true
+	}
+
+	if slices.Contains(cfg.AllowedUsers, username) {
+		return true
+	}
+
+	for _, g := range cfg.AllowedGroups {
+		if slices.Contains(groups, g) {
+			return true
+		}
+	}
+
+	return false
+}
+
 func (a *application) oidcUsernameTaken(username string) bool {
 	return a.Config.Auth.Users[username] != nil && !a.Config.Auth.DisablePassword
 }
