@@ -221,7 +221,7 @@ func fetchAdguardStats(instanceURL string, allowInsecure bool, username, passwor
 		})
 
 		if stats.BlockedQueries > 0 {
-			stats.TopBlockedDomains[i].PercentBlocked = int(float64(domain[firstDomain]) / float64(responseJson.BlockedQueries) * 100)
+			stats.TopBlockedDomains[len(stats.TopBlockedDomains)-1].PercentBlocked = int(float64(domain[firstDomain]) / float64(responseJson.BlockedQueries) * 100)
 		}
 	}
 
@@ -763,7 +763,7 @@ func fetchTechnitiumStats(instanceUrl string, allowInsecure bool, token string, 
 		})
 
 		if stats.BlockedQueries > 0 {
-			stats.TopBlockedDomains[i].PercentBlocked = int(float64(domain.Count) / float64(responseJson.Response.Stats.BlockedQueries) * 100)
+			stats.TopBlockedDomains[len(stats.TopBlockedDomains)-1].PercentBlocked = int(float64(domain.Count) / float64(responseJson.Response.Stats.BlockedQueries) * 100)
 		}
 	}
 
