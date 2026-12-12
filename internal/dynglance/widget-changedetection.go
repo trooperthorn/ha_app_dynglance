@@ -99,6 +99,7 @@ func (r changeDetectionWatchList) sortByNewest() changeDetectionWatchList {
 type changeDetectionResponseJson struct {
 	Title        string `json:"title"`
 	URL          string `json:"url"`
+	OpenLink     string `json:"open_link"`
 	LastChanged  int64  `json:"last_changed"`
 	DateCreated  int64  `json:"date_created"`
 	PreviousHash string `json:"previous_md5"`
@@ -161,6 +162,9 @@ func fetchWatchesFromChangeDetection(client *http.Client, instanceURL string, re
 		}
 
 		watchJson := responses[i]
+		if watchJson.OpenLink != "" {
+			watchJson.URL = watchJson.OpenLink
+		}
 
 		watch := changeDetectionWatch{
 			URL:     watchJson.URL,
