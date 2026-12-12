@@ -257,3 +257,31 @@ trusting any request carrying `X-Ingress-Path`, which a direct client can
 send. Session cookies are invalidated once by the new token format
 (64-bit expiry, credential-bound username hash, nonce). The Ingress path
 has not been tested on a device.
+
+## 2026-12-12: upstream bug-fix sync, two deviations
+
+Ported six upstream Panonim/dynacat fixes for code the fork still has:
+1960f61 (Jellyfin/Emby token in a header instead of `?api_key=`), 14cabcc
+(releases widget: the `repository:` struct form ignored its `gitlab:` and
+other source prefixes), 0318237 (qBittorrent 5.2+ answers login with 204),
+2562708 (changedetection.io `open_link`), the SSE part of 5ec9e52 (keepalive
+ping, health-probed reconnect with a banner, full reload when widget IDs
+change after a config reload) and 7840943 (calendar disappearing after a
+live update inside `group` or `split-column`). The editor guard in 5ec9e52
+is left out because the fork has no editor.
+
+Two deviations from upstream. changedetection reads `open_link` but falls
+back to `url`, so servers that only send `url` keep their links; upstream
+switched the field outright. Emby requests also carry `X-Emby-Token`,
+because it is unverified whether Emby reads the `MediaBrowser Token`
+`Authorization` header that upstream sends to both servers. Jellyfin and
+Emby image URLs still carry `api_key`, as they do upstream; whether
+Jellyfin 12 rejects them there is unverified.
+
+Reviewed and not ported: c1c0df9 (the fork serves the image cache through
+`http.Dir`, which already rejects traversal), e01f540 (the fork has no OIDC
+provider logout), c1b2ef6 (sharing OIDC sessions across reloads needs its
+per-request allowlist re-check as well; left for a separate decision), the
+Go module bumps (Dependabot covers them), and everything built on the
+upstream editor, setup screen, Windows build and widgets the fork lacks.
+None of this has been run on a device.
