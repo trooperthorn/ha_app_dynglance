@@ -129,10 +129,13 @@ Quoted and block scalars keep the value exactly. Text that already contains
 U+FDD0 (a Unicode noncharacter) is rejected.
 
 `SUPERVISOR_TOKEN`, `HASSIO_TOKEN` and `CONFIG_UPLOAD_PASSWORD` are denied for
-`${...}`, `${env:...}` and `${readFileFromEnv:...}`. `run.sh` writes
-`password: ${env:CONFIG_UPLOAD_PASSWORD}` into the managed `config-upload:`
-block, so that one scalar is allowed when neither it nor the `config-upload`
-mapping has an anchor (an alias could otherwise copy it into a rendered field).
+`${...}`, `${env:...}` and `${readFileFromEnv:...}`. The one exception is
+`password: ${env:CONFIG_UPLOAD_PASSWORD}` directly under `config-upload:`,
+allowed when neither it nor the `config-upload` mapping has an anchor (an
+alias could otherwise copy it into a rendered field). Older `run.sh` versions
+wrote that line into a managed block; the app now reads `CONFIG_UPLOAD_ENABLED`
+and `CONFIG_UPLOAD_PASSWORD` itself when the file's `config-upload:` sets
+nothing (`newConfigFromYAML`).
 
 `$include` splicing records the source file and line of every merged line.
 `parseYAMLIncludes` stores that map keyed by a SHA-256 of the merged text,
