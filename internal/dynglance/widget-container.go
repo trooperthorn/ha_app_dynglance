@@ -10,6 +10,18 @@ type containerWidgetBase struct {
 	Widgets widgets `yaml:"widgets"`
 }
 
+func (widget *containerWidgetBase) setDefaultLinkTarget(target string) {
+	for _, w := range widget.Widgets {
+		applyDefaultLinkTarget(w, target)
+	}
+}
+
+func (widget *containerWidgetBase) setLocaleDefaults(locale localeConfig) {
+	for i := range widget.Widgets {
+		applyLocaleDefaults(widget.Widgets[i], locale)
+	}
+}
+
 func (widget *containerWidgetBase) childWidgets() widgets {
 	return widget.Widgets
 }
