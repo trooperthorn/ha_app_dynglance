@@ -23,7 +23,7 @@
   allow-insecure: true
   url: https://192.168.254.254/proxy/network/api/stat/sites
   headers:
-    X-API-KEY: "j7EnregU_1GGDkFOtDbwbQCycYYbkGN1"
+    X-API-KEY: ${secret:unifi_api_key}
     Accept: application/json
   template: | 
     <style>
@@ -91,10 +91,10 @@
 - type: dns-stats
   service: pihole-v6
   url: https://10.1.23.57
-  token: "RIW/IkftaOMm1a2o0TzVlw+ToU4YN/SOoALh8Cf84m4="
+  token: ${secret:pihole_token}
   allow-insecure: true
   #username:
-  password: "MWFFBVbK"
+  password: ${secret:pihole_password}
 
 
 
