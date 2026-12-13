@@ -1,0 +1,14 @@
+{{ template "widget-base.html" . }}
+
+{{ define "widget-content-classes" }}{{ if .Frameless }}widget-content-frameless{{ end }}{{ end }}
+
+{{- define "widget-content" }}
+<div class="camera-grid" style="--camera-columns: {{ .Columns }}">
+    {{- range $i, $camera := .Cameras }}
+    <figure class="camera" data-entity="{{ .Entity }}">
+        <img class="camera-snapshot" src="{{ $.SnapshotURL $i }}" alt="{{ .DisplayName }}" data-camera-refresh="{{ $.RefreshMillis }}">
+        <figcaption class="size-h5 text-truncate">{{ .DisplayName }}</figcaption>
+    </figure>
+    {{- end }}
+</div>
+{{- end }}

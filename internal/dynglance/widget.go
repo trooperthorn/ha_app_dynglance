@@ -30,6 +30,8 @@ func newWidget(widgetType string) (widget, error) {
 		w = &calendarWidget{}
 	case "calendar-legacy":
 		return nil, errors.New("legacy calendar has been removed")
+	case "camera":
+		w = &cameraWidget{}
 	case "clock":
 		w = &clockWidget{}
 	case "weather":

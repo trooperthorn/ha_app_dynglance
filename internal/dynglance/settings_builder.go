@@ -26,7 +26,7 @@ import (
 
 // widgetTypeNames lists the types newWidget accepts. A test checks it against newWidget.
 var widgetTypeNames = []string{
-	"bookmarks", "calendar", "change-detection", "clock", "custom-api", "dns-stats",
+	"bookmarks", "calendar", "camera", "change-detection", "clock", "custom-api", "dns-stats",
 	"docker-containers", "docker-controller", "dynawidgets", "extension", "group",
 	"hacker-news", "home-assistant", "html", "iframe", "latest-media", "lobsters",
 	"markets", "monitor", "playing", "reddit", "releases", "repository", "rss", "search",
