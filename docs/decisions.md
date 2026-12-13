@@ -783,3 +783,12 @@ Third of the three Settings PRs.
 - **Change.** Page and top-level `link-target` (`_blank`, `_self`, `_top`, `_parent`). It's handed to bookmarks, monitor and docker-containers before they initialize, and container widgets pass it to their children. An explicit `same-tab`, `target` or `dynglance.same-tab` label still wins; with nothing set, links open in a new tab as before. Quick launch follows the computed target.
 - **Interface.** The YAML keys are unchanged. bookmarks group `same-tab` and monitor site `same-tab` became `*bool` internally so "not set" can be told apart from `false`.
 - **Left out.** Search keeps `new-tab` and `target`: it defaults to the same tab and its target applies only to new-tab searches. Feed widgets (RSS, Reddit, releases, repository and others) always open a new tab.
+
+## 2026-12-13: Bookmarks can fetch their sites' own icons
+
+`internal/dynglance/bookmarks_auto_icons.go`; described in `docs/docs/configuration.md` (Bookmarks, `auto-icons`).
+
+- **Change.** `auto-icons: true` on a bookmarks widget gives links without an `icon` the icon their page declares, or `/favicon.ico`, cached through the image cache. Opt-in, because it makes a request to every bookmarked site when the config loads.
+- **Network rule.** The page is fetched with private access limited to its own host, like icons in the config. Each icon candidate gets private access only if it's on that same host (`onConfiguredHost`); one on another host must be public. That keeps page content from steering the app at the LAN, as with the image cache SSRF fix.
+- **Rejected.** A third-party favicon service (Homepage uses Google's): it would send every bookmarked address to that service and can't see LAN sites.
+- **Limits.** Discovery runs on each config load with a 5 second budget for the whole widget, in parallel; the icon files themselves are reused from the cache. Self-signed HTTPS sites get no icon, since bookmarks have no `allow-insecure`.
