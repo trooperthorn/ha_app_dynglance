@@ -149,15 +149,25 @@ func (a *application) handleConfigUploadInclude(w http.ResponseWriter, req confi
 		return
 	}
 
+	if a.ConfigPath == "" {
+		a.writeConfigUploadJSON(w, http.StatusInternalServerError, configUploadResponse{Error: "Server does not know its own config path"})
+		return
+	}
+
 	uploadsDir := filepath.Join(filepath.Dir(a.ConfigPath), "uploads")
+	destPath := filepath.Join(uploadsDir, filename)
+	if err := a.validateConfigUpload(destPath, []byte(req.Content)); err != nil {
+		a.writeConfigUploadJSON(w, http.StatusBadRequest, configUploadResponse{Error: "Invalid config: " + err.Error()})
+		return
+	}
+
 	if err := os.MkdirAll(uploadsDir, 0o750); err != nil {
 		slog.Error("Creating config-upload uploads directory failed", "error", err)
 		a.writeConfigUploadJSON(w, http.StatusInternalServerError, configUploadResponse{Error: "Could not create uploads directory"})
 		return
 	}
 
-	destPath := filepath.Join(uploadsDir, filename)
-	if err := os.WriteFile(destPath, []byte(req.Content), 0o600); err != nil {
+	if err := writeConfigFileWithBackup(destPath, []byte(req.Content)); err != nil {
 		slog.Error("Writing uploaded config fragment failed", "path", destPath, "error", err)
 		a.writeConfigUploadJSON(w, http.StatusInternalServerError, configUploadResponse{Error: "Could not write file"})
 		return
@@ -178,32 +188,12 @@ func (a *application) handleConfigUploadReplace(w http.ResponseWriter, req confi
 		return
 	}
 
-	tempPath := a.ConfigPath + ".upload-tmp"
-	if err := os.WriteFile(tempPath, []byte(req.Content), 0o600); err != nil {
-		slog.Error("Writing temporary uploaded config failed", "error", err)
-		a.writeConfigUploadJSON(w, http.StatusInternalServerError, configUploadResponse{Error: "Could not write temporary file"})
-		return
-	}
-	defer os.Remove(tempPath)
-
-	expanded, _, err := parseYAMLIncludes(tempPath)
-	if err != nil {
+	if err := a.validateConfigUpload(a.ConfigPath, []byte(req.Content)); err != nil {
 		a.writeConfigUploadJSON(w, http.StatusBadRequest, configUploadResponse{Error: "Invalid config: " + err.Error()})
 		return
 	}
 
-	if _, err := newConfigFromYAML(expanded); err != nil {
-		a.writeConfigUploadJSON(w, http.StatusBadRequest, configUploadResponse{Error: "Invalid config: " + err.Error()})
-		return
-	}
-
-	if err := backupConfigFile(a.ConfigPath); err != nil {
-		slog.Error("Backing up config file before replace failed", "error", err)
-		a.writeConfigUploadJSON(w, http.StatusInternalServerError, configUploadResponse{Error: "Could not back up existing config"})
-		return
-	}
-
-	if err := os.Rename(tempPath, a.ConfigPath); err != nil {
+	if err := writeConfigFileWithBackup(a.ConfigPath, []byte(req.Content)); err != nil {
 		slog.Error("Replacing config file failed", "error", err)
 		a.writeConfigUploadJSON(w, http.StatusInternalServerError, configUploadResponse{Error: "Could not replace config file"})
 		return
@@ -217,9 +207,37 @@ func (a *application) handleConfigUploadReplace(w http.ResponseWriter, req confi
 	})
 }
 
+// validateConfigUpload runs the startup checks on the whole config as it would be with path holding contents.
+// A fragment that nothing includes yet can't change the result, so it gets only the caller's YAML syntax check.
+func (a *application) validateConfigUpload(path string, contents []byte) error {
+	expanded, err := parseYAMLIncludesWithOverride(a.ConfigPath, path, contents)
+	if err != nil {
+		return err
+	}
+
+	_, err = newConfigFromYAML(expanded)
+	return err
+}
+
+// writeConfigFileWithBackup backs up path, then renames a fully written temp file over it so the
+// config watcher never reloads from a half-written file.
+func writeConfigFileWithBackup(path string, contents []byte) error {
+	tempPath := path + ".upload-tmp"
+	if err := os.WriteFile(tempPath, contents, 0o600); err != nil {
+		return fmt.Errorf("writing temporary file: %w", err)
+	}
+	defer os.Remove(tempPath)
+
+	if err := backupConfigFile(path); err != nil {
+		return fmt.Errorf("backing up: %w", err)
+	}
+
+	return os.Rename(tempPath, path)
+}
+
 // backupConfigFile copies the config to a timestamped .bak-* file (no-op if missing) and prunes beyond configUploadBackupsToKeep.
 func backupConfigFile(configPath string) error {
-	contents, err := os.ReadFile(configPath) // #nosec G304 -- configPath is a.ConfigPath, resolved once at startup from CLI/env, never from a request
+	contents, err := os.ReadFile(configPath) // #nosec G304 -- configPath is a.ConfigPath (from CLI/env) or an uploads/ file named by configUploadFilenamePattern
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -228,7 +246,7 @@ func backupConfigFile(configPath string) error {
 	}
 
 	backupPath := fmt.Sprintf("%s.bak-%d", configPath, time.Now().Unix())
-	if err := os.WriteFile(backupPath, contents, 0o600); err != nil { // #nosec G703 -- configPath is a.ConfigPath, resolved once at startup from CLI/env, never from a request
+	if err := os.WriteFile(backupPath, contents, 0o600); err != nil { // #nosec G703 -- configPath is a.ConfigPath (from CLI/env) or an uploads/ file named by configUploadFilenamePattern
 		return err
 	}
 

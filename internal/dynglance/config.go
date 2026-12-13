@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -325,15 +326,32 @@ func formatWidgetInitError(err error, w widget) error {
 var configIncludePattern = regexp.MustCompile(`(?m)^([ \t]*)(?:-[ \t]*)?(?:!|\$)include:[ \t]*(.+)$`)
 
 func parseYAMLIncludes(mainFilePath string) ([]byte, map[string]struct{}, error) {
-	return recursiveParseYAMLIncludes(mainFilePath, nil, 0)
+	return recursiveParseYAMLIncludes(mainFilePath, nil, 0, os.ReadFile)
 }
 
-func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{}, depth int) ([]byte, map[string]struct{}, error) {
+// parseYAMLIncludesWithOverride resolves the config as if overridePath held contents, so an upload can be
+// checked as part of the whole config before anything is written.
+func parseYAMLIncludesWithOverride(mainFilePath, overridePath string, contents []byte) ([]byte, error) {
+	overridePath, err := filepath.Abs(overridePath)
+	if err != nil {
+		return nil, err
+	}
+
+	expanded, _, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0, func(path string) ([]byte, error) {
+		if abs, err := filepath.Abs(path); err == nil && abs == overridePath {
+			return contents, nil
+		}
+		return os.ReadFile(path) // #nosec G304 -- same trust level as parseYAMLIncludes
+	})
+	return expanded, err
+}
+
+func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{}, depth int, readFile func(string) ([]byte, error)) ([]byte, map[string]struct{}, error) {
 	if depth > CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT {
 		return nil, nil, fmt.Errorf("recursion depth limit of %d reached", CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT)
 	}
 
-	mainFileContents, err := os.ReadFile(mainFilePath) // #nosec G304 -- mainFilePath is the CLI-provided config path or a $include from it; whoever can write dynglance.yml already has full app control, same trust level as Config Upload
+	mainFileContents, err := readFile(mainFilePath) // #nosec G304 -- mainFilePath is the CLI-provided config path or a $include from it; whoever can write dynglance.yml already has full app control, same trust level as Config Upload
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading %s: %w", mainFilePath, err)
 	}
@@ -371,7 +389,7 @@ func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{
 
 		includes[includeFilePath] = struct{}{}
 
-		fileContents, includes, err = recursiveParseYAMLIncludes(includeFilePath, includes, depth+1)
+		fileContents, includes, err = recursiveParseYAMLIncludes(includeFilePath, includes, depth+1, readFile)
 		if err != nil {
 			includesLastErr = err
 			return nil
@@ -515,6 +533,9 @@ func configFilesWatcher(
 	}, nil
 }
 
+// reservedPageSlugs would be shadowed by, or would shadow, a built-in route.
+var reservedPageSlugs = []string{"login", "logout", "callback", "config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
+
 func isConfigStateValid(config *config) error {
 	if len(config.Pages) == 0 {
 		return fmt.Errorf("no pages configured")
@@ -585,6 +606,14 @@ func isConfigStateValid(config *config) error {
 
 		if page.Title == "" {
 			return fmt.Errorf("page %d has no name", i+1)
+		}
+
+		slug := page.Slug
+		if slug == "" {
+			slug = titleToSlug(page.Title)
+		}
+		if slices.Contains(reservedPageSlugs, slug) {
+			return fmt.Errorf("page %d: slug %q is reserved for a built-in route, set a different slug", i+1, slug)
 		}
 
 		if page.Width != "" && (page.Width != "wide" && page.Width != "slim" && page.Width != "default") {
