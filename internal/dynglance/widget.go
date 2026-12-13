@@ -40,6 +40,8 @@ func newWidget(widgetType string) (widget, error) {
 		w = &iframeWidget{}
 	case "html":
 		w = &htmlWidget{}
+	case "home-assistant":
+		w = &homeAssistantWidget{}
 	case "hacker-news":
 		w = &hackerNewsWidget{}
 	case "releases":

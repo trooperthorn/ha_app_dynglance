@@ -13,13 +13,16 @@ at startup (icons, cached images) would carry that prefix under Ingress too.
 To use your own icons, images and CSS, see
 [section 9](#9-using-your-own-icons-images-and-css).
 
-DynGlance has no Home Assistant-specific widget, but you can pull data out of
-Home Assistant's REST API into the `custom-api` widget with no code changes.
-Because `custom-api` fetches and renders server-side, your Home Assistant
-token is never sent to the browser - anyone viewing the dashboard sees only
-the rendered HTML, so this works even with DynGlance's own authentication
-turned off (e.g. behind the Home Assistant add-on's Ingress, or on a kiosk
-display that has no login of its own).
+The `home-assistant` widget shows entity states (see "Show entities with the
+`home-assistant` widget" below and
+[Home Assistant](configuration.md#home-assistant) in the widget reference).
+For layouts it can't do, pull data out of Home Assistant's REST API into the
+`custom-api` widget instead (steps 2 and 3).
+Both fetch and render server-side, so your Home Assistant token is never
+sent to the browser - anyone viewing the dashboard sees only the rendered
+HTML, so this works even with DynGlance's own authentication turned off
+(e.g. behind the Home Assistant add-on's Ingress, or on a kiosk display that
+has no login of its own). Both are read-only.
 
 ## 1. Create a long-lived access token in Home Assistant
 
@@ -42,6 +45,44 @@ variable yourself and reference it with `${env:HA_TOKEN}` (see
 Either way, treat this token like a password: anyone who has it can read
 (and, depending on scope, control) your Home Assistant instance. Don't
 commit it to version control.
+
+## Show entities with the `home-assistant` widget
+
+```yaml
+- type: home-assistant
+  url: http://homeassistant:8123
+  entities:
+    - entity: sensor.living_room_temperature
+    - entity: binary_sensor.front_door
+      name: Front door
+    - entity: sensor.power_usage
+      precision: 0
+```
+
+With no `token` line, the widget uses `HA_TOKEN`, which the app fills from
+the **Home Assistant long-lived token** option. Standalone, set `HA_TOKEN`
+in the container's environment or add `token: ${secret:ha_token}`.
+
+`http://homeassistant:8123` is Home Assistant Core's name on the app's
+internal network. It works when Home Assistant serves plain HTTP on port
+8123, the default. If you turned on SSL in Home Assistant's `http:`
+settings or changed the port, use your instance's normal address instead.
+The widget doesn't default to this address: it can't know your `http:`
+settings, and outside the app the name could resolve to another machine
+that would then receive the token.
+
+The widget polls every 30 seconds by default (`cache` and
+`update-interval`), one request per entity. It shows each entity's friendly
+name and state with its unit, rounds long decimals, and shows
+`unavailable`, `unknown` and missing entities in their own colour. A
+rejected token shows as an error on the widget, and the widget stops
+sending requests until the config is reloaded or the app restarts, because
+Home Assistant counts each rejected request as a failed login (and bans the
+app's address after `login_attempts_threshold` failures, if you set it).
+All options are in
+[Home Assistant](configuration.md#home-assistant) in the widget reference.
+
+The widget can't switch anything: it makes no service calls.
 
 ## 2. Display a single entity's state
 
