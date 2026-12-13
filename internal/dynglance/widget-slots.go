@@ -1,20 +1,26 @@
 package dynglance
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"html/template"
+	"log/slog"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
 // widgetSlot guards one top-level widget of a page, and the widgets inside it, and keeps its
-// last rendered HTML. A page is served from these, so one slow widget holds up only itself.
+// last rendered HTML. A page is served from these without waiting, so a slow widget holds up only itself.
 type widgetSlot struct {
 	root widget
 	mu   sync.Mutex
 	html atomic.Pointer[template.HTML]
+	// placeholder is the widget's frame with a loading spinner, served until its first update finishes.
+	placeholder template.HTML
 }
 
 // store renders the top-level widget and keeps the result. Call it with mu held.
@@ -27,14 +33,26 @@ func (s *widgetSlot) store() template.HTML {
 // widgetUpdateTimeout bounds one widget's update() so a stalled fetch can't hold its slot forever; see docs/design.md.
 const widgetUpdateTimeout = 25 * time.Second
 
-// pageWidgetWait is how long a page request waits for widgets that already have content to refresh.
-// After that it serves their last HTML and pushes the result to live-update clients when it arrives.
-var pageWidgetWait = 2 * time.Second
-
 func updateWidget(w widget) {
 	ctx, cancel := context.WithTimeout(context.Background(), widgetUpdateTimeout)
 	defer cancel()
 	w.update(withSharedFetchMaxAge(ctx, w.getCacheDuration()))
+}
+
+var widgetPlaceholderTemplate = mustParseTemplate("widget-base.html")
+
+// renderPlaceholder renders only the widget's frame, as a lazy-load spinner. Call it before the
+// widget is first updated, while nothing else uses it.
+func (w *widgetBase) renderPlaceholder() template.HTML {
+	lazy, available := w.LazyLoad, w.ContentAvailable
+	w.LazyLoad, w.ContentAvailable = true, false
+	defer func() { w.LazyLoad, w.ContentAvailable = lazy, available }()
+
+	var buf bytes.Buffer
+	if err := widgetPlaceholderTemplate.Execute(&buf, w); err != nil {
+		slog.Error("Failed to render widget placeholder", "widget", w.ID, "error", err)
+	}
+	return template.HTML(buf.String()) // #nosec G203 -- rendered by html/template from the widget's own config
 }
 
 // withWidget runs fn holding the slot of the widget's top-level widget, then re-renders that
@@ -55,60 +73,57 @@ func (p *page) topLevelWidgets() []widget {
 	return roots
 }
 
-// refreshPageWidgets brings the page's top-level widgets up to date and returns their HTML by ID.
-// Widgets that have never rendered are waited for. Widgets that have content get pageWidgetWait;
-// a widget another request is already refreshing is served as it was.
-func (a *application) refreshPageWidgets(p *page) map[uint64]template.HTML {
-	var first, refreshing sync.WaitGroup
-	var servedStale atomic.Bool
+// pageWidgets starts updates for the page's top-level widgets that are missing or out of date and
+// returns at once: each widget's last HTML (or its placeholder), the IDs still loading, which the
+// browser fetches one by one, and a WaitGroup for the updates started here.
+func (a *application) pageWidgets(p *page) (map[uint64]template.HTML, []uint64, *sync.WaitGroup) {
+	html := make(map[uint64]template.HTML)
+	var pending []uint64
+	var loads sync.WaitGroup
 	now := time.Now()
 
 	for _, root := range p.topLevelWidgets() {
-		s := a.widgetSlots[root.GetID()]
-		if s.html.Load() == nil {
-			first.Add(1)
-			go func() {
-				defer first.Done()
-				s.mu.Lock()
-				defer s.mu.Unlock()
-				if now := time.Now(); root.requiresUpdate(&now) {
+		id := root.GetID()
+		s := a.widgetSlots[id]
+		// A busy slot (another request or a running update) is treated as loading.
+		loading := true
+		if s.mu.TryLock() {
+			if root.requiresUpdate(&now) {
+				loads.Add(1)
+				go func() {
+					defer loads.Done()
+					defer s.mu.Unlock()
 					updateWidget(root)
+					s.store()
+				}()
+			} else {
+				// Nothing to fetch, or a lazy-load widget that the browser asks for itself.
+				if s.html.Load() == nil {
+					s.store()
 				}
-				s.store()
-			}()
-			continue
-		}
-		if !root.requiresUpdate(&now) || !s.mu.TryLock() {
-			continue
-		}
-		refreshing.Add(1)
-		go func() {
-			defer s.mu.Unlock()
-			updateWidget(root)
-			html := s.store()
-			refreshing.Done()
-			if servedStale.Load() && p.DynamicUpdatesEnabled() {
-				a.broadcastWidgetHTML(p, root.GetID(), html)
+				loading = root.IsLazyLoad()
+				s.mu.Unlock()
 			}
-		}()
-	}
+		}
 
-	first.Wait()
-	done := make(chan struct{})
-	go func() { refreshing.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(pageWidgetWait):
-		servedStale.Store(true)
-	}
-
-	html := make(map[uint64]template.HTML)
-	for _, root := range p.topLevelWidgets() {
-		if h := a.widgetSlots[root.GetID()].html.Load(); h != nil {
-			html[root.GetID()] = *h
+		if h := s.html.Load(); h != nil {
+			html[id] = *h
+		} else {
+			html[id] = s.placeholder
+		}
+		if loading {
+			pending = append(pending, id)
 		}
 	}
-	return html
+	return html, pending, &loads
+}
+
+func joinIDs(ids []uint64) string {
+	s := make([]string, len(ids))
+	for i, id := range ids {
+		s[i] = strconv.FormatUint(id, 10)
+	}
+	return strings.Join(s, ",")
 }
 
 func (a *application) broadcastWidgetHTML(p *page, widgetID uint64, html template.HTML) {

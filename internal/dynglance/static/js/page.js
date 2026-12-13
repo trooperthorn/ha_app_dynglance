@@ -1302,6 +1302,22 @@ async function setupTodos() {
     }
 }
 
+// A widget that arrived after page load misses the one-time setups; these are safe to run again.
+async function setupLoadedPlaceholder(widget) {
+    const todos = widget.getElementsByClassName("todo");
+    if (todos.length) {
+        const todo = await import('./todo.js');
+        for (const elem of todos) todo.default(elem);
+    }
+    const stopwatches = widget.getElementsByClassName("stopwatch");
+    if (stopwatches.length) {
+        const stopwatch = await import('./stopwatch.js');
+        for (const elem of stopwatches) stopwatch.default(elem);
+    }
+    setupCameras();
+    setupActions();
+}
+
 async function setupStopwatches() {
     const elems = document.getElementsByClassName("stopwatch");
     if (elems.length == 0) return;
@@ -1763,6 +1779,11 @@ async function updateWidget(widgetElement) {
             }
 
             const callbacksIndexBefore = contentReadyCallbacks.length;
+
+            if (widgetElement.dataset.lazyLoad && !newWidget.dataset.lazyLoad) {
+                widgetElement.removeAttribute("data-lazy-load");
+                await setupLoadedPlaceholder(widgetElement);
+            }
 
             setupClocks();
             await setupCalendars();
@@ -2245,6 +2266,8 @@ async function applyContentUpdate() {
         }
     }
 
+    fetchPendingWidgets(tempDiv);
+
     if (anyReplaced) {
         const callbacksIndexBefore = contentReadyCallbacks.length;
 
@@ -2543,14 +2566,19 @@ window.addEventListener('beforeunload', _closeSSE);
 
 window.dynglanceSetupPopovers = setupPopovers;
 
-function fetchLazyWidgets() {
-    document.querySelectorAll('.widget[data-lazy-load]').forEach(widget => {
-        updateWidget(widget);
+// The server doesn't wait for slow widgets: it sends a placeholder or the last content and lists
+// the widgets still loading. Each is fetched on its own and swapped in when it's ready.
+function fetchPendingWidgets(content) {
+    const ids = new Set(content.querySelector('[data-pending-widgets]')?.dataset.pendingWidgets.split(','));
+    content.querySelectorAll('.widget[data-lazy-load]').forEach(widget => ids.add(widget.dataset.widgetId));
+    ids.forEach(id => {
+        const widget = document.querySelector(`#page-content .widget[data-widget-id="${id}"]`);
+        if (widget) updateWidget(widget);
     });
 }
 
 setupPage().then(() => {
     startPolling();
     setupWidgetPolling();
-    fetchLazyWidgets();
+    fetchPendingWidgets(document.getElementById('page-content'));
 });

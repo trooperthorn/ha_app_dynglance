@@ -10,6 +10,8 @@
 </div>
 {{ end }}
 
+{{ if .PendingWidgets }}<div hidden data-pending-widgets="{{ .PendingWidgets }}"></div>{{ end }}
+
 <div class="page-columns">
 {{- range .Page.Columns }}
     <div class="page-column page-column-{{ .Size }}">

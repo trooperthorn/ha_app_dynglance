@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"html/template"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -82,40 +81,52 @@ func makeOutdated(ws ...*slowTestWidget) {
 	}
 }
 
-// A widget that has shown content once must not hold up the page while it refreshes.
+func requestWidgetContent(app *application, w widget) (string, time.Duration) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.SetPathValue("widget", fmt.Sprint(w.GetID()))
+	rec := httptest.NewRecorder()
+	start := time.Now()
+	app.handleWidgetContentRequest(rec, r)
+	return rec.Body.String(), time.Since(start)
+}
+
+func pendingAttr(ids ...uint64) string {
+	return fmt.Sprintf(`data-pending-widgets="%s"`, joinIDs(ids))
+}
+
+// A widget that has shown content once is served as it was while it refreshes, and the browser is
+// told to fetch it.
 func TestSlowWidgetDoesNotHoldUpThePage(t *testing.T) {
 	app, _, fast, slow := newSlowWidgetsTestApp(t)
-	defer func(d time.Duration) { pageWidgetWait = d }(pageWidgetWait)
-	pageWidgetWait = 300 * time.Millisecond
-
 	slow.delay.Store(int64(time.Second))
-	makeOutdated(fast, slow)
+	makeOutdated(slow)
 
 	body, took := requestPageContent(app)
-	if took > 800*time.Millisecond {
+	if took > 200*time.Millisecond {
 		t.Fatalf("page content took %v, waiting for the slow widget", took)
 	}
-	if !strings.Contains(body, "fast-v2") {
-		t.Errorf("the fast widget wasn't refreshed: %s", body)
+	if !strings.Contains(body, "fast-v1") || !strings.Contains(body, "slow-v1") {
+		t.Errorf("want both widgets' last content: %s", body)
 	}
-	if !strings.Contains(body, "slow-v1") {
-		t.Errorf("the slow widget's last content is missing: %s", body)
+	if !strings.Contains(body, pendingAttr(slow.GetID())) {
+		t.Errorf("the slow widget isn't marked for the browser to fetch: %s", body)
 	}
 
-	// Once the refresh lands, the next page request shows it without waiting.
-	deadline := time.Now().Add(3 * time.Second)
-	for slow.updates.Load() < 2 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+	// The browser's request for the slow widget waits for the refresh and gets the new content.
+	html, _ := requestWidgetContent(app, slow)
+	if !strings.Contains(html, "slow-v2") {
+		t.Errorf("slow widget request: %s", html)
 	}
-	time.Sleep(50 * time.Millisecond)
-	body, took = requestPageContent(app)
-	if !strings.Contains(body, "slow-v2") || took > 200*time.Millisecond {
-		t.Errorf("after the refresh: took %v, body %s", took, body)
+	if body, _ = requestPageContent(app); !strings.Contains(body, "slow-v2") || strings.Contains(body, "data-pending-widgets") {
+		t.Errorf("after the refresh: %s", body)
+	}
+	if fast.updates.Load() != 1 {
+		t.Errorf("the fast widget, which wasn't due, was updated %d times", fast.updates.Load())
 	}
 }
 
-// A widget that has never rendered is waited for, so the first page has real content.
-func TestFirstPageLoadWaitsForNewWidgets(t *testing.T) {
+// A widget that has never rendered gets a placeholder instead of holding up the first page.
+func TestFirstPageLoadDoesNotWaitForNewWidgets(t *testing.T) {
 	app, page, _, slow := newSlowWidgetsTestApp(t)
 	for _, root := range page.topLevelWidgets() {
 		app.widgetSlots[root.GetID()].html.Store(nil)
@@ -124,8 +135,23 @@ func TestFirstPageLoadWaitsForNewWidgets(t *testing.T) {
 	makeOutdated(slow)
 
 	body, took := requestPageContent(app)
-	if took < 400*time.Millisecond || !strings.Contains(body, "slow-v2") {
-		t.Errorf("took %v, body %s; want the new content after waiting", took, body)
+	if took > 200*time.Millisecond {
+		t.Fatalf("page content took %v, waiting for a widget that never loaded", took)
+	}
+	placeholder := fmt.Sprintf(`data-widget-id="%d"`, slow.GetID())
+	if !strings.Contains(body, placeholder) || !strings.Contains(body, `data-lazy-load="true"`) || strings.Contains(body, "slow-v") {
+		t.Errorf("want the slow widget's placeholder: %s", body)
+	}
+	if !strings.Contains(body, pendingAttr(slow.GetID())) {
+		t.Errorf("the placeholder isn't marked for the browser to fetch: %s", body)
+	}
+	if !strings.Contains(body, "fast-v1") {
+		t.Errorf("the fast widget, which wasn't due, should render straight away: %s", body)
+	}
+
+	html, took := requestWidgetContent(app, slow)
+	if !strings.Contains(html, "slow-v2") || took < 300*time.Millisecond {
+		t.Errorf("slow widget request took %v: %s", took, html)
 	}
 }
 
@@ -135,18 +161,13 @@ func TestWidgetRequestDoesNotWaitForAnotherWidget(t *testing.T) {
 
 	slow.delay.Store(int64(4 * time.Second))
 	makeOutdated(slow)
-	go requestPageContent(app) // starts the slow refresh
-	time.Sleep(200 * time.Millisecond)
+	requestPageContent(app) // starts the slow refresh
 
-	r := httptest.NewRequest("GET", "/", nil)
-	r.SetPathValue("widget", fmt.Sprint(fast.GetID()))
-	w := httptest.NewRecorder()
-	start := time.Now()
-	app.handleWidgetContentRequest(w, r)
-	if took := time.Since(start); took > time.Second {
+	html, took := requestWidgetContent(app, fast)
+	if took > time.Second {
 		t.Fatalf("the fast widget's request took %v, waiting for the slow widget", took)
 	}
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "fast-v1") {
-		t.Errorf("fast widget: %d %s", w.Code, w.Body.String())
+	if !strings.Contains(html, "fast-v1") {
+		t.Errorf("fast widget: %s", html)
 	}
 }

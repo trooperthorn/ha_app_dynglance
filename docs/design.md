@@ -37,12 +37,17 @@ split column), plus the HTML it last rendered. A widget's `update()` and
 `Render()` run only with its slot held. Nothing holds a lock across a page, so
 a slow widget holds up only itself.
 
-- **Page content** (`refreshPageWidgets`) is assembled from the slots' HTML.
-  A widget that has never rendered is waited for. Outdated widgets with
-  content are refreshed, and the request waits for them up to `pageWidgetWait`
-  (2 seconds); after that it serves their last HTML. A refresh that lands later
-  is pushed to live-update clients when the page has them; otherwise the next
-  load shows it. A widget whose slot another request holds is served as it was.
+- **Page content** (`pageWidgets`) never waits for a widget. It starts an
+  update for each outdated widget in the background and serves what each slot
+  has now: the last HTML, or for a widget that has never rendered its
+  placeholder, the shared widget frame (`widget-base.html`) with the lazy-load
+  spinner, rendered once at startup. The IDs of widgets still loading, and of
+  any whose slot another request holds, go in `data-pending-widgets`.
+  `page.js` (`fetchPendingWidgets`) asks for each of those on its own through
+  the widget content endpoint, which waits for that widget's update, and
+  swaps the result in. A widget that replaces a placeholder also gets the
+  one-time setups (to-do, stopwatch, camera, actions) in
+  `setupLoadedPlaceholder`.
 - **Widget requests** (content, actions) and the live-update loop take the
   slot of the widget's top-level widget and re-render it afterwards, so the
   stored HTML stays current. The live-update loop and quick launch skip a busy

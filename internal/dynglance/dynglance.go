@@ -381,6 +381,9 @@ func newApplication(c *config) (*application, error) {
 			app.widgetToPage[widget.GetID()] = page
 			app.widgetSlots[widget.GetID()] = slot
 			widget.setProviders(providers)
+			if slot.root == widget {
+				slot.placeholder = widget.renderPlaceholder()
+			}
 
 			switch v := widget.(type) {
 			case *groupWidget:
@@ -587,8 +590,10 @@ type templateData struct {
 	// Signed in, or a Home Assistant user through Ingress; others see control widgets read-only.
 	CanControl bool
 
-	// Last rendered HTML of the page's top-level widgets, by widget ID (page content only).
-	WidgetHTML map[uint64]template.HTML
+	// Last rendered HTML (or a placeholder) of the page's top-level widgets, by widget ID, and the
+	// comma-separated IDs still loading, which the browser fetches itself (page content only).
+	WidgetHTML     map[uint64]template.HTML
+	PendingWidgets string
 
 	// Set only for HA users on settings_editors, on the Ingress port.
 	SettingsEditor *settingsEditor
@@ -665,9 +670,11 @@ func (a *application) handlePageContentRequest(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	widgetHTML, pending, _ := a.pageWidgets(page)
 	pageData := templateData{
-		Page:       page,
-		WidgetHTML: a.refreshPageWidgets(page),
+		Page:           page,
+		WidgetHTML:     widgetHTML,
+		PendingWidgets: joinIDs(pending),
 	}
 
 	// Determine cache-build status after widgets have had a chance to queue
@@ -785,7 +792,7 @@ func (a *application) handleWidgetContentRequest(w http.ResponseWriter, r *http.
 	a.withWidget(widgetID, func() {
 		// Only refresh when the widget is due (or still lazy), so callers can't force upstream fetches.
 		if now := time.Now(); widget.requiresUpdate(&now) || widget.IsLazyLoad() {
-			widget.update(context.Background())
+			updateWidget(widget)
 		}
 		html = widget.Render()
 	})
@@ -1324,7 +1331,8 @@ func (a *application) prewarmWidgets() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			a.refreshPageWidgets(page)
+			_, _, loads := a.pageWidgets(page)
+			loads.Wait()
 		}()
 	}
 	wg.Wait()

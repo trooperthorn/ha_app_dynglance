@@ -214,6 +214,12 @@ Example:
 
 ### `lazy-load`
 
+When set to `true`, the widget isn't fetched until a browser opens the page: the page shows a loading spinner in its place and fills it in when the data arrives. The markets widget always does this.
+
+Pages never wait for a slow widget, with or without this option. A widget that has no data yet shows the same spinner, and one that is refreshing shows its last data, until the new data arrives.
+
+### `frameless`
+
 When set to `true`, removes the border and padding (frame) around the widget, making it blend more seamlessly with the background or other content.
 
 This is particularly useful for widgets that are designed to be minimalist or when creating custom layouts.
