@@ -50,6 +50,12 @@ If you need to use the syntax `${NAME}` in your config without it being interpre
 something: \${NOT_AN_ENV_VAR}
 ```
 
+Variables inside comments are ignored, so a commented-out line such as `# token: ${PLEX_TOKEN}` does not need `PLEX_TOKEN` to be set.
+
+A variable's value is used exactly as it is, as part of the value the variable is written in. It cannot add YAML structure: a value containing `: `, ` #`, quotes, backslashes or a line break stays text, and a value such as `[a, b]` is a string, not a list. When the variable is part of an unquoted value, that value is still read as a number or boolean where it looks like one (`port: ${PORT}`), and spaces at its start and end are dropped. Inside quotes (`"Bearer ${TOKEN}"` or `'Bearer ${TOKEN}'`) the value is kept exactly, and backslashes in it are not treated as escapes.
+
+The config cannot read the `SUPERVISOR_TOKEN`, `HASSIO_TOKEN` or `CONFIG_UPLOAD_PASSWORD` environment variables; using one stops the config from loading with an error that names it. The one exception is `password: ${CONFIG_UPLOAD_PASSWORD}` directly under the top-level `config-upload:` key, which is how the Home Assistant app passes on its Config Upload passphrase. `${HA_TOKEN}` and `${env:HA_TOKEN}` work as before.
+
 #### Other ways of providing tokens/passwords/secrets
 
 You can use [Docker secrets](https://docs.docker.com/compose/how-tos/use-secrets/) with the following syntax:
@@ -125,7 +131,7 @@ pages:
 
 The `$include` directive can be used anywhere in the config file, not just in the `pages` property, however it must be on its own line and have the appropriate indentation.
 
-If you encounter YAML parsing errors when using the `$include` directive, the reported line numbers will likely be incorrect. This is because the inclusion of files is done before the YAML is parsed, as YAML itself does not support file inclusion. To help with debugging in cases like this, you can use the `config:print` command and pipe it into `less -N` to see the full config file with includes resolved and line numbers added:
+Config errors name the file and line they come from, including lines inside included files, and errors from a widget name its page, column, type and title. To see the full config file with includes resolved, you can use the `config:print` command and pipe it into `less -N` to add line numbers:
 
 ```sh
 dynglance --config /path/to/dynglance.yml config:print | less -N
@@ -207,6 +213,7 @@ server:
 | cache-dir | string | no | .cache |
 | db-path | string | no | /app/assets/dynglance.db |
 | allowed-embed-hosts | array of strings | no | |
+| allowed-hosts | array of strings | no | |
 
 #### `host`
 The address which the server will listen on. Setting it to `localhost` means that only the machine that the server is running on will be able to access the dashboard. By default it will listen on all interfaces.
@@ -264,6 +271,10 @@ icon: /assets/gitea-icon.png
 #### `cache-dir`
 Directory where DynGlance stores cached remote images (for example, widget icons). Cached files are served from `/.cache/` with long cache headers so browsers reuse them without refetching from the original host.
 
+Only responses whose bytes are an image are stored (SVG counts when the server or the URL says it is one). A cached image older than 7 days is fetched again the next time its widget updates (or, for icons and `html` widgets, the next time the config loads); if that fails, the old copy keeps being served. Files no widget has used and no browser has loaded for 30 days are deleted, except icons and images in `html` widgets, which are only fetched when the config loads.
+
+Images are never fetched from the app's own container (`localhost`), link-local addresses or cloud metadata endpoints. An image may come from a private address (such as `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x` or `100.64-127.x.x`) only when its host and port match a URL you wrote in that widget's config: an icon URL, the `url` of a `custom-api` request or subrequest, a `latest-media` or `playing` server, an RSS feed `url`, or an `<img>` in an `html` widget. Images whose addresses come from feed items or API responses on any other host must be public.
+
 If the path is relative, it will be resolved relative to the DynGlance working directory. The directory will be created if it does not exist.
 
 #### `db-path`
@@ -282,6 +293,28 @@ server:
 ```
 
 This sets the `Content-Security-Policy: frame-ancestors` directive to include the listed origins in addition to `'self'`.
+
+#### `allowed-hosts`
+Host names, besides the ones DynGlance allows on its own, that the dashboard may be reached by. DynGlance checks the `Host` header of every request and answers any other name with `421 Misdirected Request`. This blocks DNS rebinding, where a website you visit points its own name at your server so your browser talks to DynGlance on the attacker's behalf.
+
+These are always allowed, so most home setups need nothing here:
+
+- IP addresses (IPv4 and IPv6)
+- `localhost` and other names without a dot, such as `homeassistant`
+- names ending in `.local`, `.lan`, `.home.arpa` or `.internal`
+- the host of `base-url`, if it is a full URL
+- the host of `auth.oidc.redirect-url`
+- requests from Home Assistant Ingress
+
+If you reach DynGlance by any other name, such as a public domain through a reverse proxy, add it. Ports are ignored, and so is letter case. To turn the check off, use a list with `*` as its only item: `allowed-hosts: ["*"]`. A bare `allowed-hosts: "*"` is not a list and is rejected as a config error.
+
+```yaml
+server:
+  allowed-hosts:
+    - dash.example.com
+```
+
+A refused request names the host to add, in the response and once in the log.
 
 ## Document
 If you want to insert custom HTML into the `<head>` of the document for all pages, you can do so by using the `document` property. Example:
@@ -332,7 +365,7 @@ Hides the footer when set to `true`.
 Hides the logo in the navigation when set to `true`.
 
 #### `custom-footer`
-Specify custom HTML to use for the footer.
+Specify custom HTML to use for the footer. The login and config upload pages, which can be opened before signing in, keep the default footer.
 
 #### `logo-text`
 Specify custom text to use instead of the "G" found in the navigation.
@@ -542,7 +575,9 @@ pages:
 ```
 
 #### `slug`
-The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title.
+The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title: the title is lowercased, and spaces and the characters `/ \ ? # %` become dashes. Every page needs a different slug. When two pages end up with the same one, for example titles that differ only in case or in those characters, the later page is served under a numbered slug such as `home-2` and a warning is logged. A page other than the first whose title is made only of those characters is served as `page`. Set `slug` to choose the address yourself.
+
+A page whose slug, set here or generated from the title, is `login`, `logout` or `callback` is rejected. `config-upload`, `settings`, `api`, `static`, `assets`, `.cache` and `manifest.json` collide with built-in routes too: such a page logs a warning and may be unreachable now or in a later release. Give a page titled "Settings" its own slug, for example `slug: my-settings`.
 
 #### `dynamic-updates`
 Controls whether automatic dynamic updates are enabled for this page. Defaults to `true`.
@@ -1285,7 +1320,7 @@ Display widgets from the [Dynawidgets community repository](https://github.com/P
 
 > [!NOTE]
 >
-> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are automatically downloaded and cached locally.
+> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are downloaded from a fixed, reviewed commit of the repository and cached locally. A template is HTML that runs on your dashboard, so only set `repo` to a commit or branch you trust.
 
 Examples:
 
@@ -1318,7 +1353,7 @@ Examples:
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | widget | string | yes | |
-| repo | string | no | main |
+| repo | string | no | a pinned commit |
 | url | string | no | |
 | headers | key (string) & value (string) | no | |
 | method | string | no | GET |
@@ -1332,21 +1367,28 @@ Examples:
 | subrequests | map of requests | no | |
 
 ##### `widget`
-The slug of the widget from the dynawidgets repository. This is the only required property. The widget template will be automatically fetched and cached to `/app/assets/dynawidgets/{widget}.txt`. Example:
+The slug of the widget from the dynawidgets repository. This is the only required property. The widget template is fetched once and cached to `{cache-dir}/dynawidgets/{repo}/{widget}.txt`, where `cache-dir` is [`server.cache-dir`](#cache-dir). If `server.cache-dir` is not set, the cache is `/app/assets/dynawidgets/{repo}/{widget}.txt`, which the Docker install mounts. A cached template is used without network access. Example:
 
 ```yaml
 widget: daily-chess-puzzle
 ```
 
 ##### `repo`
-The branch/repository to fetch the widget from. This allows you to test widgets from different branches or forks. Defaults to `main`. Example:
+The commit or branch of [Panonim/dynawidgets](https://github.com/Panonim/dynawidgets) to fetch the widget from. By default templates come from commit `4970a4d4dd5602bf275cba37de1ece4322f71e0f`, which was reviewed and does not change. To use a newer template, give the full 40-character SHA of a later commit:
 
 ```yaml
 widget: daily-chess-puzzle
-repo: testing/main
+repo: 4970a4d4dd5602bf275cba37de1ece4322f71e0f
 ```
 
-This will fetch from `https://raw.githubusercontent.com/Panonim/dynawidgets/refs/heads/testing/main/...`
+A branch name such as `main` or `testing` follows that branch, so the template can change upstream without review. DynGlance logs a warning for each widget that does this. The template is cached the first time it is fetched, so delete its cache file to pick up a newer version of the branch.
+
+```yaml
+widget: daily-chess-puzzle
+repo: testing
+```
+
+This fetches from `https://raw.githubusercontent.com/Panonim/dynawidgets/refs/heads/testing/...`
 
 ##### `url`, `headers`, `method`, `body-type`, `body`, `frameless`, `allow-insecure`, `skip-json-validation`
 These properties work the same as in the [custom-api widget](#custom-api). They override the default values defined in the widget's template `required` section.
@@ -1736,6 +1778,8 @@ Example:
 Preview:
 
 ![](images/group-widget-preview.png)
+
+The selected tab stays selected when the widget refreshes and when the page reloads in the same browser tab. To open a page on a given tab, add the tab's title to the address after a `#`, written in lowercase with spaces and punctuation replaced by `-`. In the example above, `/home#r-games` opens the `r/games` tab, and choosing another tab updates the address to match. A link to `#r-games` that opens in the same browser tab, such as a bookmark with `same-tab: true`, switches the tab without reloading.
 
 #### Sharing properties
 

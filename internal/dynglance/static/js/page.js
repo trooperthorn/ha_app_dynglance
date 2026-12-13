@@ -1,5 +1,5 @@
 import { setupPopovers } from './popover.js';
-import { setupMasonries } from './masonry.js';
+import { setupMasonries, unwrapMasonries } from './masonry.js';
 import { setupWidgetCollapse, syncCollapsibleWidgets } from './widget-collapse.js';
 import { throttledDebounce, isElementVisible, openURLInNewTab } from './utils.js';
 import { elem, find, findAll } from './templating.js';
@@ -14,11 +14,27 @@ async function fetchPageContent(pageData) {
     };
 }
 
+let carouselResizeListenerInitialized = false;
+
 function setupCarousels() {
     const carouselElements = document.getElementsByClassName("carousel-container");
 
     if (carouselElements.length == 0) {
         return;
+    }
+
+    if (!carouselResizeListenerInitialized) {
+        carouselResizeListenerInitialized = true;
+
+        const determineAllSideCutoffs = throttledDebounce(() => {
+            const carousels = document.getElementsByClassName("carousel-container");
+
+            for (let i = 0; i < carousels.length; i++) {
+                if (carousels[i]._determineSideCutoffs) carousels[i]._determineSideCutoffs();
+            }
+        }, 20, 100);
+
+        window.addEventListener("resize", determineAllSideCutoffs);
     }
 
     for (let i = 0; i < carouselElements.length; i++) {
@@ -46,10 +62,20 @@ function setupCarousels() {
 
         const determineSideCutoffsRateLimited = throttledDebounce(determineSideCutoffs, 20, 100);
 
-        itemsContainer.addEventListener("scroll", determineSideCutoffsRateLimited);
-        window.addEventListener("resize", determineSideCutoffsRateLimited);
+        // A morph reuses the container while wiping data-initialized, so drop the previous handler.
+        if (itemsContainer._carouselScrollHandler) {
+            itemsContainer.removeEventListener("scroll", itemsContainer._carouselScrollHandler);
+        }
 
-        afterContentReady(determineSideCutoffs);
+        itemsContainer._carouselScrollHandler = determineSideCutoffsRateLimited;
+        itemsContainer.addEventListener("scroll", determineSideCutoffsRateLimited);
+        carousel._determineSideCutoffs = determineSideCutoffs;
+
+        if (pageSetupComplete) {
+            determineSideCutoffs();
+        } else {
+            afterContentReady(determineSideCutoffs);
+        }
     }
 }
 
@@ -245,6 +271,7 @@ function setupSearchBoxes() {
 
             lastQuery = query;
             inputElement.value = "";
+            changeCurrentBang(null);
         };
 
         const handleKeyDown = (event) => {
@@ -318,6 +345,7 @@ function setupSearchBoxes() {
         document.addEventListener("keydown", (event) => {
             if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
             if (event.code != "KeyS") return;
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
             if (keybindState.pressedKeys.length > 0) return; // Don't trigger search if in chord
 
             inputElement.focus();
@@ -544,7 +572,48 @@ function setupDynamicRelativeTime() {
     });
 }
 
-const _initializedGroupHeaders = new WeakSet();
+const _groupTabSetters = new WeakMap();
+let _groupHashListenerInitialized = false;
+
+function groupTabSlug(text) {
+    return text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+}
+
+function groupTabIndexFromHash(titles) {
+    let wanted;
+    try {
+        wanted = groupTabSlug(decodeURIComponent(window.location.hash.slice(1)));
+    } catch (e) {
+        return -1;
+    }
+
+    if (wanted === "") return -1;
+
+    for (let i = 0; i < titles.length; i++) {
+        if (groupTabSlug(titles[i].textContent) === wanted) return i;
+    }
+
+    return -1;
+}
+
+// Widget IDs change on every config reload, so the page slug and group position make the steadier key.
+function groupTabStorageKey(groupIndex) {
+    return `dynglance-group-tab:${pageData.slug}:${groupIndex}`;
+}
+
+function readStoredGroupTab(groupIndex) {
+    try {
+        return parseInt(sessionStorage.getItem(groupTabStorageKey(groupIndex)) ?? "", 10);
+    } catch (e) {
+        return NaN;
+    }
+}
+
+function storeGroupTab(groupIndex, tab) {
+    try {
+        sessionStorage.setItem(groupTabStorageKey(groupIndex), String(tab));
+    } catch (e) {}
+}
 
 function setupGroups() {
     const groups = document.getElementsByClassName("widget-type-group");
@@ -553,23 +622,53 @@ function setupGroups() {
         return;
     }
 
+    if (!_groupHashListenerInitialized) {
+        _groupHashListenerInitialized = true;
+
+        window.addEventListener("hashchange", () => {
+            for (const group of document.getElementsByClassName("widget-type-group")) {
+                const headerEl = group.getElementsByClassName("widget-header")[0];
+                const setCurrentTab = headerEl && _groupTabSetters.get(headerEl);
+                const tab = setCurrentTab ? groupTabIndexFromHash(headerEl.children) : -1;
+
+                if (tab >= 0) setCurrentTab(tab);
+            }
+        });
+    }
+
     for (let g = 0; g < groups.length; g++) {
         const group = groups[g];
 
         const headerEl = group.getElementsByClassName("widget-header")[0];
-        if (!headerEl || _initializedGroupHeaders.has(headerEl)) continue;
-        _initializedGroupHeaders.add(headerEl);
+        if (!headerEl) continue;
 
         const titles = headerEl.children;
-        const tabs = group.getElementsByClassName("widget-group-contents")[0].children;
-        let current = parseInt(group.dataset.currentTab ?? "0", 10);
+        // A tab kept across a live update wins, then a #tab-title deep link, then the tab chosen earlier this session.
+        let current = parseInt(group.dataset.currentTab ?? "", 10);
+
+        if (Number.isNaN(current)) {
+            current = groupTabIndexFromHash(titles);
+        }
+
+        if (current < 0) {
+            current = readStoredGroupTab(g);
+        }
 
         if (Number.isNaN(current) || current < 0 || current >= titles.length) {
             current = 0;
         }
 
+        if (_groupTabSetters.has(headerEl)) {
+            _groupTabSetters.get(headerEl)(current);
+            continue;
+        }
+
+        const tabs = group.getElementsByClassName("widget-group-contents")[0].children;
+
         const setCurrentTab = (nextCurrent) => {
+            current = nextCurrent;
             group.dataset.currentTab = String(nextCurrent);
+            storeGroupTab(g, nextCurrent);
 
             for (let i = 0; i < titles.length; i++) {
                 titles[i].classList.remove("widget-group-title-current");
@@ -588,7 +687,6 @@ function setupGroups() {
             title.classList.add("widget-group-title-current");
             title.setAttribute("aria-selected", "true");
             tab.classList.add("widget-group-content-current");
-            tab.style.animation = '';
             tab.setAttribute("aria-hidden", "false");
         };
 
@@ -628,25 +726,38 @@ function setupGroups() {
                     tabs[t].dataset.direction = "left";
                 }
 
-                current = t;
-
+                // Live updates switch the entrance animation off; only a click should replay it.
+                tabs[t].style.animation = '';
                 setCurrentTab(t);
+
+                // A #tab link would otherwise win over this choice on the next reload.
+                if (groupTabIndexFromHash(titles) >= 0) {
+                    history.replaceState(null, "", "#" + groupTabSlug(title.textContent));
+                }
             });
         }
 
+        _groupTabSetters.set(headerEl, setCurrentTab);
         setCurrentTab(current);
     }
 }
 
 function setupImageFallbacks() {
     document.querySelectorAll("img[data-fallback-src]:not([loading=lazy])").forEach(img => {
-        img.addEventListener("error", function handler() {
+        if (img._fallbackHandler) {
+            img.removeEventListener("error", img._fallbackHandler);
+        }
+
+        const handler = function() {
             img.removeEventListener("error", handler);
             const fallback = img.dataset.fallbackSrc;
             if (fallback && img.src !== fallback) {
                 img.src = fallback;
             }
-        });
+        };
+
+        img._fallbackHandler = handler;
+        img.addEventListener("error", handler);
     });
 }
 
@@ -741,8 +852,14 @@ function restoreCollapsibleContainerStates(element, containerStates) {
     }
 }
 
-function getGroupTabStates(element) {
+// A live update can morph the group widget itself, which drops its data-current-tab.
+function groupsIncluding(element) {
     const groups = [...element.querySelectorAll('.widget-type-group')];
+    return element.classList.contains('widget-type-group') ? [element, ...groups] : groups;
+}
+
+function getGroupTabStates(element) {
+    const groups = groupsIncluding(element);
     return groups.map((group) => {
         const currentTab = parseInt(group.dataset.currentTab ?? "0", 10);
         return Number.isNaN(currentTab) ? 0 : currentTab;
@@ -752,7 +869,7 @@ function getGroupTabStates(element) {
 function restoreGroupTabStates(element, groupTabStates) {
     if (!groupTabStates.length) return;
 
-    const groups = [...element.querySelectorAll('.widget-type-group')];
+    const groups = groupsIncluding(element);
 
     for (let index = 0; index < groupTabStates.length; index++) {
         const group = groups[index];
@@ -966,6 +1083,11 @@ function setupCollapsibleGrids() {
             applyCollapsibleItems(cardsPerRow);
         }
 
+        // This runs page wide on every widget update
+        if (gridElement._collapsibleResizeObserver) {
+            gridElement._collapsibleResizeObserver.disconnect();
+        }
+
         const observer = new ResizeObserver(() => {
             if (!isElementVisible(gridElement)) {
                 return;
@@ -981,7 +1103,13 @@ function setupCollapsibleGrids() {
             resolveCollapsibleItems();
         });
 
-        afterContentReady(() => observer.observe(gridElement));
+        gridElement._collapsibleResizeObserver = observer;
+
+        if (pageSetupComplete) {
+            observer.observe(gridElement);
+        } else {
+            afterContentReady(() => observer.observe(gridElement));
+        }
     }
 }
 
@@ -1064,6 +1192,24 @@ function zoneDiffText(diffInMinutes) {
     return { text: `${sign}${hours}h~`, title: `${hours} hour${hourSuffix} and ${minutes} minutes ${signText}` };
 }
 
+const clockUpdaters = new Map();
+let clockTimerStarted = false;
+
+function tickClocks() {
+    const now = new Date();
+
+    for (const [clock, updateClock] of clockUpdaters) {
+        if (!clock.isConnected) {
+            clockUpdaters.delete(clock);
+            continue;
+        }
+
+        updateClock(now);
+    }
+
+    setTimeout(tickClocks, (60 - now.getSeconds()) * 1000);
+}
+
 function setupClocks() {
     const clocks = document.getElementsByClassName('clock');
 
@@ -1071,10 +1217,15 @@ function setupClocks() {
         return;
     }
 
-    const updateCallbacks = [];
-
     for (var i = 0; i < clocks.length; i++) {
         const clock = clocks[i];
+
+        // A morph wipes this marker along with the rendered time, so a morphed clock is set up again.
+        if (clock.dataset.clockReady !== undefined) {
+            continue;
+        }
+
+        const updateCallbacks = [];
         const hourFormat = clock.dataset.hourFormat;
         const localTimeContainer = clock.querySelector('[data-local-time]');
         const localDateElement = localTimeContainer.querySelector('[data-date]');
@@ -1111,18 +1262,21 @@ function setupClocks() {
                 diffElement.title = title;
             });
         }
+
+        const updateClock = (now) => {
+            for (var c = 0; c < updateCallbacks.length; c++)
+                updateCallbacks[c](now);
+        };
+
+        clockUpdaters.set(clock, updateClock);
+        updateClock(new Date());
+        clock.dataset.clockReady = '';
     }
 
-    const updateClocks = () => {
-        const now = new Date();
-
-        for (var i = 0; i < updateCallbacks.length; i++)
-            updateCallbacks[i](now);
-
-        setTimeout(updateClocks, (60 - now.getSeconds()) * 1000);
-    };
-
-    updateClocks();
+    if (!clockTimerStarted) {
+        clockTimerStarted = true;
+        setTimeout(tickClocks, (60 - new Date().getSeconds()) * 1000);
+    }
 }
 
 async function setupCalendars() {
@@ -1484,6 +1638,7 @@ async function updateWidget(widgetElement) {
 
             const callbacksIndexBefore = contentReadyCallbacks.length;
 
+            setupClocks();
             await setupCalendars();
             setupPopovers();
             setupCarousels();
@@ -1965,6 +2120,7 @@ async function applyContentUpdate() {
             restoreGroupTabStates(widget, states);
         }
 
+        setupClocks();
         setupPopovers();
         setupCarousels();
         setupCollapsibleLists();
@@ -2102,7 +2258,15 @@ function _applyWidgetUpdate(widgetId, html) {
 
     try {
         target.querySelectorAll('.calendar').forEach(c => c.component?.suspend?.());
-        Idiomorph.morph(target, html, { morphStyle: 'outerHTML' });
+        unwrapMasonries(target);
+        // The server sends an empty to-do shell that the browser fills in, so a morph would blank the list.
+        Idiomorph.morph(target, html, {
+            morphStyle: 'outerHTML',
+            callbacks: {
+                beforeNodeMorphed: (oldNode, newNode) => !(oldNode.classList?.contains('widget-type-to-do')
+                    && oldNode.dataset.widgetId === newNode.dataset?.widgetId),
+            },
+        });
 
         const liveTarget = document.querySelector(`.widget[data-widget-id="${widgetId}"]`);
         if (!liveTarget) return;
@@ -2139,6 +2303,7 @@ function _applyWidgetUpdate(widgetId, html) {
 }
 
 function _runPostSettleSetup() {
+    setupClocks();
     setupCalendars();
     setupPopovers();
     setupCarousels();

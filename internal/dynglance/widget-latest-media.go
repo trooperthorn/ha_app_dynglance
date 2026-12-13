@@ -599,16 +599,17 @@ func (widget *latestMediaWidget) cacheImageURLs() {
 		// Process cover URL
 		if item.CoverURL != "" {
 			originalURL := item.CoverURL
-			hash := hashString(originalURL)
+			allowPrivate := onConfiguredHost(originalURL, []string{item.ServerURL})
+			hash := hashString(imageCacheKey(originalURL, allowPrivate))
 
 			// Register with the application's image proxy
 			if widget.Providers != nil && widget.Providers.app != nil {
-				widget.Providers.app.registerImageProxy(hash, originalURL, allowInsecure)
+				widget.Providers.app.registerImageProxy(hash, originalURL, allowInsecure, allowPrivate)
 			}
 
 			// Try to cache the image
 			if widget.Providers != nil && widget.Providers.imageCache != nil {
-				cachedURL, err := widget.Providers.imageCache.CacheURLWithClient(ctx, originalURL, allowInsecure)
+				cachedURL, err := widget.Providers.imageCache.CacheURLWithClient(ctx, originalURL, allowInsecure, allowPrivate)
 				if err == nil && cachedURL != "" {
 					// Successfully cached, use the cached URL
 					item.CoverURL = cachedURL
@@ -628,16 +629,17 @@ func (widget *latestMediaWidget) cacheImageURLs() {
 		// Process thumbnail URL
 		if item.ThumbnailURL != "" {
 			originalURL := item.ThumbnailURL
-			hash := hashString(originalURL)
+			allowPrivate := onConfiguredHost(originalURL, []string{item.ServerURL})
+			hash := hashString(imageCacheKey(originalURL, allowPrivate))
 
 			// Register with the application's image proxy
 			if widget.Providers != nil && widget.Providers.app != nil {
-				widget.Providers.app.registerImageProxy(hash, originalURL, allowInsecure)
+				widget.Providers.app.registerImageProxy(hash, originalURL, allowInsecure, allowPrivate)
 			}
 
 			// Try to cache the image
 			if widget.Providers != nil && widget.Providers.imageCache != nil {
-				cachedURL, err := widget.Providers.imageCache.CacheURLWithClient(ctx, originalURL, allowInsecure)
+				cachedURL, err := widget.Providers.imageCache.CacheURLWithClient(ctx, originalURL, allowInsecure, allowPrivate)
 				if err == nil && cachedURL != "" {
 					// Successfully cached, use the cached URL
 					item.ThumbnailURL = cachedURL
