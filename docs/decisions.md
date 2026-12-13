@@ -745,3 +745,10 @@ Third of the three Settings PRs.
 - **Problem.** A new install got one `dynglance.yml` with a clock and server stats. Settings can't edit pages in `dynglance.yml`, so the first page a new user saw was read-only there, and the starter showed nothing about Home Assistant.
 - **Change.** `dynglance.yml` holds only server settings. A Home page with a clock, weather (`location: home-assistant`), search, and links to Home Assistant's own pages goes in `ui/pages.yml`. The files live in the repo and are copied into the image, and `TestStarterConfigLoads` loads them the way the app does. They're written only when `dynglance.yml` is missing, and an existing `ui/pages.yml` is kept.
 - **Choices.** The weather widget shows an error until the token is set; the error names the option, which makes it a pointer rather than a dead end. Server stats are left out: in an app container it isn't clear which machine they describe. The links use `target: _top` and Home Assistant's own paths, so they work in the sidebar and not on the direct port.
+
+## 2026-12-13: AdGuard stats ask for the last 24 hours
+
+`internal/dynglance/widget-dns-stats.go` (`fetchAdguardStats`); described in `docs/docs/configuration.md` (DNS Stats).
+
+- **Change.** The widget sends `recent=86400000` to `/control/stats`, so AdGuard Home 0.107.72 and later return hourly values and totals for the last day whatever the retention. If that request fails (retention under a day makes it out of range), it retries without it. When an older version answers with `time_units: days` (retention over 7 days), the graph is hidden instead of drawing days as hours. Glance #733 and #828. `TestAdguardStatsCoverTheLastDay` covers all three cases against a fake server.
+- **Not done.** Older versions still report totals for the whole retention period; their API has no way to ask for less.

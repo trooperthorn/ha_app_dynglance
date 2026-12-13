@@ -26,7 +26,7 @@
         {{ end }}
     </div>
 
-    {{ $showGraph := not (or .HideGraph (eq (len .Stats.Series) 0)) }}
+    {{ $showGraph := not (or .HideGraph .Stats.NoGraph (eq (len .Stats.Series) 0)) }}
     {{ if $showGraph }}
     <div class="dns-stats-graph margin-top-15">
         <div class="dns-stats-graph-gridlines-container">
