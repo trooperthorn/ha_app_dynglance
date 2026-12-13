@@ -445,15 +445,6 @@ the widget's options: its own first, then "Options every widget has"
 (title, cache, collapsible and so on). Leave an option empty to use the
 widget's default.
 
-**Theme and branding.** Under the pages, **Theme and branding** has the
-theme's colors and options and the branding options (logo, app name,
-footer and so on), saved by the same **Save**. **auto-light** and
-**auto-dark** pick the presets used while the visitor's device is in light
-or dark mode: the presets in your config, plus `default`. Leave both empty
-to keep one theme for everyone. Options your `dynglance.yml` already sets
-are listed above the form; changing them in the form has no effect until
-you remove them from `dynglance.yml`.
-
 **Test** in the widget's editor runs one update of the widget as it is in
 the form, from the app itself, and shows how long it took and the error if
 it failed, with the HTTP status when the error has one. Nothing is saved.
@@ -463,6 +454,15 @@ user names and passwords in URLs, and query parameters that look like keys
 are replaced with `[redacted]` in the error. "Worked" means the widget
 updated without an error: a widget that shows whatever the service sends
 back, such as `custom-api`, reports a 401 with an empty answer as worked.
+
+**Theme and branding.** Under the pages, **Theme and branding** has the
+theme's colors and options and the branding options (logo, app name,
+footer and so on), saved by the same **Save**. **auto-light** and
+**auto-dark** pick the presets used while the visitor's device is in light
+or dark mode: the presets in your config, plus `default`. Leave both empty
+to keep one theme for everyone. Options your `dynglance.yml` already sets
+are listed above the form; changing them in the form has no effect until
+you remove them from `dynglance.yml`.
 
 **Ready-made pages.** **Add a ready-made page** inserts a page to start
 from. Like **Add page**, nothing is written until you save, and **Check**
