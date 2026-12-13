@@ -328,10 +328,6 @@ func newApplication(c *config) (*application, error) {
 			return nil, fmt.Errorf("page slug \"%s\" is reserved", page.Slug)
 		}
 
-		if other, exists := app.slugToPage[page.Slug]; exists && other != page {
-			return nil, fmt.Errorf("more than one page has the slug \"%s\", give each page a different name or slug", page.Slug)
-		}
-
 		app.slugToPage[page.Slug] = page
 
 		if page.Width == "default" {

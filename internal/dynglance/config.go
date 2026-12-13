@@ -576,6 +576,8 @@ func isConfigStateValid(config *config) error {
 		}
 	}
 
+	slugs := make(map[string]bool, len(config.Pages))
+
 	for i := range config.Pages {
 		page := &config.Pages[i]
 
@@ -586,6 +588,22 @@ func isConfigStateValid(config *config) error {
 		if page.Title == "" {
 			return fmt.Errorf("page %d has no name", i+1)
 		}
+
+		slug := page.Slug
+		if slug == "" {
+			slug = titleToSlug(page.Title)
+		}
+
+		// The first page also answers at "", so an empty slug on a later page would take over /.
+		if slug == "" && i > 0 {
+			return fmt.Errorf("page %d: the name gives an empty slug, set a slug", i+1)
+		}
+
+		if slugs[slug] {
+			return fmt.Errorf("more than one page has the slug \"%s\", give each page a different name or slug", slug)
+		}
+
+		slugs[slug] = true
 
 		if page.Width != "" && (page.Width != "wide" && page.Width != "slim" && page.Width != "default") {
 			return fmt.Errorf("page %d: width can only be either wide or slim", i+1)

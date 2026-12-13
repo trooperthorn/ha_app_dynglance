@@ -102,28 +102,38 @@ func TestSSEStreamOutlivesServerReadTimeout(t *testing.T) {
 	}
 }
 
+// Checked in newConfigFromYAML so that config:validate and the config upload
+// reject the same configs that would stop the app from starting.
 func TestDuplicatePageSlugsAreRejected(t *testing.T) {
-	cfg, err := newConfigFromYAML([]byte(`
-pages:
-  - name: Home
-    columns:
-      - size: full
-        widgets: []
-  - name: home
-    columns:
-      - size: full
-        widgets: []
-`))
-	if err != nil {
-		t.Fatalf("config: %v", err)
+	page := func(fields string) string {
+		return "  - " + fields + "\n    columns:\n      - size: full\n        widgets: []\n"
 	}
 
-	_, err = newApplication(cfg)
-	if err == nil {
-		t.Fatal("two pages with the slug \"home\" were accepted; the first one would be unreachable")
+	tests := []struct {
+		name    string
+		pages   string
+		wantErr string
+	}{
+		{"names differ only in case", page("name: Home") + page("name: home"), `"home"`},
+		{"names differ only in separators", page("name: RSS / Feeds") + page("name: RSS Feeds"), `"rss-feeds"`},
+		{"explicit slug matches a name", page("name: Feeds") + page("name: Other\n    slug: feeds"), `"feeds"`},
+		{"later page has an empty slug", page("name: Home") + page(`name: "?"`), "page 2"},
 	}
-	if !strings.Contains(err.Error(), `"home"`) {
-		t.Errorf("error does not name the slug: %v", err)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := newConfigFromYAML([]byte("pages:\n" + tt.pages))
+			if err == nil {
+				t.Fatal("config was accepted; one of its pages would be unreachable")
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("error does not contain %s: %v", tt.wantErr, err)
+			}
+		})
+	}
+
+	if _, err := newConfigFromYAML([]byte("pages:\n" + page(`name: "?"`) + page("name: Feeds"))); err != nil {
+		t.Errorf("first page with an empty slug is served at / and should be accepted: %v", err)
 	}
 }
 
