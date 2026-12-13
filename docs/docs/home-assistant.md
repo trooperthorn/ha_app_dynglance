@@ -431,9 +431,11 @@ to 8099.
 `ui/pages.yml` next to `dynglance.yml` (`/addon_configs/<slug>/ui/pages.yml`
 in the File editor). It never writes `dynglance.yml` or your included
 files: the pages table marks those pages "read-only here". The file holds
-only a `pages:` list, in the same format as in `dynglance.yml`, and its
-pages come after yours in the navigation. It is read whenever it exists;
-no `$include` line is needed.
+a `pages:` list and, optionally, `theme:` and `branding:`, all in the same
+format as in `dynglance.yml`. Its pages come after yours in the navigation.
+An option that `dynglance.yml` sets under `theme:` or `branding:` wins over
+the same option here, so your hand-written file always has the last word.
+It is read whenever it exists; no `$include` line is needed.
 
 **Page builder.** The builder edits the same file with forms. Pick a page
 from the list (or **Add page**), set its options, then add columns and
@@ -442,6 +444,15 @@ column, and a remove button; columns move left and right. **Edit** opens
 the widget's options: its own first, then "Options every widget has"
 (title, cache, collapsible and so on). Leave an option empty to use the
 widget's default.
+
+**Theme and branding.** Under the pages, **Theme and branding** has the
+theme's colors and options and the branding options (logo, app name,
+footer and so on), saved by the same **Save**. **auto-light** and
+**auto-dark** pick the presets used while the visitor's device is in light
+or dark mode: the presets in your config, plus `default`. Leave both empty
+to keep one theme for everyone. Options your `dynglance.yml` already sets
+are listed above the form; changing them in the form has no effect until
+you remove them from `dynglance.yml`.
 
 **Ready-made pages.** **Add a ready-made page** inserts a page to start
 from. Like **Add page**, nothing is written until you save, and **Check**
