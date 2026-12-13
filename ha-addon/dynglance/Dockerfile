@@ -34,6 +34,7 @@ RUN apk add --no-cache tzdata curl
 WORKDIR /app
 COPY --from=builder /dynglance /usr/bin/dynglance
 COPY run.sh /run.sh
+COPY starter /usr/share/dynglance/starter
 RUN chmod a+x /run.sh /usr/bin/dynglance
 
 EXPOSE 8080/tcp

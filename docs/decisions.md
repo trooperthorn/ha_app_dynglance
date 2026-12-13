@@ -738,10 +738,10 @@ Third of the three Settings PRs.
 - **Change.** The switch happens when a full column would get narrower than 400px, never above 1190px (so no page becomes one-column where it wasn't) and never below 768px (phones in landscape stay one-column). A sideways swipe moves between columns and stops at the ends. The page option `mobile-start-column` picks the column a phone opens on.
 - **Rejected.** One media query per column layout: the whole of `mobile.css` five times. Wrapping around from the last column to the first, as Glance PR #684 does: at the ends a swipe would jump instead of stopping.
 
-## 2026-12-13: Ready-made pages are templates in the page builder
+## 2026-12-13: The starter page goes in ui/pages.yml
 
-`internal/dynglance/ready-pages.yml`, `settings_ready_pages.go`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` ("Ready-made pages").
+`ha-addon/dynglance/starter/`, copied by `run.sh`; described in `docs/docs/home-assistant.md` ("The starter configuration").
 
-- **Change.** **Add a ready-made page** inserts Apps, Media or Network into the builder, unsaved. Saving goes through the same check as any page, so nothing reaches `ui/pages.yml` without passing it. `TestReadyPagesPassTheBuilderCheck` sends each page through that check.
-- **Choices.** App links use `my.home-assistant.io/redirect/supervisor_app/?app=<slug>` with slugs confirmed in the contributors docs (`core_ssh`, `core_samba`, `core_mosquitto`, `a0d7b954_vscode`); unconfirmed slugs were left out. Media needs credentials, so it's refused until they're filled in, rather than saved with widgets that can only show errors. Network uses placeholder addresses that save and show as unreachable until changed.
-- **Rejected.** Listing the installed apps: it needs `hassio_api` and is the separate "Add discovered apps" item.
+- **Problem.** A new install got one `dynglance.yml` with a clock and server stats. Settings can't edit pages in `dynglance.yml`, so the first page a new user saw was read-only there, and the starter showed nothing about Home Assistant.
+- **Change.** `dynglance.yml` holds only server settings. A Home page with a clock, weather (`location: home-assistant`), search, and links to Home Assistant's own pages goes in `ui/pages.yml`. The files live in the repo and are copied into the image, and `TestStarterConfigLoads` loads them the way the app does. They're written only when `dynglance.yml` is missing, and an existing `ui/pages.yml` is kept.
+- **Choices.** The weather widget shows an error until the token is set; the error names the option, which makes it a pointer rather than a dead end. Server stats are left out: in an app container it isn't clear which machine they describe. The links use `target: _top` and Home Assistant's own paths, so they work in the sidebar and not on the direct port.

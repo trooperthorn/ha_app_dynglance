@@ -225,6 +225,26 @@ the equivalent is mounting the folder yourself, e.g.
   docs). Nothing in DynGlance writes to `/share`, hence read-only.
 - `homeassistant_config` → `/homeassistant`, read-only: see section 6 above.
 
+### The starter configuration
+
+When the app starts and `/config/dynglance.yml` doesn't exist, it creates two
+files:
+
+- `dynglance.yml` with only the `server:` settings. `cache-dir` and `db-path`
+  point into `/data`, so the image cache and to-do lists survive updates.
+- `ui/pages.yml` with a Home page: a clock, the weather for your Home
+  Assistant home location, a search bar and links to Home Assistant's
+  Overview, Energy, Map, Logbook, History and Settings. The links open in
+  the Home Assistant window rather than inside DynGlance; they use paths
+  on Home Assistant's own address, so from the direct port (8080) they
+  lead nowhere.
+
+The page is in `ui/pages.yml` so that Settings (section 10) can edit it.
+The weather shows an error until you set the `home_assistant_token` option;
+remove the widget if you don't want to. An existing `ui/pages.yml` is never
+overwritten. Existing installs aren't changed: the files are created only
+when `dynglance.yml` is missing.
+
 ## 7. Pushing data from Home Assistant instead of polling
 
 The recipes above are pull-based: DynGlance polls Home Assistant on

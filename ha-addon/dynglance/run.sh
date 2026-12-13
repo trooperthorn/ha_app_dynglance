@@ -5,6 +5,7 @@ set -e
 CONFIG_DIR=/config
 CONFIG_FILE="${CONFIG_DIR}/dynglance.yml"
 DATA_DIR=/data
+STARTER_DIR=/usr/share/dynglance/starter
 
 CONFIG_UPLOAD_BEGIN_MARKER="# BEGIN-DYNGLANCE-CONFIG-UPLOAD"
 CONFIG_UPLOAD_END_MARKER="# END-DYNGLANCE-CONFIG-UPLOAD"
@@ -76,26 +77,15 @@ if [ "$(bashio::config 'config_upload_enabled')" = "true" ]; then
 fi
 export CONFIG_UPLOAD_ENABLED CONFIG_UPLOAD_PASSWORD
 
+# See "The starter configuration" in docs/docs/home-assistant.md. An existing
+# ui/pages.yml is kept, so a lost dynglance.yml doesn't cost the Settings pages.
 if [ ! -f "${CONFIG_FILE}" ]; then
     bashio::log.info "No dynglance.yml found in /config, creating a starter configuration..."
-    cat > "${CONFIG_FILE}" <<EOF
-server:
-  host: 0.0.0.0
-  port: 8080
-  cache-dir: ${DATA_DIR}/cache
-  db-path: ${DATA_DIR}/dynglance.db
-
-# Configuration reference: https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/configuration.md
-# This file is on the "addon_config" share (survives updates/reinstalls); edit it with the
-# Studio Code Server / File editor add-ons.
-pages:
-  - name: Home
-    columns:
-      - size: full
-        widgets:
-          - type: clock
-          - type: server-stats
-EOF
+    cp "${STARTER_DIR}/dynglance.yml" "${CONFIG_FILE}"
+    if [ ! -e "${CONFIG_DIR}/ui/pages.yml" ]; then
+        mkdir -p "${CONFIG_DIR}/ui"
+        cp "${STARTER_DIR}/ui/pages.yml" "${CONFIG_DIR}/ui/pages.yml"
+    fi
 fi
 
 # See "Config Upload" in docs/docs/authentication.md for why a hand-written
