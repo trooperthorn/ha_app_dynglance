@@ -7,6 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"html/template"
 	"io"
 	"math/rand/v2"
@@ -22,6 +23,10 @@ import (
 
 var imgSrcPattern = regexp.MustCompile(`(?i)<img([^>]*)\ssrc="([^"]*)"([^>]*)>`)
 
+// Only semicolon-terminated references are decoded. Browsers leave a bare "&timestamp=" alone
+// inside attributes, while html.UnescapeString would turn its "&times" into a multiplication sign.
+var charRefPattern = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
+
 func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetProviders, configuredURLs ...string) template.HTML {
 	if providers == nil {
 		return html
@@ -31,12 +36,12 @@ func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetPr
 		if len(parts) < 4 {
 			return match
 		}
-		originalSrc := parts[2]
+		originalSrc := charRefPattern.ReplaceAllStringFunc(parts[2], stdhtml.UnescapeString)
 		newSrc := providers.SecureImageURL(ctx, originalSrc, false, configuredURLs...)
 		if newSrc == originalSrc {
 			return match
 		}
-		fallback := ` data-fallback-src="` + strings.ReplaceAll(originalSrc, `"`, `&quot;`) + `"`
+		fallback := ` data-fallback-src="` + template.HTMLEscapeString(originalSrc) + `"`
 		return "<img" + parts[1] + ` src="` + newSrc + `"` + parts[3] + fallback + ">"
 	})
 	return template.HTML(result) // #nosec G203 -- rewriting img src in already-rendered widget HTML, not new external input

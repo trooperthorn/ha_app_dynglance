@@ -1831,20 +1831,26 @@ function _playingSyncWidget(widget) {
 
         const serverOffset = Number(sess.dataset.offset || 0);
         const isPlaying = sess.dataset.playing === 'true';
+        const title = sess.dataset.title || '';
+        // Coarse offsets lag the real position by up to a minute, so only follow them forward.
+        const coarse = sess.dataset.coarse === 'true';
         const key = sess.dataset.sessionKey || (widget.dataset.widgetId + ':' + idx);
 
         let state = playingSessionStates.get(key);
         if (state) {
             const estimated = _playingEstimate(state);
-            const drift = Math.abs(serverOffset - estimated);
-            const stateChanged = state.isPlaying !== isPlaying;
-            if (stateChanged || drift > DRIFT_TOLERANCE_MS) {
+            const drifted = coarse
+                ? serverOffset > estimated || estimated - serverOffset > 65000
+                : Math.abs(serverOffset - estimated) > DRIFT_TOLERANCE_MS;
+            const stateChanged = state.isPlaying !== isPlaying || state.title !== title;
+            if (stateChanged || drifted) {
                 state.anchorOffset = serverOffset;
                 state.anchorTime = Date.now();
                 state.isPlaying = isPlaying;
+                state.title = title;
             }
         } else {
-            state = { anchorOffset: serverOffset, anchorTime: Date.now(), isPlaying };
+            state = { anchorOffset: serverOffset, anchorTime: Date.now(), isPlaying, title };
             playingSessionStates.set(key, state);
         }
 

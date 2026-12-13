@@ -73,6 +73,9 @@ type navidromeNowPlayingResponse struct {
 				Duration   int64  `json:"duration"`
 				MinutesAgo int    `json:"minutesAgo"`
 				CoverArt   string `json:"coverArt"`
+				// OpenSubsonic extensions; older servers list only playing tracks and send neither.
+				State      string `json:"state"`
+				PositionMs *int64 `json:"positionMs"`
 			} `json:"entry"`
 		} `json:"nowPlaying"`
 		Error *struct {
@@ -120,6 +123,7 @@ type mediaSession struct {
 	UserName           string
 	IsPlaying          bool
 	State              string
+	Coarse             bool
 	MediaType          string
 	Title              string
 	ShowTitle          string
@@ -396,14 +400,37 @@ func (widget *playingWidget) fetchNavidromeSessions(ctx context.Context, host *P
 	var sessions []mediaSession
 	for _, item := range response.SubsonicResponse.NowPlaying.Entry {
 		durationMs := item.Duration * 1000
+
+		// minutesAgo lags the real position by up to a minute, so the page must not snap back to it.
 		offsetMs := int64(item.MinutesAgo) * int64(time.Minute/time.Millisecond)
+		coarse := true
+		if item.PositionMs != nil {
+			offsetMs = *item.PositionMs
+			coarse = false
+		}
+
+		state := "playing"
+		isPlaying := true
+		if item.State != "" {
+			state = item.State
+			isPlaying = item.State == "playing"
+		}
+		if !isPlaying && !widget.ShowPaused {
+			continue
+		}
+
+		// Navidrome keeps finished tracks in now-playing for a while.
+		if durationMs > 0 && offsetMs >= durationMs {
+			continue
+		}
 
 		session := mediaSession{
 			ServerType: "navidrome",
 			ServerURL:  host.BaseURL,
 			UserName:   item.Username,
-			IsPlaying:  true,
-			State:      "playing",
+			IsPlaying:  isPlaying,
+			State:      state,
+			Coarse:     coarse,
 			MediaType:  "track",
 			Title:      item.Title,
 			Artist:     item.Artist,
