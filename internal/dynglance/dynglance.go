@@ -39,6 +39,7 @@ var reservedPageSlugs = []string{"login", "logout", "callback"}
 type imageProxyInfo struct {
 	URL           string
 	AllowInsecure bool
+	AllowPrivate  bool
 }
 
 type application struct {
@@ -1222,7 +1223,7 @@ func (a *application) server() (func() error, func() error) {
 		// otherwise run scripts on this origin when opened directly.
 		cacheHandler := sandboxedHandler(http.StripPrefix(
 			"/.cache",
-			fileServerWithCache(http.Dir(a.Config.Server.CacheDir), REMOTE_IMAGE_CACHE_DURATION),
+			a.imageCache.trackUse(fileServerWithCache(http.Dir(a.Config.Server.CacheDir), REMOTE_IMAGE_CACHE_DURATION)),
 		))
 
 		if a.RequiresAuth {
