@@ -1,5 +1,32 @@
 # Themes
 
+## Follow the device's light or dark mode
+
+Set `auto` to switch between a light and a dark preset with the light or dark mode of the device viewing the page. The browser makes the choice before the page is drawn, and switches again when the device changes mode, without a reload.
+
+```yaml
+theme:
+  auto:
+    light: default-light
+    dark: default
+  presets:
+    gruvbox-dark:
+      background-color: 0 0 16
+      primary-color: 43 59 81
+```
+
+`light` and `dark` each name a preset from `presets`, one of the built-in `default-light` and `default-dark`, or `default` for the theme set at the top level of `theme`. Both are required. While `auto` is set, no preset can be named `auto`.
+
+`default-dark` exists only when the top-level theme differs from the stock dark theme. If you have not changed the top-level theme, use `default` for the dark side.
+
+The theme picker gets an Auto entry, split between the two background colors, and it is selected for every visitor who has not picked a theme. Picking any other theme overrides the device setting in that browser until Auto is picked again. A theme picked before `auto` was set still applies; pick Auto once to follow the device.
+
+With `disable-picker: true`, every visitor follows the device and nobody can override it.
+
+Without JavaScript the page shows the `dark` preset.
+
+The themes below can be copied into `presets` and named in `auto`.
+
 ## Dark
 
 ### Teal City

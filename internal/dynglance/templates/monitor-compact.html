@@ -24,7 +24,11 @@
 
 {{ define "site" }}
 <div class="flex flex-col grow min-width-0">
+    {{- if .URL }}
     <a class="size-title-dynamic color-highlight text-truncate block" href="{{ .URL | safeURL }}" {{ if not .SameTab }}target="_blank"{{ end }} rel="noreferrer">{{ .Title }}</a>
+    {{- else }}
+    <div class="size-title-dynamic color-highlight text-truncate">{{ .Title }}</div>
+    {{- end }}
     {{- if .Description }}
     <div class="text-truncate size-h5">{{ .Description }}</div>
     {{- end }}

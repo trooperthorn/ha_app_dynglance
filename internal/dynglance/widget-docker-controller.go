@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"html/template"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -150,18 +149,12 @@ func getSelfContainerID() string {
 	return string(m[:12])
 }
 
-func newDockerCtrlClient(sockPath string) *http.Client {
-	return &http.Client{
-		Transport: &http.Transport{
-			DialContext: func(_ context.Context, _, _ string) (net.Conn, error) {
-				return net.Dial("unix", sockPath)
-			},
-		},
-	}
-}
-
 func (widget *dockerControllerWidget) update(ctx context.Context) {
-	client := newDockerCtrlClient(widget.SockPath)
+	client, baseURL, err := newDockerAPIClient(widget.SockPath)
+	if err != nil {
+		widget.canContinueUpdateAfterHandlingErr(err)
+		return
+	}
 
 	selfID := getSelfContainerID()
 
@@ -171,7 +164,7 @@ func (widget *dockerControllerWidget) update(ctx context.Context) {
 	var selfImageName string
 
 	if widget.Show != "images" {
-		c, imgName, err := fetchDockerCtrlContainers(client, widget.FormatNames, selfID)
+		c, imgName, err := fetchDockerCtrlContainers(client, baseURL, widget.FormatNames, selfID)
 		if err != nil {
 			updateErr = fmt.Errorf("fetching containers: %w", err)
 		} else {
@@ -181,12 +174,12 @@ func (widget *dockerControllerWidget) update(ctx context.Context) {
 	} else {
 		// Still need self image name to filter images even if not showing containers.
 		// Fetch it from the containers endpoint without showing results.
-		_, imgName, _ := fetchDockerCtrlContainers(client, false, selfID)
+		_, imgName, _ := fetchDockerCtrlContainers(client, baseURL, false, selfID)
 		selfImageName = imgName
 	}
 
 	if updateErr == nil && widget.Show != "containers" {
-		i, err := fetchDockerCtrlImages(client, selfImageName)
+		i, err := fetchDockerCtrlImages(client, baseURL, selfImageName)
 		if err != nil {
 			updateErr = fmt.Errorf("fetching images: %w", err)
 		} else {
@@ -217,7 +210,11 @@ func (widget *dockerControllerWidget) handleRequest(w http.ResponseWriter, r *ht
 		return
 	}
 
-	client := newDockerCtrlClient(widget.SockPath)
+	client, baseURL, err := newDockerAPIClient(widget.SockPath)
+	if err != nil {
+		http.Error(w, "invalid docker source", http.StatusInternalServerError)
+		return
+	}
 
 	switch {
 	case parts[0] == "containers" && len(parts) == 3:
@@ -235,7 +232,7 @@ func (widget *dockerControllerWidget) handleRequest(w http.ResponseWriter, r *ht
 			http.Error(w, "unknown container action", http.StatusBadRequest)
 			return
 		}
-		if err := dockerCtrlContainerAction(client, id, op); err != nil {
+		if err := dockerCtrlContainerAction(client, baseURL, id, op); err != nil {
 			http.Error(w, "action failed", http.StatusInternalServerError)
 			return
 		}
@@ -270,7 +267,7 @@ func (widget *dockerControllerWidget) handleRequest(w http.ResponseWriter, r *ht
 		widget.pullsMu.Unlock()
 
 		go func() {
-			err := dockerCtrlPullImageWithProgress(newDockerCtrlClient(widget.SockPath), body.Image, pull)
+			err := dockerCtrlPullImageWithProgress(client, baseURL, body.Image, pull)
 			pull.mu.Lock()
 			pull.done = true
 			if err != nil {
@@ -324,7 +321,7 @@ func (widget *dockerControllerWidget) handleRequest(w http.ResponseWriter, r *ht
 			http.Error(w, "invalid image ID", http.StatusBadRequest)
 			return
 		}
-		if err := dockerCtrlRemoveImage(client, id); err != nil {
+		if err := dockerCtrlRemoveImage(client, baseURL, id); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -336,11 +333,11 @@ func (widget *dockerControllerWidget) handleRequest(w http.ResponseWriter, r *ht
 	}
 }
 
-func fetchDockerCtrlContainers(client *http.Client, formatNames bool, selfID string) ([]dockerCtrlContainer, string, error) {
+func fetchDockerCtrlContainers(client *http.Client, baseURL string, formatNames bool, selfID string) ([]dockerCtrlContainer, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", "http://docker/containers/json?all=true", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", baseURL+"/containers/json?all=true", nil)
 	if err != nil {
 		return nil, "", err
 	}
@@ -387,18 +384,18 @@ func fetchDockerCtrlContainers(client *http.Client, formatNames bool, selfID str
 			Image:     c.Image,
 			State:     strings.ToLower(c.State),
 			StateText: strings.ToLower(c.Status),
-			StateIcon: dockerContainerStateToStateIcon(strings.ToLower(c.State)),
+			StateIcon: dockerContainerStateToStateIcon(c.State, c.Status),
 		})
 	}
 
 	return containers, selfImageName, nil
 }
 
-func fetchDockerCtrlImages(client *http.Client, selfImageName string) ([]dockerCtrlImage, error) {
+func fetchDockerCtrlImages(client *http.Client, baseURL string, selfImageName string) ([]dockerCtrlImage, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", "http://docker/images/json", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", baseURL+"/images/json", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -490,7 +487,7 @@ func formatDockerImageSize(bytes int64) string {
 	return fmt.Sprintf("%.1f GB", float64(bytes)/(1024*1024*1024))
 }
 
-func dockerCtrlContainerAction(client *http.Client, id, action string) error {
+func dockerCtrlContainerAction(client *http.Client, baseURL, id, action string) error {
 	var method, path string
 
 	switch action {
@@ -509,7 +506,7 @@ func dockerCtrlContainerAction(client *http.Client, id, action string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, method, "http://docker"+path, nil)
+	req, err := http.NewRequestWithContext(ctx, method, baseURL+path, nil)
 	if err != nil {
 		return err
 	}
@@ -528,11 +525,11 @@ func dockerCtrlContainerAction(client *http.Client, id, action string) error {
 	return nil
 }
 
-func dockerCtrlPullImageWithProgress(client *http.Client, image string, pull *dockerActivePull) error {
+func dockerCtrlPullImageWithProgress(client *http.Client, baseURL, image string, pull *dockerActivePull) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	pullURL := "http://docker/images/create?fromImage=" + url.QueryEscape(image)
+	pullURL := baseURL + "/images/create?fromImage=" + url.QueryEscape(image)
 	req, err := http.NewRequestWithContext(ctx, "POST", pullURL, nil)
 	if err != nil {
 		return err
@@ -578,11 +575,11 @@ func dockerCtrlPullImageWithProgress(client *http.Client, image string, pull *do
 	return scanner.Err()
 }
 
-func dockerCtrlRemoveImage(client *http.Client, id string) error {
+func dockerCtrlRemoveImage(client *http.Client, baseURL, id string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "DELETE", "http://docker/images/"+id, nil)
+	req, err := http.NewRequestWithContext(ctx, "DELETE", baseURL+"/images/"+id, nil)
 	if err != nil {
 		return err
 	}

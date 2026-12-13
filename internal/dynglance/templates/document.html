@@ -10,13 +10,13 @@
         updateInterval: {{ .Page.GetMinUpdateInterval }},
         /*{{ end }}*/
         baseURL: "{{ .Request.BaseURL }}",
-        theme: "{{ .Request.Theme.Key }}",
+        theme: "{{ if .Request.AutoTheme }}auto{{ else }}{{ .Request.Theme.Key }}{{ end }}",
         dynamicUpdateEnabled: {{ if .Page }}{{ and .App.DynamicUpdateEnabled (.Page.DynamicUpdatesEnabled) }}{{ else }}{{ .App.DynamicUpdateEnabled }}{{ end }},
     };
     </script>
     <title>{{ block "document-title" . }}{{ end }}</title>
     <meta charset="UTF-8">
-    <meta name="color-scheme" content="dark">
+    <meta name="color-scheme" content="{{ if .Request.AutoTheme }}light dark{{ else if .Request.Theme.Light }}light{{ else }}dark{{ end }}">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
@@ -30,20 +30,49 @@
     <style id="theme-style">{{ .Request.Theme.CSS }}</style>
     <script>
     // Restore theme from localStorage before paint when the server cookie was
-    // lost or stale, so a reload never drops back to the default theme.
+    // lost or stale, so a reload never drops back to the default theme. In auto
+    // mode the device's light or dark setting picks the preset, also before paint.
     (function() {
-        try {
-            pageData.serverTheme = pageData.theme;
-            var raw = localStorage.getItem("dynglance-theme");
-            if (!raw) return;
-            var stored = JSON.parse(raw);
-            if (!stored || !stored.key || stored.key === pageData.theme) return;
+        var root = document.documentElement;
+        pageData.serverTheme = pageData.theme;
+        pageData.applyTheme = function(key, css, scheme, color) {
             var styleElem = document.getElementById("theme-style");
-            if (styleElem && typeof stored.css === "string") styleElem.textContent = stored.css;
-            document.documentElement.setAttribute("data-theme", stored.key);
-            if (stored.scheme) document.documentElement.setAttribute("data-scheme", stored.scheme);
-            pageData.theme = stored.key;
+            if (styleElem && typeof css === "string") styleElem.textContent = css;
+            root.setAttribute("data-theme", key);
+            if (color) document.querySelector('meta[name="theme-color"]').setAttribute("content", color);
+            if (!scheme) return;
+            root.setAttribute("data-scheme", scheme);
+            document.querySelector('meta[name="color-scheme"]').setAttribute("content", scheme);
+        };
+        /*{{ if .App.Config.Theme.Auto }}*/
+        var autoPresets = {
+            light: {{ template "auto-theme-preset" .App.Config.Theme.Auto.Light }},
+            dark: {{ template "auto-theme-preset" .App.Config.Theme.Auto.Dark }},
+        };
+        var prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
+        pageData.applyAutoTheme = function() {
+            var preset = prefersDark.matches ? autoPresets.dark : autoPresets.light;
+            pageData.applyTheme(preset.key, preset.css, preset.scheme, preset.color);
+        };
+        prefersDark.addEventListener("change", function() {
+            if (pageData.theme === "auto") pageData.applyAutoTheme();
+        });
+        /*{{ end }}*/
+        /*{{ if not .App.Config.Theme.DisablePicker }}*/
+        try {
+            var raw = localStorage.getItem("dynglance-theme");
+            var stored = raw ? JSON.parse(raw) : null;
+            if (stored && stored.key && stored.key !== pageData.theme) {
+                if (stored.key === "auto" && pageData.applyAutoTheme) {
+                    pageData.theme = "auto";
+                } else if (typeof stored.css === "string") {
+                    pageData.applyTheme(stored.key, stored.css, stored.scheme, stored.color);
+                    pageData.theme = stored.key;
+                }
+            }
         } catch (e) {}
+        /*{{ end }}*/
+        if (pageData.theme === "auto" && pageData.applyAutoTheme) pageData.applyAutoTheme();
     })();
     </script>
     {{ if .App.Config.Theme.CustomCSSFile }}<link rel="stylesheet" href="{{ .App.Config.Theme.CustomCSSFile }}?v={{ .App.CreatedAt.Unix }}">{{ end }}
@@ -55,3 +84,4 @@
 {{ template "document-body" . }}
 </body>
 </html>
+{{ define "auto-theme-preset" }}{ key: {{ .Key }}, css: {{ .CSS }}, scheme: "{{ if .Light }}light{{ else }}dark{{ end }}", color: {{ .BackgroundColorAsHex }} }{{ end }}
