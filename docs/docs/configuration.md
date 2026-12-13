@@ -1268,7 +1268,7 @@ Display widgets from the [Dynawidgets community repository](https://github.com/P
 
 > [!NOTE]
 >
-> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are automatically downloaded and cached locally.
+> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are downloaded from a fixed, reviewed commit of the repository and cached in `server.cache-dir`. A template is HTML that runs on your dashboard, so only set `repo` to a commit or branch you trust.
 
 Examples:
 
@@ -1301,7 +1301,7 @@ Examples:
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | widget | string | yes | |
-| repo | string | no | main |
+| repo | string | no | a pinned commit |
 | url | string | no | |
 | headers | key (string) & value (string) | no | |
 | method | string | no | GET |
@@ -1315,21 +1315,28 @@ Examples:
 | subrequests | map of requests | no | |
 
 ##### `widget`
-The slug of the widget from the dynawidgets repository. This is the only required property. The widget template will be automatically fetched and cached to `/app/assets/dynawidgets/{widget}.txt`. Example:
+The slug of the widget from the dynawidgets repository. This is the only required property. The widget template is fetched once and cached to `{cache-dir}/dynawidgets/{repo}/{widget}.txt`, where `cache-dir` is [`server.cache-dir`](#cache-dir) (default `.cache`). A cached template is used without network access. Example:
 
 ```yaml
 widget: daily-chess-puzzle
 ```
 
 ##### `repo`
-The branch/repository to fetch the widget from. This allows you to test widgets from different branches or forks. Defaults to `main`. Example:
+The commit or branch of [Panonim/dynawidgets](https://github.com/Panonim/dynawidgets) to fetch the widget from. By default templates come from commit `4970a4d4dd5602bf275cba37de1ece4322f71e0f`, which was reviewed and does not change. To use a newer template, give the full 40-character SHA of a later commit:
 
 ```yaml
 widget: daily-chess-puzzle
-repo: testing/main
+repo: 4970a4d4dd5602bf275cba37de1ece4322f71e0f
 ```
 
-This will fetch from `https://raw.githubusercontent.com/Panonim/dynawidgets/refs/heads/testing/main/...`
+A branch name such as `main` or `testing` follows that branch, so the template can change upstream without review. DynGlance logs a warning for each widget that does this. The template is cached the first time it is fetched, so delete its cache file to pick up a newer version of the branch.
+
+```yaml
+widget: daily-chess-puzzle
+repo: testing
+```
+
+This fetches from `https://raw.githubusercontent.com/Panonim/dynawidgets/refs/heads/testing/...`
 
 ##### `url`, `headers`, `method`, `body-type`, `body`, `frameless`, `allow-insecure`, `skip-json-validation`
 These properties work the same as in the [custom-api widget](#custom-api). They override the default values defined in the widget's template `required` section.

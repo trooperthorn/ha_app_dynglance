@@ -164,6 +164,8 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 		return nil, err
 	}
 
+	dynawidgetsCacheDir.Store(config.Server.CacheDir)
+
 	for p := range config.Pages {
 		for w := range config.Pages[p].HeadWidgets {
 			if err := config.Pages[p].HeadWidgets[w].initialize(); err != nil {

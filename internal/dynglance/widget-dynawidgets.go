@@ -8,22 +8,29 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-const dynawidgetsDefaultRepo = "main"
-const dynawidgetsAssetsDir = "/app/assets/dynawidgets"
+// Panonim/dynawidgets has no license, so its templates are fetched rather than
+// embedded. Fetching from a commit keeps them fixed; this commit's templates were
+// reviewed for script on 2026-12-13. A branch is fetched only when repo names one.
+const dynawidgetsPinnedRef = "4970a4d4dd5602bf275cba37de1ece4322f71e0f"
+const dynawidgetsBaseURL = "https://raw.githubusercontent.com/Panonim/dynawidgets/"
 
 var dynawidgetsSlugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 var dynawidgetsRepoPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
-var dynawidgetsTemplateHost = "raw.githubusercontent.com"
+var dynawidgetsCommitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// Widgets initialize while the config is parsed, before the application exists,
+// so newConfigFromYAML passes server.cache-dir to them through here.
+var dynawidgetsCacheDir atomic.Value
 
 type dynawidgetsWidget struct {
 	widgetBase        `yaml:",inline"`
@@ -65,12 +72,19 @@ func (widget *dynawidgetsWidget) initialize() error {
 	}
 	repo := widget.Repo
 	if repo == "" {
-		repo = dynawidgetsDefaultRepo
+		repo = dynawidgetsPinnedRef
 	}
 	if !dynawidgetsRepoPattern.MatchString(repo) {
 		return fmt.Errorf("repo %q is invalid", repo)
 	}
-	templateContent, title, required, err := dynawidgetsResolveTemplate(slug, repo)
+	if !dynawidgetsCommitPattern.MatchString(repo) {
+		slog.Warn("Dynawidget follows a branch; its template can change upstream and runs unreviewed on the dashboard", "widget", slug, "repo", repo)
+	}
+	cacheDir, _ := dynawidgetsCacheDir.Load().(string)
+	if cacheDir == "" {
+		cacheDir = ".cache"
+	}
+	templateContent, title, required, err := dynawidgetsResolveTemplate(filepath.Join(cacheDir, "dynawidgets"), slug, repo)
 	if err != nil {
 		return fmt.Errorf("resolving dynawidget template: %w", err)
 	}
@@ -232,16 +246,21 @@ func dedentYAMLBlock(raw string) string {
 }
 
 // dynawidgetsResolveTemplate checks for a cached template on disk, or fetches
-// it from the dynawidgets repository. Returns the template content, the
-// widget title (empty if loaded from cache), and parsed required config.
-func dynawidgetsResolveTemplate(slug string, repo string) (templateContent string, title string, required *dynawidgetsRequired, err error) {
+// it from the dynawidgets repository at repo (a commit SHA or a branch name).
+// Returns the template content, the widget title (empty if loaded from cache),
+// and parsed required config.
+func dynawidgetsResolveTemplate(cacheDir string, slug string, repo string) (templateContent string, title string, required *dynawidgetsRequired, err error) {
 	if !dynawidgetsSlugPattern.MatchString(slug) {
 		return "", "", nil, fmt.Errorf("invalid slug %q", slug)
 	}
-	templatePath := filepath.Join(dynawidgetsAssetsDir, slug+".txt")
-	if absAssets, aerr := filepath.Abs(dynawidgetsAssetsDir); aerr == nil {
-		if absTemplate, terr := filepath.Abs(templatePath); terr != nil || !strings.HasPrefix(absTemplate, absAssets+string(filepath.Separator)) {
-			return "", "", nil, fmt.Errorf("refusing to resolve template outside assets dir")
+	if !dynawidgetsRepoPattern.MatchString(repo) {
+		return "", "", nil, fmt.Errorf("invalid repo %q", repo)
+	}
+	refDir := filepath.Join(cacheDir, repo)
+	templatePath := filepath.Join(refDir, slug+".txt")
+	if absDir, aerr := filepath.Abs(refDir); aerr == nil {
+		if absTemplate, terr := filepath.Abs(templatePath); terr != nil || !strings.HasPrefix(absTemplate, absDir+string(filepath.Separator)) {
+			return "", "", nil, fmt.Errorf("refusing to resolve template outside cache dir")
 		}
 	}
 
@@ -252,25 +271,22 @@ func dynawidgetsResolveTemplate(slug string, repo string) (templateContent strin
 		return content, "", req, nil
 	}
 
-	// Fetch the list index for the first letter of the slug
-	firstLetter := string(slug[0])
-	baseURL := fmt.Sprintf("https://raw.githubusercontent.com/Panonim/dynawidgets/refs/heads/%s", repo)
-	listURL := fmt.Sprintf("%s/database/list-%s.json", baseURL, firstLetter)
+	baseURL := dynawidgetsBaseURL + repo
+	if !dynawidgetsCommitPattern.MatchString(repo) {
+		baseURL = dynawidgetsBaseURL + "refs/heads/" + repo
+	}
 
+	// Fetch the list index for the first letter of the slug
+	listURL := fmt.Sprintf("%s/database/list-%s.json", baseURL, slug[:1])
 	slog.Info("Fetching dynawidgets list", "url", listURL)
 
-	resp, err := defaultHTTPClient.Get(listURL)
+	listBody, err := dynawidgetsFetch(listURL)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("fetching widget list: %w", err)
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", "", nil, fmt.Errorf("fetching widget list: %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
-	}
 
 	var entries []dynawidgetsListEntry
-	if err := json.NewDecoder(resp.Body).Decode(&entries); err != nil {
+	if err := json.Unmarshal(listBody, &entries); err != nil {
 		return "", "", nil, fmt.Errorf("decoding widget list: %w", err)
 	}
 
@@ -287,57 +303,39 @@ func dynawidgetsResolveTemplate(slug string, repo string) (templateContent strin
 		return "", "", nil, fmt.Errorf("widget %q not found in dynawidgets list", slug)
 	}
 
-	// Fetch the template content
-	templateURL := entry.Template
-	if repo != dynawidgetsDefaultRepo {
-		// entry.Template points to the default branch; rewrite to the requested repo
-		templateURL = strings.Replace(
-			entry.Template,
-			"/refs/heads/"+dynawidgetsDefaultRepo+"/",
-			"/refs/heads/"+repo+"/",
-			1,
-		)
-	}
-
-	parsedTemplateURL, err := url.Parse(templateURL)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("invalid template URL %q: %w", templateURL, err)
-	}
-	if parsedTemplateURL.Scheme != "https" || parsedTemplateURL.Host != dynawidgetsTemplateHost {
-		return "", "", nil, fmt.Errorf(
-			"refusing to fetch template from unexpected host %q (must be https://%s)",
-			parsedTemplateURL.Host, dynawidgetsTemplateHost,
-		)
-	}
-
+	// The list's template URLs always name the main branch, so the URL is built
+	// from the requested ref instead of trusting the list.
+	templateURL := fmt.Sprintf("%s/widgets/%s/template.txt", baseURL, slug)
 	slog.Info("Fetching dynawidget template", "slug", slug, "url", templateURL)
 
-	templateResp, err := defaultHTTPClient.Get(templateURL)
+	bodyBytes, err := dynawidgetsFetch(templateURL)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("fetching template: %w", err)
 	}
-	defer templateResp.Body.Close()
-
-	if templateResp.StatusCode != http.StatusOK {
-		return "", "", nil, fmt.Errorf("fetching template: %d %s", templateResp.StatusCode, http.StatusText(templateResp.StatusCode))
-	}
-
-	bodyBytes, err := readLimited(templateResp.Body)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("reading template body: %w", err)
-	}
-
-	rawContent := string(bodyBytes)
 
 	// Save to disk for future use
-	if err := os.MkdirAll(dynawidgetsAssetsDir, 0750); err != nil {
-		slog.Error("Failed to create dynawidgets assets directory", "error", err)
+	if err := os.MkdirAll(refDir, 0750); err != nil {
+		slog.Error("Failed to create dynawidgets cache directory", "error", err)
 	} else if err := os.WriteFile(templatePath, bodyBytes, 0600); err != nil {
 		slog.Error("Failed to cache dynawidget template", "error", err, "path", templatePath)
 	} else {
 		slog.Info("Cached dynawidget template", "slug", slug, "path", templatePath)
 	}
 
-	templateContent, required = dynawidgetsParseTemplate(rawContent)
+	templateContent, required = dynawidgetsParseTemplate(string(bodyBytes))
 	return templateContent, entry.Title, required, nil
+}
+
+func dynawidgetsFetch(url string) ([]byte, error) {
+	resp, err := defaultHTTPClient.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+	}
+
+	return readLimited(resp.Body)
 }
