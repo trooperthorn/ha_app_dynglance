@@ -1,0 +1,24 @@
+{{ template "widget-base.html" . }}
+
+{{ define "widget-content-classes" }}{{ if .Frameless }}widget-content-frameless{{ end }}{{ end }}
+
+{{- define "widget-content" }}
+<ul class="{{ if eq .Style "grid" }}dynamic-columns list-gap-8{{ else }}list list-gap-10{{ end }}">
+    {{- range .Entities }}
+    <li class="flex items-center gap-10" data-entity="{{ .Entity }}">
+        {{- if .Icon.URL }}
+        <img class="home-assistant-icon shrink-0{{ if .Icon.AutoInvert }} flat-icon{{ end }}" src="{{ .Icon.URL }}" alt="" loading="lazy">
+        {{- end }}
+        <div class="min-width-0 grow">
+            {{- if eq $.Style "grid" }}
+            <div class="size-h3 text-truncate {{ or .ValueClass "color-highlight" }}">{{ .Value }}</div>
+            <div class="size-h5 text-truncate">{{ .DisplayName }}</div>
+            {{- else }}
+            <div class="color-highlight text-truncate">{{ .DisplayName }}</div>
+            <div class="size-h5 text-truncate {{ .ValueClass }}">{{ .Value }}</div>
+            {{- end }}
+        </div>
+    </li>
+    {{- end }}
+</ul>
+{{- end }}
