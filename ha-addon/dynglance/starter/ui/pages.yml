@@ -1,0 +1,34 @@
+pages:
+  - name: Home
+    columns:
+      - size: small
+        widgets:
+          - type: clock
+          - type: weather
+            location: home-assistant
+      - size: full
+        widgets:
+          - type: search
+          - type: bookmarks
+            title: Home Assistant
+            groups:
+              - target: _top
+                links:
+                  - title: Overview
+                    url: /lovelace
+                    icon: mdi:view-dashboard
+                  - title: Energy
+                    url: /energy
+                    icon: mdi:lightning-bolt
+                  - title: Map
+                    url: /map
+                    icon: mdi:map
+                  - title: Logbook
+                    url: /logbook
+                    icon: mdi:format-list-bulleted
+                  - title: History
+                    url: /history
+                    icon: mdi:chart-box
+                  - title: Settings
+                    url: /config
+                    icon: mdi:cog

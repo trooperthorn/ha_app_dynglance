@@ -31,10 +31,14 @@ The add-on exposes these options on its **Configuration** tab:
 
 Everything else - pages, columns, widgets, theming, authentication - is
 configured the same way as upstream DynGlance/Glance: through
-`dynglance.yml`. On first start the add-on creates a minimal starter file at:
+`dynglance.yml`. On first start the add-on creates a starter configuration:
+`dynglance.yml` with the server settings, and `ui/pages.yml` with a Home page
+(clock, weather, search and links to Home Assistant) that Settings can edit.
+See [The starter configuration](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#the-starter-configuration).
+Both are in
 
 ```
-/addon_configs/<addon_slug>/dynglance.yml
+/addon_configs/<addon_slug>/
 ```
 
 which is reachable from the **File editor** or **Studio Code Server**

@@ -737,3 +737,11 @@ Third of the three Settings PRs.
 - **Problem.** Every page switched to the phone layout at 1190px, whatever its columns. Inside the HA sidebar on a laptop, and on landscape tablets, a page that fits got one column at a time (Glance #645). Columns could only be changed with the bottom bar's dots (Glance #128, #695), and a phone always opened on the first full column.
 - **Change.** The switch happens when a full column would get narrower than 400px, never above 1190px (so no page becomes one-column where it wasn't) and never below 768px (phones in landscape stay one-column). A sideways swipe moves between columns and stops at the ends. The page option `mobile-start-column` picks the column a phone opens on.
 - **Rejected.** One media query per column layout: the whole of `mobile.css` five times. Wrapping around from the last column to the first, as Glance PR #684 does: at the ends a swipe would jump instead of stopping.
+
+## 2026-12-13: The starter page goes in ui/pages.yml
+
+`ha-addon/dynglance/starter/`, copied by `run.sh`; described in `docs/docs/home-assistant.md` ("The starter configuration").
+
+- **Problem.** A new install got one `dynglance.yml` with a clock and server stats. Settings can't edit pages in `dynglance.yml`, so the first page a new user saw was read-only there, and the starter showed nothing about Home Assistant.
+- **Change.** `dynglance.yml` holds only server settings. A Home page with a clock, weather (`location: home-assistant`), search, and links to Home Assistant's own pages goes in `ui/pages.yml`. The files live in the repo and are copied into the image, and `TestStarterConfigLoads` loads them the way the app does. They're written only when `dynglance.yml` is missing, and an existing `ui/pages.yml` is kept.
+- **Choices.** The weather widget shows an error until the token is set; the error names the option, which makes it a pointer rather than a dead end. Server stats are left out: in an app container it isn't clear which machine they describe. The links use `target: _top` and Home Assistant's own paths, so they work in the sidebar and not on the direct port.
