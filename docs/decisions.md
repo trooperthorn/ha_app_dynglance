@@ -847,3 +847,13 @@ Third of the three Settings PRs.
 - **Change.** The builder response lists the hand-written config's pages (`copyablePages`), read from the raw text after includes so references stay unresolved. **Copy a page from your config** adds one to the builder; the user saves, then deletes the original.
 - **Why copy, not move.** Settings never writes the hand-written config (an earlier decision), so it can't remove the original. The duplicate slug that shows until then is already handled by the numbered-slug fallback, and the message after copying says so.
 - **Left out.** Pages using anchors or aliases, since the builder rejects those shapes, and pages whose shape the builder can't read. They stay hand-written.
+
+## 2026-12-13: SABnzbd and NZBGet in the torrenting widget
+
+`internal/dynglance/widget-torrenting-usenet.go`; described in `docs/docs/configuration.md` (Torrenting).
+
+- **Change.** `client: sabnzbd` reads `api?mode=queue&output=json` with the API key in `password`. `client: nzbget` calls `listgroups` (parameter `0`) on `/jsonrpc` with basic auth. Field names come from the SABnzbd 4.5 API page and NZBGet's listgroups page; SABnzbd 5.x was not checked.
+- **Why in this widget.** The review listed them as new sources for an existing widget rather than new widget types. A download list with progress and time left is the same view.
+- **States.** Jobs map onto four shared states (downloading, queued, paused, processing), so icons and sorting need no case per client. NZBGet's par, unpack, move and script stages are all "processing"; such a job never counts as completed, because it is still in the queue.
+- **Sizes.** NZBGet sizes use the `Hi`/`Lo` byte fields, not the rounded MB fields. SABnzbd only gives MB as strings.
+- **Time left.** SABnzbd's estimate is shown for downloading and queued jobs; paused jobs show none. NZBGet has none per job.

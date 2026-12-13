@@ -4056,7 +4056,7 @@ The server will use an insecure HTTP client to fetch both metadata and images, w
 
 ### Torrenting
 
-Display active torrents from one or more qBittorrent, Deluge, or Transmission instances.
+Display active torrents from one or more qBittorrent, Deluge, or Transmission instances, and Usenet downloads from SABnzbd or NZBGet.
 
 Example:
 
@@ -4091,7 +4091,7 @@ Preview:
 
 ##### `hosts`
 
-An array of torrent client instances to connect to. Supports qBittorrent, Deluge, and Transmission. You can mix different clients in the same widget.
+An array of download client instances to connect to. Supports qBittorrent, Deluge, Transmission, SABnzbd and NZBGet. You can mix different clients in the same widget.
 
 Properties for each host:
 
@@ -4099,11 +4099,11 @@ Properties for each host:
 | ---- | ---- | -------- |
 | url | string | yes |
 | client | string | no |
-| username | string | yes (except Deluge) |
-| password | string | yes |
+| username | string | yes (except Deluge and SABnzbd) |
+| password | string | yes (the API key for SABnzbd) |
 
 ###### `client`
-The torrent client type. Supported values: `qbittorrent` (default), `deluge`, `transmission`.
+The client type. Supported values: `qbittorrent` (default), `deluge`, `transmission`, `sabnzbd`, `nzbget`.
 
 Example with qBittorrent (default):
 
@@ -4131,6 +4131,25 @@ hosts:
     client: transmission
     username: admin
     password: adminadmin
+```
+
+Example with SABnzbd. Put SABnzbd's API key in `password`; no username is needed. The time left is SABnzbd's own estimate, also for queued jobs.
+
+```yaml
+hosts:
+  - url: http://192.168.1.1:8085
+    client: sabnzbd
+    password: ${secret:sabnzbd_api_key}
+```
+
+Example with NZBGet. Use NZBGet's `ControlUsername` and `ControlPassword`, or `RestrictedUsername` and `RestrictedPassword`, which are enough for reading the queue. NZBGet gives no time left per job, so none is shown. Jobs being repaired or unpacked show ⟳ until NZBGet moves them to its history.
+
+```yaml
+hosts:
+  - url: http://192.168.1.1:6789
+    client: nzbget
+    username: nzbget
+    password: ${secret:nzbget_password}
 ```
 
 Example mixing multiple clients:

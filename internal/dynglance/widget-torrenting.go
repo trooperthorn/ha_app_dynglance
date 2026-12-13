@@ -96,6 +96,9 @@ func (widget *torrentingWidget) initialize() error {
 			return fmt.Errorf("host URL is required")
 		}
 		if host.Password == "" {
+			if strings.EqualFold(host.Client, "sabnzbd") {
+				return fmt.Errorf("host password is required: set it to the SABnzbd API key")
+			}
 			return fmt.Errorf("host password is required")
 		}
 
@@ -109,8 +112,15 @@ func (widget *torrentingWidget) initialize() error {
 			host.Client = "deluge"
 		case "transmission":
 			host.Client = "transmission"
+		case "sabnzbd":
+			host.Client = "sabnzbd"
+		case "nzbget":
+			host.Client = "nzbget"
+			if host.Username == "" {
+				return fmt.Errorf("host username is required for NZBGet")
+			}
 		default:
-			return fmt.Errorf("unsupported torrent client: %s (supported: qbittorrent, deluge, transmission)", host.Client)
+			return fmt.Errorf("unsupported torrent client: %s (supported: qbittorrent, deluge, transmission, sabnzbd, nzbget)", host.Client)
 		}
 
 		jar, err := cookiejar.New(nil)
@@ -239,6 +249,10 @@ func (widget *torrentingWidget) fetchFromHost(ctx context.Context, host *Torrent
 		return widget.fetchFromDeluge(ctx, host)
 	case "transmission":
 		return widget.fetchFromTransmission(ctx, host)
+	case "sabnzbd":
+		return widget.fetchFromSABnzbd(ctx, host)
+	case "nzbget":
+		return widget.fetchFromNZBGet(ctx, host)
 	default:
 		return widget.fetchFromQBittorrent(ctx, host)
 	}
@@ -312,6 +326,8 @@ func computeTorrentInfo(t qbTorrentJSON) torrentInfo {
 	// Transmission active states
 	case "tr-downloading", "tr-seeding":
 		info.IsActive = true
+	case usenetDownloading:
+		info.IsActive = true
 	}
 
 	switch {
@@ -358,6 +374,13 @@ func computeTorrentInfo(t qbTorrentJSON) torrentInfo {
 		info.Icon = "…"
 	case t.State == "tr-stopped":
 		info.Icon = "❚❚"
+	// Usenet states, see widget-torrenting-usenet.go
+	case t.State == usenetDownloading:
+		info.Icon = "↓"
+	case t.State == usenetQueued:
+		info.Icon = "…"
+	case t.State == usenetProcessing:
+		info.Icon = "⟳"
 	default:
 		info.Icon = "❚❚"
 	}
@@ -739,7 +762,7 @@ func (widget *torrentingWidget) fetchFromTransmission(ctx context.Context, host 
 
 func torrentDownloadPriority(info torrentInfo) int {
 	switch info.State {
-	case "downloading", "forcedDL", "Downloading", "tr-downloading":
+	case "downloading", "forcedDL", "Downloading", "tr-downloading", usenetDownloading:
 		return 0
 	case "uploading", "forcedUP", "Seeding", "tr-seeding":
 		return 1
