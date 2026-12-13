@@ -296,7 +296,7 @@ These are always allowed, so most home setups need nothing here:
 - the host of `auth.oidc.redirect-url`
 - requests from Home Assistant Ingress
 
-If you reach DynGlance by any other name, such as a public domain through a reverse proxy, add it. Ports are ignored, and so is letter case. Use `*` to turn the check off.
+If you reach DynGlance by any other name, such as a public domain through a reverse proxy, add it. Ports are ignored, and so is letter case. To turn the check off, use a list with `*` as its only item: `allowed-hosts: ["*"]`. A bare `allowed-hosts: "*"` is not a list and is rejected as a config error.
 
 ```yaml
 server:
