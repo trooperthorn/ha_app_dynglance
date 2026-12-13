@@ -613,7 +613,8 @@ func isConfigStateValid(config *config) error {
 			slug = titleToSlug(page.Title)
 		}
 		if slices.Contains(reservedPageSlugs, slug) {
-			return fmt.Errorf("page %d: slug %q is reserved for a built-in route, set a different slug", i+1, slug)
+			slog.Warn("Page slug is reserved for a built-in route and may be unreachable now or in a later release; set a different slug",
+				"page", i+1, "slug", slug)
 		}
 
 		if page.Width != "" && (page.Width != "wide" && page.Width != "slim" && page.Width != "default") {
