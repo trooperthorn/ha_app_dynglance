@@ -221,7 +221,7 @@ func fetchAdguardStats(instanceURL string, allowInsecure bool, username, passwor
 		})
 
 		if stats.BlockedQueries > 0 {
-			stats.TopBlockedDomains[i].PercentBlocked = int(float64(domain[firstDomain]) / float64(responseJson.BlockedQueries) * 100)
+			stats.TopBlockedDomains[len(stats.TopBlockedDomains)-1].PercentBlocked = int(float64(domain[firstDomain]) / float64(responseJson.BlockedQueries) * 100)
 		}
 	}
 
@@ -440,22 +440,24 @@ func fetchPiholeStats(
 		return nil
 	}
 
-	if sessionID == "" {
-		if err := fetchNewSessionID(); err != nil {
-			slog.Error("Failed to fetch Pihole v6 session ID", "error", err)
-			return nil, "", fmt.Errorf("fetching session ID: %v", err)
-		}
-	} else {
-		isValid, err := checkPiholeSessionIDIsValid(instanceURL, client, sessionID)
-		if err != nil {
-			slog.Error("Failed to check Pihole v6 session ID validity", "error", err)
-			return nil, "", fmt.Errorf("checking session ID: %v", err)
-		}
-
-		if !isValid {
+	if password != "" {
+		if sessionID == "" {
 			if err := fetchNewSessionID(); err != nil {
-				slog.Error("Failed to renew Pihole v6 session ID", "error", err)
-				return nil, "", fmt.Errorf("renewing session ID: %v", err)
+				slog.Error("Failed to fetch Pihole v6 session ID", "error", err)
+				return nil, "", fmt.Errorf("fetching session ID: %v", err)
+			}
+		} else {
+			isValid, err := checkPiholeSessionIDIsValid(instanceURL, client, sessionID)
+			if err != nil {
+				slog.Error("Failed to check Pihole v6 session ID validity", "error", err)
+				return nil, "", fmt.Errorf("checking session ID: %v", err)
+			}
+
+			if !isValid {
+				if err := fetchNewSessionID(); err != nil {
+					slog.Error("Failed to renew Pihole v6 session ID", "error", err)
+					return nil, "", fmt.Errorf("renewing session ID: %v", err)
+				}
 			}
 		}
 	}
@@ -763,7 +765,7 @@ func fetchTechnitiumStats(instanceUrl string, allowInsecure bool, token string, 
 		})
 
 		if stats.BlockedQueries > 0 {
-			stats.TopBlockedDomains[i].PercentBlocked = int(float64(domain.Count) / float64(responseJson.Response.Stats.BlockedQueries) * 100)
+			stats.TopBlockedDomains[len(stats.TopBlockedDomains)-1].PercentBlocked = int(float64(domain.Count) / float64(responseJson.Response.Stats.BlockedQueries) * 100)
 		}
 	}
 
