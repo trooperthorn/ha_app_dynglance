@@ -359,7 +359,7 @@ func decodeConfigText(contents []byte, out any) (int, error) {
 
 // uiSettingsSections are the parts of the config ui/pages.yml may hold besides pages:. A key
 // the hand-written config sets wins over the same key here; see mergeUISection.
-var uiSettingsSections = []string{"theme", "branding"}
+var uiSettingsSections = []string{"theme", "branding", "locale"}
 
 func isYAMLNull(n *yaml.Node) bool {
 	return n.Kind == yaml.ScalarNode && n.Tag == "!!null"
@@ -394,7 +394,7 @@ func uiFileNodes(uiRoot *yaml.Node) (*yaml.Node, map[string]*yaml.Node, error) {
 			}
 			sections[key.Value] = value
 		default:
-			return nil, nil, fmt.Errorf("line %d: ui/pages.yml may only contain pages:, theme: and branding:, found %q", key.Line, key.Value)
+			return nil, nil, fmt.Errorf("line %d: ui/pages.yml may only contain pages:, theme:, branding: and locale:, found %q", key.Line, key.Value)
 		}
 	}
 	if pages == nil || isYAMLNull(pages) {

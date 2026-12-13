@@ -457,14 +457,26 @@ are replaced with `[redacted]` in the error. "Worked" means the widget
 updated without an error: a widget that shows whatever the service sends
 back, such as `custom-api`, reports a 401 with an empty answer as worked.
 
-**Theme and branding.** Under the pages, **Theme and branding** has the
+**General, theme and branding.** Under the pages, **General, theme and
+branding** has three forms, saved by the same **Save** and written to
+`ui/pages.yml`.
+
+**General** holds the [locale](configuration.md#locale): the language,
+hour format and units. **Use Home Assistant's language and units** reads
+them from Home Assistant at `http://homeassistant:8123`, with the token from
+the app's `home_assistant_token` option, and fills them in; nothing is
+saved until you press **Save**. The hour format isn't part of Home
+Assistant's own settings (each user picks it in their profile), so choose
+it in the form.
+
+**Theme** and **Branding** have the
 theme's colors and options and the branding options (logo, app name,
 footer and so on), saved by the same **Save**. **auto-light** and
 **auto-dark** pick the presets used while the visitor's device is in light
 or dark mode: the presets in your config, plus `default`. Leave both empty
 to keep one theme for everyone. Options your `dynglance.yml` already sets
-are listed above the form; changing them in the form has no effect until
-you remove them from `dynglance.yml`.
+in `locale:`, `theme:` or `branding:` are listed above the forms; changing
+them in a form has no effect until you remove them from `dynglance.yml`.
 
 **Moving a page you wrote by hand.** **Copy a page from your config**
 puts a copy of one of your hand-written pages into the builder, with its

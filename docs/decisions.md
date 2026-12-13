@@ -828,7 +828,7 @@ Third of the three Settings PRs.
 - **Precedence.** Option by option, the hand-written config wins: a UI option is added only where `dynglance.yml` doesn't set it. Settings never overrides the user's own file, and the panel lists the options that file sets so the user knows why a change doesn't show.
 - **Automatic preset.** `auto:` is shown as two dropdowns, `auto-light` and `auto-dark`, with the config's preset names plus `default`; the server turns them back into `auto: {light, dark}`. An `auto:` with anything else in it stays a plain YAML option.
 - **Same file, not a new one.** A second file would need its own version check, history and save path. The name `ui/pages.yml` is kept so existing installs and the docs don't change.
-- **Next.** The General form (locale) joins the same mechanism as a third section once the `locale:` setting is on main.
+- **Next.** The General form (locale) joins the same mechanism as a third section once the `locale:` setting is on main. Done in "Settings edits the locale as a General form" below.
 
 ## 2026-12-13: A Test button for widgets in the page builder
 
@@ -887,3 +887,13 @@ Third of the three Settings PRs.
 - **Values.** Put into the parsed YAML scalars that held the variables, never into the text before parsing, so a value can't add keys. Some recipes use variables inside the template, so quotes, backticks, `< >`, `{{ }}` and line breaks are refused. A variable that only appears in a comment isn't asked for.
 - **Review.** Every template was read for script, event handlers, forms, iframes, unescaped output and outside hosts, and tests check that secret variables appear in a template only inside `withHeader`. Left out: Seerr requests (inline event handlers and `fetch`), Tautulli (puts the API key in an `<img src>` sent to browsers), Syncthing (its debug mode prints the config with the API key and password hash; it needs hand-edited folder IDs), Frigate (the README block isn't valid YAML), and Technitium, WUD and NetAlertX (no `custom-api` block). The outside hosts, TLS settings and plain-HTTP recipes are listed in the docs.
 - **Updating.** Change the commit and list in `scripts/import_recipes.py`, run it, and review the diff of every changed template the same way before committing.
+
+## 2026-12-13: Settings edits the locale as a General form
+
+`internal/dynglance/config.go` (`uiSettingsSections`), `settings_builder.go`, `settings_general.go`, `templates/settings-status.html`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, "General, theme and branding").
+
+- **Change.** `locale:` is the third section `ui/pages.yml` may hold, next to `theme:` and `branding:`, with the same precedence: an option the hand-written config sets wins. The panel is now "General, theme and branding", with General first.
+- **From Home Assistant.** `POST /api/settings/builder/ha-locale` reads `/api/config` from `http://homeassistant:8123` with `HA_TOKEN`, the address and token the weather widget already uses for its location. It returns `language` when it parses as a language tag, and `units` from `unit_system.temperature` (`°F` is imperial, `°C` metric), since the unit system has no name field (`util/unit_system.py`, `as_dict`). The form fills those in; nothing is saved until Save.
+- **Hour format.** Home Assistant's config has no time format (`core_config.py`, `as_dict`); it is each user's own frontend setting (`frontend/reference/hass-object.md`), so the form asks for it.
+- **Fresh answer.** The request goes straight to Home Assistant, not through the shared fetcher, which would answer a second press from its cache.
+- **Not `homeassistant_api`.** Reading through the Supervisor's Core proxy would need `homeassistant_api: true`, which makes the app an administrator of Home Assistant. The token the user already gives for widgets is enough.
