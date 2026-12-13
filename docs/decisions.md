@@ -767,3 +767,11 @@ Third of the three Settings PRs.
 
 - **Change.** `addon_config:rw` becomes `app_config:rw`, the current name in the apps configuration reference; Supervisor accepts the old one with a warning. The folder is the same: `/addon_configs/<slug>` on the host, `/config` inside the app, so nothing moves.
 - **Requirement.** Supervisor 2026.07.1 or later (commit f49b81840, "Add app-based mapping options for app configs"). Supervisor updates itself; an older one would refuse the app's config.
+
+## 2026-12-13: run.sh no longer edits dynglance.yml
+
+`ha-addon/dynglance/run.sh`, `internal/dynglance/config.go` (`newConfigFromYAML`); described in `docs/docs/authentication.md` ("Config Upload").
+
+- **Change.** `run.sh` used to delete and re-append a managed `config-upload:` block in the user's `dynglance.yml` on every start. The app now reads `CONFIG_UPLOAD_ENABLED` and `CONFIG_UPLOAD_PASSWORD` when the file's `config-upload:` sets nothing; a section that sets `enabled`, `password` or `password-hash` wins, as before. `run.sh` removes the old block once if its marker is there. The starter copy on first start is the only write left.
+- **Kept.** The `${env:CONFIG_UPLOAD_PASSWORD}` exception under `config-upload:` stays, since `configuration.md` documents it for hand-written sections.
+- **Later.** The one-time removal can go in a release or two, once installs have started on this version.
