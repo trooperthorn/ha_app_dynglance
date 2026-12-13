@@ -29,7 +29,7 @@ The title of all widgets can be changed by specifying the `title` property in th
 
 ## A widget shows ERROR, or my icons don't load in the Home Assistant app
 
-See [Troubleshooting](troubleshooting.md) for widget errors, logs and testing whether the app can reach a service, and [Using your own icons, images and CSS](home-assistant.md#8-using-your-own-icons-images-and-css) for local icons.
+See [Troubleshooting](troubleshooting.md) for widget errors, logs and testing whether the app can reach a service, and [Using your own icons, images and CSS](home-assistant.md#9-using-your-own-icons-images-and-css) for local icons.
 
 ## I get an error: dynglance.yml: no such file or directory
 

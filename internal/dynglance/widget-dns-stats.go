@@ -145,7 +145,7 @@ type dnsStats struct {
 	TotalQueries      int
 	BlockedQueries    int // we don't actually use this anywhere in templates, maybe remove it later?
 	BlockedPercent    int
-	ResponseTime      int
+	ResponseTime      float64 // milliseconds
 	DomainsBlocked    int
 	Series            [dnsStatsBars]dnsStatsSeries
 	TopBlockedDomains []dnsStatsBlockedDomain
@@ -193,7 +193,7 @@ func fetchAdguardStats(instanceURL string, allowInsecure bool, username, passwor
 	stats := &dnsStats{
 		TotalQueries:      responseJson.TotalQueries,
 		BlockedQueries:    responseJson.BlockedQueries,
-		ResponseTime:      int(responseJson.ResponseTime * 1000),
+		ResponseTime:      responseJson.ResponseTime * 1000,
 		TopBlockedDomains: make([]dnsStatsBlockedDomain, 0, topBlockedDomainsCount),
 	}
 
@@ -964,7 +964,7 @@ func fetchBlockyStats(ctx context.Context, prometheusURL string, allowInsecure b
 		slog.Error("Failed to parse Blocky response time", "error", err)
 		partialContent = true
 	} else if rt > 0 {
-		stats.ResponseTime = max(1, int(math.Round(rt*1000)))
+		stats.ResponseTime = max(1, math.Round(rt*1000))
 	}
 
 	if domainsErr != nil {

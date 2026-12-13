@@ -27,6 +27,7 @@ The add-on exposes these options on its **Configuration** tab:
 | `home_assistant_token` | Optional Home Assistant long-lived access token, passed through as the `HA_TOKEN` env var so `custom-api` widgets can use `${env:HA_TOKEN}` - see [Displaying Home Assistant data](#displaying-home-assistant-data-on-the-dashboard). |
 | `config_upload_enabled` | Turns the passphrase-gated `/config-upload` page on or off - see [Config Upload](#config-upload). |
 | `config_upload_password` | Passphrase for that page (12+ characters, required if the toggle above is on). |
+| `secrets` | Name and value pairs that `dynglance.yml` can use as `${secret:name}` - see [Secrets](#secrets). |
 
 Everything else - pages, columns, widgets, theming, authentication - is
 configured the same way as upstream DynGlance/Glance: through
@@ -95,6 +96,43 @@ half-filled-in option can't start the app with a broken config. See
 for the full details, including how it interacts with a hand-written
 `config-upload:` section if you already have one.
 
+### Secrets
+
+Add an entry under **Secrets** on the Configuration tab for each API key or
+password your widgets need, then refer to it by name in `dynglance.yml`:
+
+```yaml
+headers:
+  X-API-KEY: "${secret:unifi_api_key}"
+```
+
+- **Name**: letters, digits, `_` and `-` only.
+- **Value**: a single line. Type `!secret unifi_api_key` here instead to use
+  the `unifi_api_key` entry of Home Assistant's own `secrets.yaml`; the
+  Supervisor looks it up before the app starts.
+- Changes apply when the app restarts. At each start the app writes every
+  entry to `/run/secrets/<name>` inside the container, readable only by the
+  app, and removes the files of entries you deleted. An entry with an invalid
+  name or a value with a line break is skipped, and the log names the entry
+  (never the value).
+- Keep the quotes around `"${secret:name}"`: the value is inserted into the
+  YAML as plain text, so without them a value with `#` or `: ` breaks the
+  file. For a value with `"` or `\`, use single quotes instead.
+- A `${secret:name}` with no matching entry stops `dynglance.yml` from
+  loading, and the log says which file it could not read.
+
+If the Configuration tab shows **Secrets** as YAML rather than as rows, use
+**Edit in YAML** from its menu and write the list there:
+
+```yaml
+secrets:
+  - name: unifi_api_key
+    value: "!secret unifi_api_key"
+```
+
+See [docs/docs/home-assistant.md](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#8-secrets-from-the-configuration-tab)
+for more.
+
 ### Authentication
 
 If you add an `auth:` section to `dynglance.yml`, you need a secret key. Since
@@ -150,14 +188,24 @@ want to reach it without going through Home Assistant (e.g. from another
 service on your network). If you don't need direct access, you can disable
 the port mapping in the add-on's **Network** tab.
 
+Out of the box, the direct port only answers to IP addresses, names without a
+dot (such as `homeassistant`) and names ending in `.local`, `.lan`,
+`.home.arpa` or `.internal`. If you use another name, such as a public
+domain through a reverse proxy, add it to `server.allowed-hosts` in
+`dynglance.yml`; otherwise the browser gets `421 Misdirected Request`, which
+names the host to add. Ingress is not affected. See
+[`allowed-hosts`](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/configuration.md#allowed-hosts).
+
 ## Persistent data
 
 - `/config` (mapped to the add-on's `addon_config` share) holds `dynglance.yml`
   and anything else you put next to it (custom CSS, a `favicon`, etc.) - this
   survives add-on updates/reinstalls. To serve your own icons and images, see
-  [Using your own icons, images and CSS](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#8-using-your-own-icons-images-and-css).
+  [Using your own icons, images and CSS](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#9-using-your-own-icons-images-and-css).
 - `/data` (always private to the add-on) holds the image cache and the
   to-do widget's SQLite database, so restarting the add-on doesn't lose them.
+  The image cache (`/data/cache`, the starter `cache-dir`) is left out of
+  Home Assistant backups; it is downloaded again as needed after a restore.
 
 ## Known limitations / reliability notes
 

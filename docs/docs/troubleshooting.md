@@ -123,7 +123,7 @@ need it.
   HTTP on that port.
 - **Icons, images or custom CSS missing only in the sidebar.** Update to
   2026.12.13.1 or later, and leave `server.base-url` unset. See
-  [Using your own icons, images and CSS](home-assistant.md#8-using-your-own-icons-images-and-css).
+  [Using your own icons, images and CSS](home-assistant.md#9-using-your-own-icons-images-and-css).
 - **A file in `/assets/` doesn't load anywhere.** Check that
   `server.assets-path` is set to `/config/assets` and that the file name
   matches, including upper and lower case.

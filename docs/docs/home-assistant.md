@@ -11,7 +11,7 @@ configuration. Leave `server.base-url` unset in the app: it is meant for a
 reverse proxy that serves DynGlance under a fixed sub-path, and links built
 at startup (icons, cached images) would carry that prefix under Ingress too.
 To use your own icons, images and CSS, see
-[section 8](#8-using-your-own-icons-images-and-css).
+[section 9](#9-using-your-own-icons-images-and-css).
 
 DynGlance has no Home Assistant-specific widget, but you can pull data out of
 Home Assistant's REST API into the `custom-api` widget with no code changes.
@@ -125,6 +125,11 @@ you. Leaving the passphrase blank (or under 12 characters) keeps it disabled
 even if the toggle is on, so a half-filled-in option can't accidentally
 start the app with a broken config.
 
+Every upload, in either mode, is checked against the same rules the app uses
+at startup before anything is written, and the file it replaces is kept as a
+timestamped `.bak-<unix-timestamp>` copy next to it (the last 5). A rejected
+upload leaves your files as they were.
+
 ## 6. Referencing config files that live in your Home Assistant config folder
 
 The add-on maps Home Assistant's own config directory into the container,
@@ -158,7 +163,7 @@ the equivalent is mounting the folder yourself, e.g.
 
 - `addon_config` → `/config`, read-write: where `dynglance.yml`, custom
   CSS/assets and themes live. Editable from the Studio Code Server or File
-  editor add-ons. See section 8 for serving files from it.
+  editor add-ons. See section 9 for serving files from it.
 - `share` → `/share`, read-only: only useful if a widget needs to read files
   that already live in Home Assistant's shared folder (e.g. bookmarked local
   docs). Nothing in DynGlance writes to `/share`, hence read-only.
@@ -174,7 +179,54 @@ changes - polling with a short `cache` is the supported approach today. A
 generic webhook-ingest widget is a reasonable feature request; see the
 project's issue tracker if you'd like to propose one.
 
-## 8. Using your own icons, images and CSS
+## 8. Secrets from the Configuration tab
+
+The app's **Secrets** option is a list of name and value pairs. At every
+start, `run.sh` writes each value to `/run/secrets/<name>` inside the
+container, and `dynglance.yml` reads it with the same `${secret:name}` syntax
+as Docker secrets in the standalone image (see
+[Other ways of providing tokens/passwords/secrets](configuration.md#other-ways-of-providing-tokenspasswordssecrets)):
+
+```yaml
+- type: custom-api
+  url: https://example.local/api/status
+  headers:
+    X-API-KEY: "${secret:unifi_api_key}"
+```
+
+- **Name:** letters, digits, `_` and `-`, the same rule `${secret:...}`
+  uses. An entry with any other name is skipped, and the log gives its
+  position in the list.
+- **Value:** one line. A value with a line break is skipped, and the log
+  names the entry but never shows the value.
+- **From Home Assistant's `secrets.yaml`:** type `!secret some_key` as the
+  value. The Supervisor replaces it with `some_key` from Home Assistant's
+  `secrets.yaml` before the app starts, so the app only ever sees the real
+  value.
+- **When changes apply:** on the next app restart. Each start empties
+  `/run/secrets` and writes it again, so a deleted entry is gone after the
+  restart. The files are mode `0400` in a `0700` directory, owned by root,
+  which the app runs as.
+- **Quoting:** `${secret:name}` is replaced as plain text before the YAML is
+  parsed. Write it as `"${secret:name}"` so a value with `#` or `: ` stays
+  one string; use single quotes for a value that contains `"` or `\`.
+- **Missing names:** a `${secret:name}` without a matching entry stops
+  `dynglance.yml` from loading, with a `reading secret file` error in the log.
+
+The values are stored with the app's options, like the token and the Config
+Upload passphrase, so they are in the app's backups.
+
+If the Configuration tab shows **Secrets** as YAML instead of rows of name
+and value, choose **Edit in YAML** from the tab's menu and add entries
+there, quoting any `!secret` value so it stays a string:
+
+```yaml
+secrets:
+  - name: unifi_api_key
+    value: "!secret unifi_api_key"
+```
+
+## 9. Using your own icons, images and CSS
 
 DynGlance serves one folder of your own files under `/assets/`. In the app,
 keep that folder in the app's config folder, which survives restarts and

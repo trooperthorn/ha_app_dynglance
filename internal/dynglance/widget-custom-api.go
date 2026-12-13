@@ -34,8 +34,12 @@ type CustomAPIRequest struct {
 	BodyType           string               `yaml:"body-type"`
 	Body               any                  `yaml:"body"`
 	SkipJSONValidation bool                 `yaml:"skip-json-validation"`
-	bodyReader         io.ReadSeeker        `yaml:"-"`
-	httpRequest        *http.Request        `yaml:"-"`
+	BasicAuth          struct {
+		Username string `yaml:"username"`
+		Password string `yaml:"password"`
+	} `yaml:"basic-auth"`
+	bodyReader  io.ReadSeeker `yaml:"-"`
+	httpRequest *http.Request `yaml:"-"`
 }
 
 type customAPIWidget struct {
@@ -96,7 +100,7 @@ func (widget *customAPIWidget) update(ctx context.Context) {
 	}
 
 	widget.Hidden = hidden
-	widget.CompiledHTML = rewriteImgSrcs(ctx, compiledHTML, widget.Providers)
+	widget.CompiledHTML = rewriteImgSrcs(ctx, compiledHTML, widget.Providers, customAPIRequestURLs(widget.CustomAPIRequest, widget.Subrequests)...)
 }
 
 func (widget *customAPIWidget) setProviders(providers *widgetProviders) {
@@ -105,7 +109,7 @@ func (widget *customAPIWidget) setProviders(providers *widgetProviders) {
 		return
 	}
 
-	compiledTemplate, err := template.New("").Funcs(customAPITemplateFuncs(providers)).Parse(widget.Template)
+	compiledTemplate, err := template.New("").Funcs(customAPITemplateFuncs(providers, customAPIRequestURLs(widget.CustomAPIRequest, widget.Subrequests)...)).Parse(widget.Template)
 	if err != nil {
 		slog.Error("Failed to recompile custom API template", "error", err)
 		return
@@ -217,6 +221,10 @@ func (req *CustomAPIRequest) initialize() error {
 
 	for key, value := range req.Headers {
 		httpReq.Header.Add(key, value)
+	}
+
+	if req.BasicAuth.Username != "" || req.BasicAuth.Password != "" {
+		httpReq.SetBasicAuth(req.BasicAuth.Username, req.BasicAuth.Password)
 	}
 
 	req.httpRequest = httpReq
@@ -468,7 +476,21 @@ func customAPIDoMathOp[T int | float64](a, b T, op string) T {
 	return 0
 }
 
-func customAPITemplateFuncs(providers *widgetProviders) template.FuncMap {
+// The request URLs the user configured; images on their hosts may come from a private address.
+func customAPIRequestURLs(primary *CustomAPIRequest, subrequests map[string]*CustomAPIRequest) []string {
+	var urls []string
+	if primary != nil {
+		urls = append(urls, primary.URL)
+	}
+	for _, req := range subrequests {
+		if req != nil {
+			urls = append(urls, req.URL)
+		}
+	}
+	return urls
+}
+
+func customAPITemplateFuncs(providers *widgetProviders, configuredURLs ...string) template.FuncMap {
 	var regexpCacheMu sync.Mutex
 	var regexpCache = make(map[string]*regexp.Regexp)
 
@@ -518,14 +540,14 @@ func customAPITemplateFuncs(providers *widgetProviders) template.FuncMap {
 		if providers == nil {
 			return rawURL
 		}
-		return providers.SecureImageURL(context.Background(), rawURL, false)
+		return providers.SecureImageURL(context.Background(), rawURL, false, configuredURLs...)
 	}
 
 	secureImageURLAllowInsecure := func(rawURL string) string {
 		if providers == nil {
 			return rawURL
 		}
-		return providers.SecureImageURL(context.Background(), rawURL, true)
+		return providers.SecureImageURL(context.Background(), rawURL, true, configuredURLs...)
 	}
 
 	funcs := template.FuncMap{
@@ -717,6 +739,25 @@ func customAPITemplateFuncs(providers *widgetProviders) template.FuncMap {
 		"withStringBody": func(body string, req *CustomAPIRequest) *CustomAPIRequest {
 			req.Body = body
 			req.BodyType = "string"
+			return req
+		},
+		"withAllowInsecure": func(val any, req *CustomAPIRequest) *CustomAPIRequest {
+			switch v := val.(type) {
+			case bool:
+				req.AllowInsecure = v
+			case string:
+				if strings.ToLower(v) == "true" {
+					req.AllowInsecure = true
+				}
+			default:
+				slog.Warn("withAllowInsecure called with non-boolean value, must be string or bool", "value", v)
+			}
+
+			return req
+		},
+		"withBasicAuth": func(username, password string, req *CustomAPIRequest) *CustomAPIRequest {
+			req.BasicAuth.Username = username
+			req.BasicAuth.Password = password
 			return req
 		},
 		"getResponse": func(req *CustomAPIRequest) *customAPIResponseData {

@@ -232,7 +232,9 @@
     }
 </style>
 
-{{ if .Error }}
+{{ if and .Error .ErrorsHidden }}
+    <div class="playing-empty">Unavailable</div>
+{{ else if .Error }}
     <div class="playing-error">
         {{ .Error }}
     </div>
@@ -248,7 +250,7 @@
                     <div class="playing-host-group">
                         <div class="playing-host-header">{{ $hostKey }}</div>
                         {{ range $session := $sessions }}
-                        <div class="playing-session" data-duration="{{ $session.Duration }}" data-offset="{{ $session.Offset }}" data-playing="{{ $session.IsPlaying }}" data-session-key="{{ $session.ServerURL }}|{{ $session.UserName }}">
+                        <div class="playing-session" data-duration="{{ $session.Duration }}" data-offset="{{ $session.Offset }}" data-playing="{{ $session.IsPlaying }}" data-coarse="{{ $session.Coarse }}" data-title="{{ $session.Title }}" data-session-key="{{ $session.ServerURL }}|{{ $session.UserName }}">
                             {{ if $.ShowThumbnailEnabled }}
                                 {{ if $session.ThumbnailURL }}
                                     <div class="playing-thumbnail">
@@ -312,7 +314,7 @@
 {{ else }}
     <div class="playing-sessions">
         {{ range $session := .Sessions }}
-        <div class="playing-session" data-duration="{{ $session.Duration }}" data-offset="{{ $session.Offset }}" data-playing="{{ $session.IsPlaying }}" data-session-key="{{ $session.ServerURL }}|{{ $session.UserName }}">
+        <div class="playing-session" data-duration="{{ $session.Duration }}" data-offset="{{ $session.Offset }}" data-playing="{{ $session.IsPlaying }}" data-coarse="{{ $session.Coarse }}" data-title="{{ $session.Title }}" data-session-key="{{ $session.ServerURL }}|{{ $session.UserName }}">
             {{ if $.ShowThumbnailEnabled }}
                 {{ if $session.ThumbnailURL }}
                     <div class="playing-thumbnail">
@@ -395,6 +397,9 @@
             const duration = Number.parseInt(session.dataset.duration || '', 10);
             const offset = Number.parseInt(session.dataset.offset || '', 10);
             const sessionKey = session.dataset.sessionKey || '';
+            const title = session.dataset.title || '';
+            // Coarse offsets (Navidrome without positionMs) lag the real position by up to a minute.
+            const coarse = session.dataset.coarse === 'true';
 
             if (!Number.isFinite(duration) || !Number.isFinite(offset) || duration <= 0) {
                 return null;
@@ -402,11 +407,15 @@
 
             let startOffset = offset;
             const previousState = globalState.get(sessionKey);
-            if (previousState && Number.isFinite(previousState.position) && Number.isFinite(previousState.updatedAt)) {
+            const sameTrack = previousState && previousState.title === title;
+            if (sameTrack && Number.isFinite(previousState.position) && Number.isFinite(previousState.updatedAt)) {
                 const projected = Math.min(duration, previousState.position + (nowEpochMs - previousState.updatedAt));
-                const drift = Math.abs(projected - offset);
 
-                if (drift <= 6000) {
+                if (coarse) {
+                    if (projected >= offset && projected - offset <= 65000) {
+                        startOffset = projected;
+                    }
+                } else if (Math.abs(projected - offset) <= 6000) {
                     startOffset = projected;
                 }
             }
@@ -418,6 +427,7 @@
                 duration,
                 offset: startOffset,
                 sessionKey,
+                title,
                 fill: session.querySelector('.playing-progress-fill'),
                 positionNodes: session.querySelectorAll('.playing-time-pos'),
             };
@@ -471,6 +481,7 @@
                 globalState.set(entry.sessionKey, {
                     position,
                     updatedAt: nowEpochMs + elapsed,
+                    title: entry.title,
                 });
             }
         }
