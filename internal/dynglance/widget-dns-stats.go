@@ -64,6 +64,12 @@ func makeDNSWidgetTimeLabels(format string) [8]string {
 	return labels
 }
 
+func (widget *dnsStatsWidget) setLocaleDefaults(locale localeConfig) {
+	if widget.HourFormat == "" {
+		widget.HourFormat = locale.HourFormat
+	}
+}
+
 func (widget *dnsStatsWidget) initialize() error {
 	titleURL := strings.TrimRight(widget.URL, "/")
 	switch widget.Service {

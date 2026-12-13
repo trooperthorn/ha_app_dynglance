@@ -760,3 +760,13 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: A top-level locale for dates, numbers and widget defaults
+
+`internal/dynglance/locale.go`, `config.go`, `templates.go`, `static/js/page.js`, `static/js/calendar.js`; described in `docs/docs/configuration.md` (Locale).
+
+- **Change.** `locale:` with `language` (a BCP 47 tag, checked with `golang.org/x/text/language`), `hour-format` and `units`. The language becomes the page's `lang`, which the browser's `Intl.DateTimeFormat` uses for the clock's date and weekday, the calendar's month and weekday names, and event times. On the server it picks the `x/text/message` printer behind `formatNumber` and `formatPrice`. `hour-format` and `units` are defaults handed to the clock, weather and DNS stats widgets before they initialize, the same way container widgets pass them to their children.
+- **Unchanged without it.** With no language set, `lang` stays `en` and the scripts keep their old English strings, including the clock's "13 December" order, which `Intl` with `en` would turn into "December 13".
+- **Number printer.** The printer is package state, because template functions are global. It's an `atomic.Pointer`, swapped when a new application is created, which only happens for one about to serve. The race detector passes.
+- **Not covered.** Interface text (that's translations, a later step), server-side date labels such as the contribution graph's months and weather's hour labels (which follow `hour-format`), and relative times like "2h".
+- **Why not `widget-defaults`.** That block holds options every widget has; these are locale settings that only some widgets read, and the language isn't a widget option at all.

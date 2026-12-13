@@ -10,6 +10,12 @@ type containerWidgetBase struct {
 	Widgets widgets `yaml:"widgets"`
 }
 
+func (widget *containerWidgetBase) setLocaleDefaults(locale localeConfig) {
+	for i := range widget.Widgets {
+		applyLocaleDefaults(widget.Widgets[i], locale)
+	}
+}
+
 func (widget *containerWidgetBase) _initializeWidgets() error {
 	for i := range widget.Widgets {
 		if err := widget.Widgets[i].initialize(); err != nil {

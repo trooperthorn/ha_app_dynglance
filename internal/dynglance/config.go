@@ -32,6 +32,7 @@ const (
 )
 
 type config struct {
+	Locale localeConfig `yaml:"locale"`
 	Server struct {
 		Host              string       `yaml:"host"`
 		Port              uint16       `yaml:"port"`
@@ -196,6 +197,7 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 
 	for p := range config.Pages {
 		for w := range config.Pages[p].HeadWidgets {
+			applyLocaleDefaults(config.Pages[p].HeadWidgets[w], config.Locale)
 			if err := config.Pages[p].HeadWidgets[w].initialize(); err != nil {
 				return nil, fmt.Errorf("page %q, head-widgets: %w", config.Pages[p].Title, formatWidgetInitError(err, config.Pages[p].HeadWidgets[w]))
 			}
@@ -203,6 +205,7 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 
 		for c := range config.Pages[p].Columns {
 			for w := range config.Pages[p].Columns[c].Widgets {
+				applyLocaleDefaults(config.Pages[p].Columns[c].Widgets[w], config.Locale)
 				if err := config.Pages[p].Columns[c].Widgets[w].initialize(); err != nil {
 					return nil, fmt.Errorf("page %q, column %d: %w", config.Pages[p].Title, c+1, formatWidgetInitError(err, config.Pages[p].Columns[c].Widgets[w]))
 				}
@@ -868,6 +871,10 @@ var reservedPageSlugs = []string{"login", "logout", "callback"}
 var warnPageSlugs = []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
 
 func isConfigStateValid(config *config) error {
+	if err := config.Locale.validate(); err != nil {
+		return err
+	}
+
 	if len(config.Pages) == 0 {
 		return fmt.Errorf("no pages configured")
 	}
