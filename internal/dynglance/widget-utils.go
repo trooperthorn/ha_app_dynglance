@@ -7,13 +7,13 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"html/template"
 	"io"
 	"math/rand/v2"
 	"net/http"
 	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,12 +30,12 @@ func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetPr
 		if len(parts) < 4 {
 			return match
 		}
-		originalSrc := parts[2]
+		originalSrc := stdhtml.UnescapeString(parts[2])
 		newSrc := providers.SecureImageURL(ctx, originalSrc, false)
 		if newSrc == originalSrc {
 			return match
 		}
-		fallback := ` data-fallback-src="` + strings.ReplaceAll(originalSrc, `"`, `&quot;`) + `"`
+		fallback := ` data-fallback-src="` + template.HTMLEscapeString(originalSrc) + `"`
 		return "<img" + parts[1] + ` src="` + newSrc + `"` + parts[3] + fallback + ">"
 	})
 	return template.HTML(result) // #nosec G203 -- rewriting img src in already-rendered widget HTML, not new external input
