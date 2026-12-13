@@ -451,7 +451,7 @@ function setupSearchBoxes() {
                     return;
                 }
                 const provider = widget.dataset.autocompleteProvider || "duckduckgo";
-                fetch("/api/search/autocomplete?q=" + encodeURIComponent(query) + "&provider=" + encodeURIComponent(provider))
+                fetch(pageData.baseURL + "/api/search/autocomplete?q=" + encodeURIComponent(query) + "&provider=" + encodeURIComponent(provider))
                     .then((r) => r.json())
                     .then((data) => {
                         if (inputElement.value.trim() !== query) return;

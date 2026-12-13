@@ -266,7 +266,7 @@ func (i *customIconField) resolveAssetURL(baseURL string) {
 	}
 
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	i.URL = template.URL(baseURL + currentURL) // #nosec G203 -- baseURL is effectiveBaseURL (validated) and currentURL is the app's own /assets/ prefix check above
+	i.URL = template.URL(appLocalURL(baseURL, currentURL)) // #nosec G203 -- baseURL is server.base-url and currentURL is the app's own /assets/ prefix check above
 }
 
 func (i *customIconField) prepare(providers *widgetProviders) {

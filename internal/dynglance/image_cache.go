@@ -191,11 +191,7 @@ func (c *imageCache) downloadAndCacheWithClient(ctx context.Context, rawURL stri
 }
 
 func (c *imageCache) publicURL(filename string) string {
-	if c.baseURL == "" {
-		return "/.cache/" + filename
-	}
-
-	return c.baseURL + "/.cache/" + filename
+	return appLocalURL(c.baseURL, "/.cache/"+filename)
 }
 
 func (c *imageCache) IsBuildingCache() bool {
