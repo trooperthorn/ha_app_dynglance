@@ -80,10 +80,10 @@ func onlyFromIngressProxy(next http.Handler) http.Handler {
 // editorFor returns the HA user behind r when that user may use Settings, otherwise nil.
 // It fails closed: no editors configured, another listener, another peer or missing
 // user headers all mean no.
-func (s ingressSettings) editorFor(r *http.Request) *settingsEditor {
-	if len(s.editors) == 0 {
-		return nil
-	}
+// ingressUser returns the Home Assistant user of a request that came through the Ingress
+// listener from the Supervisor's proxy, or nil. The Supervisor sets these headers and strips
+// copies sent by clients; requests without them are treated as unknown.
+func ingressUser(r *http.Request) *settingsEditor {
 	if viaIngress, _ := r.Context().Value(ingressListenerKey{}).(bool); !viaIngress {
 		return nil
 	}
@@ -96,11 +96,21 @@ func (s ingressSettings) editorFor(r *http.Request) *settingsEditor {
 	if id == "" || name == "" {
 		return nil
 	}
-	if _, ok := s.editors[strings.ToLower(name)]; !ok {
+	return &settingsEditor{ID: id, Name: name, DisplayName: r.Header.Get(remoteUserDisplayNameHeader)}
+}
+
+func (s ingressSettings) editorFor(r *http.Request) *settingsEditor {
+	if len(s.editors) == 0 {
 		return nil
 	}
-
-	return &settingsEditor{ID: id, Name: name, DisplayName: r.Header.Get(remoteUserDisplayNameHeader)}
+	user := ingressUser(r)
+	if user == nil {
+		return nil
+	}
+	if _, ok := s.editors[strings.ToLower(user.Name)]; !ok {
+		return nil
+	}
+	return user
 }
 
 // refusedSettingsUsers keeps the refusal log to one line per HA user.

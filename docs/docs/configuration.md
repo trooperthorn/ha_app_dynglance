@@ -781,7 +781,7 @@ The list is built from your config each time it opens, and only from pages you m
 ### Actions
 Buttons that call Home Assistant services, for example to turn on a scene, open the garage or wake a computer. The server calls Home Assistant's REST API (`POST /api/services/<domain>/<service>`) with a long-lived access token, so the token never reaches the browser. The page only says which button was pressed: the service and its data come from the config, so nobody can use the button to call anything else.
 
-Because these buttons change things, an actions widget is only allowed on pages that need a login: either every page needs one ([authentication](authentication.md) set up and `require-auth` not `false`), or the page has `allowed-users` or `allowed-groups`. Otherwise the config fails to load with an error naming the page.
+Anyone who can open the page sees the widget, but only signed-in users can use it: users signed in to DynGlance ([authentication](authentication.md)), and Home Assistant users who open DynGlance from the sidebar. Everyone else gets a read-only view: the buttons are dimmed and say **Sign in to use this** when pressed, and the server refuses their requests too. Without authentication set up, only sidebar users can use it.
 
 Example:
 
@@ -1875,6 +1875,8 @@ Whether to only show running containers. If set to `true` only containers that a
 ### Docker Controller
 
 Display and manage your Docker containers and images interactively. Start, stop, restart, and remove containers; pull and remove images directly from the dashboard.
+
+Anyone who can open the page sees the widget, but only signed-in users can use it: users signed in to DynGlance ([authentication](authentication.md)), and Home Assistant users who open DynGlance from the sidebar. Everyone else gets a read-only view: the containers and images are listed without the buttons and the pull field, and the server refuses their requests too. Without authentication set up, only sidebar users can use it.
 
 Example:
 

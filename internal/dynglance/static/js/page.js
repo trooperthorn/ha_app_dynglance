@@ -1358,6 +1358,11 @@ function setupActions() {
         const widget = button.closest(".widget[data-widget-id]");
         if (!widget) return;
 
+        if (button.closest("[data-controls-locked]")) {
+            setStatus(button, "Sign in to use this", "actions-failed");
+            return;
+        }
+
         if (button.dataset.actionConfirm && !button.classList.contains("actions-confirming")) {
             setStatus(button, "Press again", "actions-confirming");
             return;
