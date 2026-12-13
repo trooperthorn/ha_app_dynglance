@@ -1161,6 +1161,7 @@ func (a *application) server() (func() error, func() error) {
 		Addr:              fmt.Sprintf("%s:%d", a.Config.Server.Host, a.Config.Server.Port),
 		Handler:           a.securityHeadersMiddleware(a.sameOriginMiddleware(mux)),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
 

@@ -1,8 +1,12 @@
 package dynglance
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestTitleToSlug(t *testing.T) {
@@ -63,5 +67,34 @@ func TestDiagnoseSkipsRedditAPI(t *testing.T) {
 		if step.name == "fetch data from Reddit API" {
 			t.Fatalf("diagnose still runs %q", step.name)
 		}
+	}
+}
+
+// The live-update stream lasts far longer than the server's ReadTimeout and must not be cut off by it.
+func TestSSEStreamOutlivesServerReadTimeout(t *testing.T) {
+	app := newIngressTestApp(t, "")
+	app.DynamicUpdateEnabled = true
+
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(app.handleSSEUpdates))
+	srv.Config.ReadTimeout = 100 * time.Millisecond
+	srv.Start()
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	closed := make(chan error, 1)
+	go func() {
+		_, err := io.Copy(io.Discard, resp.Body)
+		closed <- err
+	}()
+
+	select {
+	case err := <-closed:
+		t.Fatalf("stream closed after the read timeout (err %v)", err)
+	case <-time.After(time.Second):
 	}
 }
