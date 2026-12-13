@@ -760,3 +760,11 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: run.sh no longer edits dynglance.yml
+
+`ha-addon/dynglance/run.sh`, `internal/dynglance/config.go` (`newConfigFromYAML`); described in `docs/docs/authentication.md` ("Config Upload").
+
+- **Change.** `run.sh` used to delete and re-append a managed `config-upload:` block in the user's `dynglance.yml` on every start. The app now reads `CONFIG_UPLOAD_ENABLED` and `CONFIG_UPLOAD_PASSWORD` when the file's `config-upload:` sets nothing; a section that sets `enabled`, `password` or `password-hash` wins, as before. `run.sh` removes the old block once if its marker is there. The starter copy on first start is the only write left.
+- **Kept.** The `${env:CONFIG_UPLOAD_PASSWORD}` exception under `config-upload:` stays, since `configuration.md` documents it for hand-written sections.
+- **Later.** The one-time removal can go in a release or two, once installs have started on this version.

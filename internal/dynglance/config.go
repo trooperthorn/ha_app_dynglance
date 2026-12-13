@@ -186,6 +186,15 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 		config.Pages[i].ManagedBySettings = true
 	}
 
+	// The Home Assistant app's Config Upload options, exported by run.sh. A config-upload:
+	// section in the file that sets anything takes precedence; see docs/docs/authentication.md.
+	if upload := &config.ConfigUpload; !upload.Enabled && upload.Password == "" && upload.PasswordHashString == "" {
+		upload.Enabled = os.Getenv("CONFIG_UPLOAD_ENABLED") == "true"
+		if upload.Enabled {
+			upload.Password = os.Getenv("CONFIG_UPLOAD_PASSWORD")
+		}
+	}
+
 	if err := isConfigStateValid(config); err != nil {
 		return nil, err
 	}
