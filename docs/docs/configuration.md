@@ -3063,7 +3063,9 @@ Preview:
 >
 > This widget is currently under development, some features might not function as expected or may change.
 
-To display data from a remote server you need to have the monitoring agent running on that server. You can download the agent from [here](https://github.com/glanceapp/agent), though keep in mind that it is still in development and may not work as expected. Support for other providers will be added in the future.
+To display data from a remote server you need to have the monitoring agent running on that server. You can download the agent from [here](https://github.com/glanceapp/agent), though keep in mind that it is still in development and may not work as expected.
+
+Servers already running Prometheus [node_exporter](https://github.com/prometheus/node_exporter) can be used directly with `type: node-exporter`, without installing the agent.
 
 In the event that the CPU temperature goes over 80°C, a flame icon will appear next to the CPU. The progress indicators will also turn red (or the equivalent of your negative color) to hopefully grab your attention if anything is unusually high:
 
@@ -3077,7 +3079,7 @@ In the event that the CPU temperature goes over 80°C, a flame icon will appear 
 ##### `servers`
 If not provided it will display the statistics of the server DynGlance is running on.
 
-##### Properties for both `local` and `remote` servers
+##### Properties for every server
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | type | string | yes |  |
@@ -3086,7 +3088,7 @@ If not provided it will display the statistics of the server DynGlance is runnin
 | hide-swap | boolean | no | false |
 
 ###### `type`
-Whether to display statistics for the local server or a remote server. Possible values are `local` and `remote`.
+Whether to display statistics for the local server or a remote server. Possible values are `local`, `remote` (the monitoring agent) and `node-exporter`.
 
 ###### `name`
 The name of the server which will be displayed on the widget. If not provided it will default to the server's hostname.
@@ -3099,12 +3101,15 @@ Whether to use a compact layout that hides system info, swap usage and the CPU 1
 ###### `hide-swap`
 Whether to hide the swap usage.
 
-##### Properties for the `local` server
+##### Properties for `local`, `remote` and `node-exporter` servers
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | cpu-temp-sensor | string | no |  |
 | hide-mountpoints-by-default | boolean | no | false |
+| mountpoint-order | string | no | usage |
 | mountpoints | map\[string\]object | no |  |
+
+For a `remote` server, `cpu-temp-sensor` is set on the agent instead; the mountpoint options apply to the mountpoints the agent reports.
 
 ###### `cpu-temp-sensor`
 The name of the sensor to use for the CPU temperature. When not provided the widget will attempt to find the correct one, if it fails to do so the temperature will not be displayed. To view the available sensors you can use `sensors` command.
@@ -3125,6 +3130,9 @@ If set to `true` you'll have to manually make each mountpoint visible by adding 
 ```
 
 This is useful if you're running DynGlance inside of a container which usually mounts a lot of irrelevant filesystems.
+
+###### `mountpoint-order`
+The order the mountpoints are listed in. Possible values are `usage` (fullest first), `name` (by name, or by path for mountpoints without one) and `path`. The second disk bar always shows the second fullest disk.
 
 ###### `mountpoints`
 A map of mountpoints to display disk usage for. The key is the path to the mountpoint and the value is an object with optional properties. Example:
@@ -3151,7 +3159,7 @@ The name of the mountpoint which will be displayed on the widget. If not provide
 ###### `hide`
 Whether to hide this mountpoint from the widget.
 
-##### Properties for `remote` servers
+##### Properties for `remote` and `node-exporter` servers
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | url | string | yes |  |
@@ -3160,7 +3168,9 @@ Whether to hide this mountpoint from the widget.
 | timeout | string | no | 3s |
 
 ###### `url`
-The URL and port of the server to fetch the statistics from.
+The URL and port of the server to fetch the statistics from. For `node-exporter` the `/metrics` path is added if it's missing.
+
+DynGlance asks node_exporter only for the `cpu`, `filesystem`, `hwmon`, `loadavg`, `meminfo`, `os`, `stat` and `uname` collectors, and uses the full metrics page if node_exporter refuses that, for example because one of them is disabled. Only Linux hosts are supported. `tmpfs` and `ramfs` mountpoints are hidden unless listed under `mountpoints`.
 
 ###### `token`
 The authentication token to use when fetching the statistics.

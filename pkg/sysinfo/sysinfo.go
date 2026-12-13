@@ -75,9 +75,18 @@ type MountpointInfo struct {
 	UsedPercent uint8  `json:"used_percent"`
 }
 
+func (mp MountpointInfo) displayName() string {
+	if mp.Name != "" {
+		return mp.Name
+	}
+
+	return mp.Path
+}
+
 type SystemInfoRequest struct {
 	CPUTempSensor            string                       `yaml:"cpu-temp-sensor"`
 	HideMountpointsByDefault bool                         `yaml:"hide-mountpoints-by-default"`
+	MountpointOrder          string                       `yaml:"mountpoint-order"`
 	Mountpoints              map[string]MointpointRequest `yaml:"mountpoints"`
 }
 
@@ -202,21 +211,8 @@ func Collect(req *SystemInfoRequest) (*SystemInfo, []error) {
 		sensorReadings, err := sensors.SensorsTemperatures()
 		_, errIsWarning := err.(*sensors.Warnings)
 		if err == nil || errIsWarning {
-			if req.CPUTempSensor != "" {
-				for i := range sensorReadings {
-					if sensorReadings[i].SensorKey == req.CPUTempSensor {
-						info.CPU.TemperatureIsAvailable = true
-						info.CPU.TemperatureC = uint8(sensorReadings[i].Temperature)
-						break
-					}
-				}
-
-				if !info.CPU.TemperatureIsAvailable {
-					addErr(fmt.Errorf("CPU temperature sensor %s not found", req.CPUTempSensor))
-				}
-			} else if cpuTempSensor := inferCPUTempSensor(sensorReadings); cpuTempSensor != nil {
-				info.CPU.TemperatureIsAvailable = true
-				info.CPU.TemperatureC = uint8(cpuTempSensor.Temperature)
+			if err := info.applyCPUTemp(sensorReadings, req.CPUTempSensor); err != nil {
+				addErr(err)
 			}
 		} else {
 			addErr(fmt.Errorf("getting sensor readings: %v", err))
@@ -229,11 +225,7 @@ func Collect(req *SystemInfoRequest) (*SystemInfo, []error) {
 			return
 		}
 
-		isHidden := req.HideMountpointsByDefault
-		if mpReq.Hide != nil {
-			isHidden = *mpReq.Hide
-		}
-		if isHidden {
+		if req.isMountpointHidden(mpReq) {
 			return
 		}
 
@@ -290,11 +282,92 @@ func Collect(req *SystemInfoRequest) (*SystemInfo, []error) {
 		addMountpointInfo(mountpoint, mpReq)
 	}
 
-	sort.Slice(info.Mountpoints, func(a, b int) bool {
-		return info.Mountpoints[a].UsedPercent > info.Mountpoints[b].UsedPercent
-	})
+	info.sortMountpoints(req.MountpointOrder)
 
 	return info, errs
+}
+
+func (req *SystemInfoRequest) isMountpointHidden(mpReq MointpointRequest) bool {
+	if mpReq.Hide != nil {
+		return *mpReq.Hide
+	}
+
+	return req.HideMountpointsByDefault
+}
+
+// ApplyMountpointRequest applies the hide, name and order options to mountpoints that came from
+// a remote agent, which reports all of them.
+func (info *SystemInfo) ApplyMountpointRequest(req *SystemInfoRequest) {
+	if req == nil {
+		return
+	}
+
+	visible := info.Mountpoints[:0]
+	for _, mp := range info.Mountpoints {
+		mpReq := req.Mountpoints[mp.Path]
+		if req.isMountpointHidden(mpReq) {
+			continue
+		}
+		if mpReq.Name != "" {
+			mp.Name = mpReq.Name
+		}
+		visible = append(visible, mp)
+	}
+
+	info.Mountpoints = visible
+	info.sortMountpoints(req.MountpointOrder)
+}
+
+// sortMountpoints orders by `mountpoint-order`: usage (fullest first, the default), name or path.
+func (info *SystemInfo) sortMountpoints(order string) {
+	sort.Slice(info.Mountpoints, func(a, b int) bool {
+		mpA, mpB := info.Mountpoints[a], info.Mountpoints[b]
+
+		switch order {
+		case "name":
+			return mpA.displayName() < mpB.displayName()
+		case "path":
+			return mpA.Path < mpB.Path
+		default:
+			if mpA.UsedPercent != mpB.UsedPercent {
+				return mpA.UsedPercent > mpB.UsedPercent
+			}
+			return mpA.Path < mpB.Path
+		}
+	})
+}
+
+// applyCPUTemp sets the CPU temperature from the named sensor, or the inferred one when none is named.
+func (info *SystemInfo) applyCPUTemp(readings []sensors.TemperatureStat, wantSensor string) error {
+	var sensor *sensors.TemperatureStat
+
+	if wantSensor != "" {
+		for i := range readings {
+			if readings[i].SensorKey == wantSensor {
+				sensor = &readings[i]
+				break
+			}
+		}
+		if sensor == nil {
+			return fmt.Errorf("CPU temperature sensor %s not found, available sensors: %s", wantSensor, strings.Join(sensorKeys(readings), ", "))
+		}
+	} else if sensor = inferCPUTempSensor(readings); sensor == nil {
+		return nil
+	}
+
+	info.CPU.TemperatureIsAvailable = true
+	info.CPU.TemperatureC = uint8(sensor.Temperature)
+
+	return nil
+}
+
+func sensorKeys(readings []sensors.TemperatureStat) []string {
+	keys := make([]string, len(readings))
+	for i := range readings {
+		keys[i] = readings[i].SensorKey
+	}
+
+	return keys
 }
 
 // getZFSUsage shells out to `zfs list` because statfs(2) reports Used=0 on a ZFS pool root; see docs/decisions.md.

@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"html/template"
+	"io"
 	"log/slog"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +44,14 @@ func (widget *serverStatsWidget) initialize() error {
 		if widget.Servers[i].Timeout == 0 {
 			widget.Servers[i].Timeout = durationField(3 * time.Second)
 		}
+
+		if req := widget.Servers[i].SystemInfoRequest; req != nil {
+			switch req.MountpointOrder {
+			case "", "usage", "name", "path":
+			default:
+				return fmt.Errorf("invalid mountpoint-order %q, must be one of: usage, name, path", req.MountpointOrder)
+			}
+		}
 	}
 
 	return nil
@@ -69,7 +79,8 @@ func (widget *serverStatsWidget) update(context.Context) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				info, err := fetchRemoteServerInfo(serv)
+				fetch := ternary(serv.Type == "node-exporter", fetchNodeExporterInfo, fetchRemoteServerInfo)
+				info, err := fetch(serv)
 				if err != nil {
 					slog.Warn("Getting remote system info: " + err.Error())
 					serv.IsReachable = false
@@ -105,6 +116,9 @@ type serverStatsRequest struct {
 	Token                      string              `yaml:"token"`
 	Headers                    map[string]string   `yaml:"headers"`
 	Timeout                    durationField       `yaml:"timeout"`
+
+	// Set once node_exporter refuses the collect[] filter, for example when one of the collectors is disabled.
+	nodeExporterUnfiltered bool
 	// Support for other agents
 	// Provider                   string              `yaml:"provider"`
 }
@@ -130,6 +144,23 @@ func (s *serverStatsRequest) DiskUsedPercent() uint8 {
 	return uint8(math.Min(usedPercent, 100))
 }
 
+// SecondFullestDiskPercent is the second disk bar, which shows the second fullest disk whatever
+// order `mountpoint-order` puts the list in.
+func (s *serverStatsRequest) SecondFullestDiskPercent() uint8 {
+	var first, second uint8
+
+	for i := range s.Info.Mountpoints {
+		p := s.Info.Mountpoints[i].UsedPercent
+		if p > first {
+			first, second = p, first
+		} else if p > second {
+			second = p
+		}
+	}
+
+	return second
+}
+
 func fetchRemoteServerInfo(infoReq *serverStatsRequest) (*sysinfo.SystemInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(infoReq.Timeout))
 	defer cancel()
@@ -150,6 +181,54 @@ func fetchRemoteServerInfo(infoReq *serverStatsRequest) (*sysinfo.SystemInfo, er
 	}
 	if info == nil {
 		return nil, fmt.Errorf("empty system-info response from %s", infoReq.URL)
+	}
+
+	info.ApplyMountpointRequest(infoReq.SystemInfoRequest)
+
+	return info, nil
+}
+
+// fetchNodeExporterInfo reads a Prometheus node_exporter /metrics page. It streams the body so only
+// the parsed values are kept in memory.
+func fetchNodeExporterInfo(infoReq *serverStatsRequest) (*sysinfo.SystemInfo, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(infoReq.Timeout))
+	defer cancel()
+
+	metricsURL := strings.TrimSuffix(strings.TrimRight(infoReq.URL, "/"), "/metrics") + "/metrics"
+	if !infoReq.nodeExporterUnfiltered {
+		metricsURL += "?" + url.Values{"collect[]": sysinfo.NodeExporterCollectors}.Encode()
+	}
+
+	request, err := http.NewRequestWithContext(ctx, "GET", metricsURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	setRequestHeaders(request, infoReq.Headers)
+	if infoReq.Token != "" {
+		request.Header.Set("Authorization", "Bearer "+infoReq.Token)
+	}
+
+	response, err := clientForHeaders(defaultHTTPClient, infoReq.Headers).Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode == http.StatusBadRequest && !infoReq.nodeExporterUnfiltered {
+		infoReq.nodeExporterUnfiltered = true
+		return fetchNodeExporterInfo(infoReq)
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("unexpected status code %d from %s", response.StatusCode, infoReq.URL)
+	}
+
+	body := &io.LimitedReader{R: response.Body, N: maxResponseBytes}
+	info, errs := sysinfo.ParseNodeExporter(body, infoReq.SystemInfoRequest)
+	if body.N == 0 {
+		return nil, fmt.Errorf("node_exporter response from %s exceeds %d bytes", infoReq.URL, maxResponseBytes)
+	}
+	for i := range errs {
+		slog.Warn("Parsing node_exporter metrics: " + errs[i].Error())
 	}
 
 	return info, nil
