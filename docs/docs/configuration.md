@@ -2089,7 +2089,7 @@ basic-auth:
 
 `headers`
 
-Headers sent with the status check, for example for a service behind Cloudflare Access or one that needs an API token. A `Host` header sets the host name the request is sent with. `basic-auth`, when set, replaces any `Authorization` header given here.
+Headers sent with the status check, for example for a service behind Cloudflare Access or one that needs an API token. A `Host` header sets the host name the request is sent with. `basic-auth`, when set, replaces any `Authorization` header given here. If the check is redirected to a different host, these headers are not sent there.
 
 ```yaml
 headers:
@@ -2763,7 +2763,7 @@ The URL and port of the server to fetch the statistics from.
 The authentication token to use when fetching the statistics.
 
 ###### `headers`
-Headers sent with the request, for example when the agent is behind a reverse proxy that needs its own credentials. `token`, when set, replaces any `Authorization` header given here.
+Headers sent with the request, for example when the agent is behind a reverse proxy that needs its own credentials. `token`, when set, replaces any `Authorization` header given here. If the request is redirected to a different host, these headers are not sent there.
 
 ```yaml
 headers:

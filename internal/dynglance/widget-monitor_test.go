@@ -155,3 +155,38 @@ sites:
 		t.Fatalf("got X-Token %q Host %q Authorization %q", gotToken, gotHost, gotAuth)
 	}
 }
+
+// Returns a URL on 127.0.0.1 that redirects to localhost, and the X-Token value the localhost hop received.
+func crossHostRedirect(t *testing.T, body string) (string, *string) {
+	t.Helper()
+
+	var gotToken string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotToken = r.Header.Get("X-Token")
+		_, _ = w.Write([]byte(body))
+	}))
+	t.Cleanup(target.Close)
+	targetURL := strings.Replace(target.URL, "127.0.0.1", "localhost", 1)
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, targetURL+r.URL.Path, http.StatusFound)
+	}))
+	t.Cleanup(origin.Close)
+
+	return origin.URL, &gotToken
+}
+
+func TestMonitorHeadersNotSentToOtherHostOnRedirect(t *testing.T) {
+	originURL, gotToken := crossHostRedirect(t, "")
+
+	status, _ := fetchSiteStatusTask(&SiteStatusRequest{
+		DefaultURL: originURL,
+		Headers:    map[string]string{"X-Token": "abc"},
+	})
+	if status.Code != http.StatusOK {
+		t.Fatalf("got status %d, error %v", status.Code, status.Error)
+	}
+	if *gotToken != "" {
+		t.Fatalf("header sent to the redirect target: X-Token %q", *gotToken)
+	}
+}

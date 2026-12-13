@@ -274,6 +274,29 @@ func setRequestHeaders(request *http.Request, headers map[string]string) {
 	}
 }
 
+// Go's client forwards custom headers on a cross-host redirect and drops only
+// its own credential headers, so configured headers would leak to the new host.
+func clientForHeaders(client *http.Client, headers map[string]string) *http.Client {
+	if len(headers) == 0 {
+		return client
+	}
+
+	withHeaders := *client
+	withHeaders.CheckRedirect = func(request *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if request.URL.Host != via[0].URL.Host {
+			for key := range headers {
+				request.Header.Del(key)
+			}
+		}
+		return nil
+	}
+
+	return &withHeaders
+}
+
 func fetchSiteStatusTask(statusRequest *SiteStatusRequest) (siteStatus, error) {
 	var url string
 	if statusRequest.CheckURL != "" {
@@ -312,9 +335,9 @@ func fetchSiteStatusTask(statusRequest *SiteStatusRequest) (siteStatus, error) {
 	var response *http.Response
 
 	if !statusRequest.AllowInsecure {
-		response, err = defaultHTTPClient.Do(request)
+		response, err = clientForHeaders(defaultHTTPClient, statusRequest.Headers).Do(request)
 	} else {
-		response, err = defaultInsecureHTTPClient.Do(request)
+		response, err = clientForHeaders(defaultInsecureHTTPClient, statusRequest.Headers).Do(request)
 	}
 
 	status := siteStatus{ResponseTime: time.Since(requestSentAt)}

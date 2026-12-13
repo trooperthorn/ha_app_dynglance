@@ -43,3 +43,19 @@ func TestFetchRemoteServerInfoSendsHeaders(t *testing.T) {
 		t.Fatalf("got CF-Access-Client-Id %q Authorization %q", gotAccess, gotAuth)
 	}
 }
+
+func TestFetchRemoteServerInfoHeadersNotSentToOtherHostOnRedirect(t *testing.T) {
+	originURL, gotToken := crossHostRedirect(t, `{"hostname":"remote"}`)
+
+	_, err := fetchRemoteServerInfo(&serverStatsRequest{
+		URL:     originURL,
+		Headers: map[string]string{"X-Token": "abc"},
+		Timeout: durationField(time.Second),
+	})
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if *gotToken != "" {
+		t.Fatalf("header sent to the redirect target: X-Token %q", *gotToken)
+	}
+}
