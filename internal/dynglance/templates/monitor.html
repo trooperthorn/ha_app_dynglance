@@ -27,7 +27,11 @@
 <img class="monitor-site-icon{{ if .Icon.AutoInvert }} flat-icon{{ end }}" src="{{ .Icon.URL }}" alt="" loading="lazy">
 {{ end }}
 <div class="grow min-width-0">
+    {{- if .URL }}
     <a class="size-h3 color-highlight text-truncate block" href="{{ .URL | safeURL }}" {{ if not .SameTab }}target="_blank"{{ end }} rel="noreferrer">{{ .Title }}</a>
+    {{- else }}
+    <div class="size-h3 color-highlight text-truncate">{{ .Title }}</div>
+    {{- end }}
     {{- if .Description }}
     <div class="text-truncate">{{ .Description }}</div>
     {{- else }}

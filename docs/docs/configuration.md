@@ -50,6 +50,12 @@ If you need to use the syntax `${NAME}` in your config without it being interpre
 something: \${NOT_AN_ENV_VAR}
 ```
 
+Variables inside comments are ignored, so a commented-out line such as `# token: ${PLEX_TOKEN}` does not need `PLEX_TOKEN` to be set.
+
+A variable's value is used exactly as it is, as part of the value the variable is written in. It cannot add YAML structure: a value containing `: `, ` #`, quotes, backslashes or a line break stays text, and a value such as `[a, b]` is a string, not a list. When the variable is part of an unquoted value, that value is still read as a number or boolean where it looks like one (`port: ${PORT}`), and spaces at its start and end are dropped. Inside quotes (`"Bearer ${TOKEN}"` or `'Bearer ${TOKEN}'`) the value is kept exactly, and backslashes in it are not treated as escapes.
+
+The config cannot read the `SUPERVISOR_TOKEN`, `HASSIO_TOKEN` or `CONFIG_UPLOAD_PASSWORD` environment variables; using one stops the config from loading with an error that names it. The one exception is `password: ${CONFIG_UPLOAD_PASSWORD}` directly under the top-level `config-upload:` key, which is how the Home Assistant app passes on its Config Upload passphrase. `${HA_TOKEN}` and `${env:HA_TOKEN}` work as before.
+
 #### Other ways of providing tokens/passwords/secrets
 
 You can use [Docker secrets](https://docs.docker.com/compose/how-tos/use-secrets/) with the following syntax:
@@ -125,7 +131,7 @@ pages:
 
 The `$include` directive can be used anywhere in the config file, not just in the `pages` property, however it must be on its own line and have the appropriate indentation.
 
-If you encounter YAML parsing errors when using the `$include` directive, the reported line numbers will likely be incorrect. This is because the inclusion of files is done before the YAML is parsed, as YAML itself does not support file inclusion. To help with debugging in cases like this, you can use the `config:print` command and pipe it into `less -N` to see the full config file with includes resolved and line numbers added:
+Config errors name the file and line they come from, including lines inside included files, and errors from a widget name its page, column, type and title. To see the full config file with includes resolved, you can use the `config:print` command and pipe it into `less -N` to add line numbers:
 
 ```sh
 dynglance --config /path/to/dynglance.yml config:print | less -N
@@ -207,6 +213,7 @@ server:
 | cache-dir | string | no | .cache |
 | db-path | string | no | /app/assets/dynglance.db |
 | allowed-embed-hosts | array of strings | no | |
+| allowed-hosts | array of strings | no | |
 
 #### `host`
 The address which the server will listen on. Setting it to `localhost` means that only the machine that the server is running on will be able to access the dashboard. By default it will listen on all interfaces.
@@ -264,6 +271,10 @@ icon: /assets/gitea-icon.png
 #### `cache-dir`
 Directory where DynGlance stores cached remote images (for example, widget icons). Cached files are served from `/.cache/` with long cache headers so browsers reuse them without refetching from the original host.
 
+Only responses whose bytes are an image are stored (SVG counts when the server or the URL says it is one). A cached image older than 7 days is fetched again the next time its widget updates (or, for icons and `html` widgets, the next time the config loads); if that fails, the old copy keeps being served. Files no widget has used and no browser has loaded for 30 days are deleted, except icons and images in `html` widgets, which are only fetched when the config loads.
+
+Images are never fetched from the app's own container (`localhost`), link-local addresses or cloud metadata endpoints. An image may come from a private address (such as `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x` or `100.64-127.x.x`) only when its host and port match a URL you wrote in that widget's config: an icon URL, the `url` of a `custom-api` request or subrequest, a `latest-media` or `playing` server, an RSS feed `url`, or an `<img>` in an `html` widget. Images whose addresses come from feed items or API responses on any other host must be public.
+
 If the path is relative, it will be resolved relative to the DynGlance working directory. The directory will be created if it does not exist.
 
 #### `db-path`
@@ -282,6 +293,28 @@ server:
 ```
 
 This sets the `Content-Security-Policy: frame-ancestors` directive to include the listed origins in addition to `'self'`.
+
+#### `allowed-hosts`
+Host names, besides the ones DynGlance allows on its own, that the dashboard may be reached by. DynGlance checks the `Host` header of every request and answers any other name with `421 Misdirected Request`. This blocks DNS rebinding, where a website you visit points its own name at your server so your browser talks to DynGlance on the attacker's behalf.
+
+These are always allowed, so most home setups need nothing here:
+
+- IP addresses (IPv4 and IPv6)
+- `localhost` and other names without a dot, such as `homeassistant`
+- names ending in `.local`, `.lan`, `.home.arpa` or `.internal`
+- the host of `base-url`, if it is a full URL
+- the host of `auth.oidc.redirect-url`
+- requests from Home Assistant Ingress
+
+If you reach DynGlance by any other name, such as a public domain through a reverse proxy, add it. Ports are ignored, and so is letter case. To turn the check off, use a list with `*` as its only item: `allowed-hosts: ["*"]`. A bare `allowed-hosts: "*"` is not a list and is rejected as a config error.
+
+```yaml
+server:
+  allowed-hosts:
+    - dash.example.com
+```
+
+A refused request names the host to add, in the response and once in the log.
 
 ## Document
 If you want to insert custom HTML into the `<head>` of the document for all pages, you can do so by using the `document` property. Example:
@@ -332,7 +365,7 @@ Hides the footer when set to `true`.
 Hides the logo in the navigation when set to `true`.
 
 #### `custom-footer`
-Specify custom HTML to use for the footer.
+Specify custom HTML to use for the footer. The login and config upload pages, which can be opened before signing in, keep the default footer.
 
 #### `logo-text`
 Specify custom text to use instead of the "G" found in the navigation.
@@ -484,6 +517,23 @@ theme:
 
 To override the default dark and light themes, use the key names `default-dark` and `default-light`.
 
+## Widget defaults
+Defaults for options that every widget has are set through a top level `widget-defaults` property. A widget's own value overrides the default. Example:
+
+```yaml
+widget-defaults:
+  hide-errors: true
+```
+
+### Properties
+
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| hide-errors | boolean | no | false |
+
+#### `hide-errors`
+Sets the default for the widget option of the same name. When `true`, a widget that fails to load shows "Unavailable" instead of the error, and a widget showing older data after a failed update shows no error indicator. Useful for wall panels. The errors are still written to the log. See [Shared Widget Options](shared-widget-options.md#hide-errors).
+
 ## Pages & Columns
 ![illustration of pages and columns](images/pages-and-columns-illustration.png)
 
@@ -536,7 +586,9 @@ pages:
 ```
 
 #### `slug`
-The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title.
+The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title: the title is lowercased, and spaces and the characters `/ \ ? # %` become dashes. Every page needs a different slug. When two pages end up with the same one, for example titles that differ only in case or in those characters, the later page is served under a numbered slug such as `home-2` and a warning is logged. A page other than the first whose title is made only of those characters is served as `page`. Set `slug` to choose the address yourself.
+
+A page whose slug, set here or generated from the title, is `login`, `logout` or `callback` is rejected. `config-upload`, `settings`, `api`, `static`, `assets`, `.cache` and `manifest.json` collide with built-in routes too: such a page logs a warning and may be unreachable now or in a later release. Give a page titled "Settings" its own slug, for example `slug: my-settings`.
 
 #### `dynamic-updates`
 Controls whether automatic dynamic updates are enabled for this page. Defaults to `true`.
@@ -1279,7 +1331,7 @@ Display widgets from the [Dynawidgets community repository](https://github.com/P
 
 > [!NOTE]
 >
-> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are automatically downloaded and cached locally.
+> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are downloaded from a fixed, reviewed commit of the repository and cached locally. A template is HTML that runs on your dashboard, so only set `repo` to a commit or branch you trust.
 
 Examples:
 
@@ -1312,7 +1364,7 @@ Examples:
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | widget | string | yes | |
-| repo | string | no | main |
+| repo | string | no | a pinned commit |
 | url | string | no | |
 | headers | key (string) & value (string) | no | |
 | method | string | no | GET |
@@ -1326,21 +1378,28 @@ Examples:
 | subrequests | map of requests | no | |
 
 ##### `widget`
-The slug of the widget from the dynawidgets repository. This is the only required property. The widget template will be automatically fetched and cached to `/app/assets/dynawidgets/{widget}.txt`. Example:
+The slug of the widget from the dynawidgets repository. This is the only required property. The widget template is fetched once and cached to `{cache-dir}/dynawidgets/{repo}/{widget}.txt`, where `cache-dir` is [`server.cache-dir`](#cache-dir). If `server.cache-dir` is not set, the cache is `/app/assets/dynawidgets/{repo}/{widget}.txt`, which the Docker install mounts. A cached template is used without network access. Example:
 
 ```yaml
 widget: daily-chess-puzzle
 ```
 
 ##### `repo`
-The branch/repository to fetch the widget from. This allows you to test widgets from different branches or forks. Defaults to `main`. Example:
+The commit or branch of [Panonim/dynawidgets](https://github.com/Panonim/dynawidgets) to fetch the widget from. By default templates come from commit `4970a4d4dd5602bf275cba37de1ece4322f71e0f`, which was reviewed and does not change. To use a newer template, give the full 40-character SHA of a later commit:
 
 ```yaml
 widget: daily-chess-puzzle
-repo: testing/main
+repo: 4970a4d4dd5602bf275cba37de1ece4322f71e0f
 ```
 
-This will fetch from `https://raw.githubusercontent.com/Panonim/dynawidgets/refs/heads/testing/main/...`
+A branch name such as `main` or `testing` follows that branch, so the template can change upstream without review. DynGlance logs a warning for each widget that does this. The template is cached the first time it is fetched, so delete its cache file to pick up a newer version of the branch.
+
+```yaml
+widget: daily-chess-puzzle
+repo: testing
+```
+
+This fetches from `https://raw.githubusercontent.com/Panonim/dynawidgets/refs/heads/testing/...`
 
 ##### `url`, `headers`, `method`, `body-type`, `body`, `frameless`, `allow-insecure`, `skip-json-validation`
 These properties work the same as in the [custom-api widget](#custom-api). They override the default values defined in the widget's template `required` section.
@@ -1510,6 +1569,8 @@ If any of the child containers are down, their status will propagate up to the p
 
 ![](images/docker-container-parent2.png)
 
+Containers with a Docker health check show their health as well. An `unhealthy` container is shown with the red warning icon, the same as a stopped one, and a container whose health check is still `starting` is shown with a grey warning icon. A starting child only changes the parent's icon when the parent itself is running normally.
+
 #### Properties
 
 | Name | Type | Required | Default |
@@ -1530,8 +1591,12 @@ When set to `true`, automatically converts container names such as `container_na
 ##### `sock-path`
 The path to the Docker socket. This can also be a [remote socket](https://docs.docker.com/engine/daemon/remote-access/) or proxied socket using something like [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy).
 
+Paths are treated as a local unix socket. Addresses starting with `tcp://`, `http://` or `https://` are used as a remote Docker API, for example `tcp://docker-proxy:2375`, `https://docker-proxy.example.com` or `tcp://[fd00::10]:2375`. `tcp://` is plain HTTP. The port defaults to 80, or 443 for `https://`. An `https://` certificate must be trusted by the system; Docker's client certificates (`--tlsverify`) are not supported. Any path in the address is ignored.
+
+The widget only reads the container list, so a proxy needs nothing beyond `CONTAINERS=1`.
+
 ###### `category`
-Filter to only the containers which have this category specified via the `dynglance.category` label. Useful if you want to have multiple containers widgets, each showing a different set of containers.
+Filter to only the containers which have this category specified via the `dynglance.category` label. Useful if you want to have multiple containers widgets, each showing a different set of containers. Child containers (`dynglance.parent`) follow their parent's category and don't need the label themselves.
 
 <details>
 <summary>View example</summary>
@@ -1587,7 +1652,7 @@ Whether to only show running containers. If set to `true` only containers that a
 | ---- | ----------- |
 | dynglance.name | The name displayed in the UI. If not specified, the name of the container will be used. |
 | dynglance.icon | See [Icons](#icons) for more information on how to specify icons |
-| dynglance.url | The URL that the user will be redirected to when clicking on the container. |
+| dynglance.url | The URL that the user will be redirected to when clicking on the container. Only `http://`, `https://` and relative links are used; any other scheme, such as `javascript:`, is ignored and the name is shown without a link. |
 | dynglance.same-tab | Whether to open the link in the same or a new tab. Default is `false`. |
 | dynglance.description | A short description displayed in the UI. Default is empty. |
 | dynglance.hide | Whether to hide the container. If set to `true` the container will not be displayed. Defaults to `false`. |
@@ -1642,6 +1707,12 @@ Controls what to display in the widget. Possible values are:
 
 ##### `sock-path`
 The path to the Docker socket. This can also be a [remote socket](https://docs.docker.com/engine/daemon/remote-access/) or proxied socket using something like [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy).
+
+It accepts the same local paths and `tcp://`, `http://` and `https://` addresses as the [Docker Containers](#docker-containers) widget.
+
+> [!WARNING]
+>
+> This widget starts, stops, restarts and removes containers and pulls and removes images, so whatever address you give it needs write access to the Docker API. Anyone who can reach a plain `tcp://` or `http://` Docker API without a proxy in front of it has full control of that Docker host. Prefer a local socket, or a proxy such as docker-socket-proxy reachable only from DynGlance, with only the endpoints this widget uses enabled (`CONTAINERS=1`, `IMAGES=1` and `POST=1`).
 
 ##### `format-container-names`
 When set to `true`, automatically converts container names such as `container_name_1` into `Container Name 1`.
@@ -1730,6 +1801,8 @@ Example:
 Preview:
 
 ![](images/group-widget-preview.png)
+
+The selected tab stays selected when the widget refreshes and when the page reloads in the same browser tab. To open a page on a given tab, add the tab's title to the address after a `#`, written in lowercase with spaces and punctuation replaced by `-`. In the example above, `/home#r-games` opens the `r/games` tab, and choosing another tab updates the address to match. A link to `#r-games` that opens in the same browser tab, such as a bookmark with `same-tab: true`, switches the tab without reloading.
 
 #### Sharing properties
 
@@ -1966,6 +2039,8 @@ When set to `true`, inverts the color coding so that a price decrease is shown i
 ### Monitor
 Display a list of sites and whether they are reachable (online) or not. This is determined by sending a GET request to the specified URL, if the response is 200 then the site is OK. The time it took to receive a response is also shown in milliseconds.
 
+For services that don't speak HTTP, such as a database or an SSH server, use a `tcp://host:port` URL. The site is OK when a TCP connection to that port opens within the `timeout`, and the time shown is how long the connection took. Ping (ICMP) is not supported.
+
 Example:
 
 ```yaml
@@ -1989,6 +2064,11 @@ Example:
     - title: Vaultwarden
       url: https://vault.yourdomain.com
       icon: /assets/vaultwarden-logo.png
+    - title: PostgreSQL
+      url: tcp://192.168.1.20:5432
+    - title: NAS
+      url: https://nas.yourdomain.com
+      check-url: tcp://192.168.1.10:22
 ```
 
 Preview:
@@ -2034,6 +2114,7 @@ Properties for each site:
 | same-tab | boolean | no | false |
 | alt-status-codes | array | no | |
 | basic-auth | object | no | |
+| headers | map | no | |
 
 `title`
 
@@ -2041,11 +2122,11 @@ The title used to indicate the site.
 
 `url`
 
-The URL of the monitored service, which must be reachable by DynGlance, and will be used as the link to go to when clicking on the title. If `check-url` is not specified, this is used as the status check.
+The URL of the monitored service, which must be reachable by DynGlance, and will be used as the link to go to when clicking on the title. If `check-url` is not specified, this is used as the status check. A `tcp://host:port` URL is checked by opening a TCP connection, and the title is then shown without a link.
 
 `check-url`
 
-The URL which will be requested and its response will determine the status of the site. If not specified, the `url` property is used.
+The URL which will be requested and its response will determine the status of the site. If not specified, the `url` property is used. Use `tcp://host:port` to check that a port is open while `url` stays the link you open.
 
 `error-url`
 
@@ -2089,6 +2170,18 @@ basic-auth:
   username: your-username
   password: your-password
 ```
+
+`headers`
+
+Headers sent with the status check, for example for a service behind Cloudflare Access or one that needs an API token. A `Host` header sets the host name the request is sent with. `basic-auth`, when set, replaces any `Authorization` header given here. If the check is redirected to a different host, these headers are not sent there.
+
+```yaml
+headers:
+  CF-Access-Client-Id: ${secret:cf_access_client_id}
+  CF-Access-Client-Secret: ${secret:cf_access_client_secret}
+```
+
+`method`, `allow-insecure`, `alt-status-codes`, `basic-auth` and `headers` apply to HTTP checks only and are ignored for `tcp://` checks.
 
 ### Reddit
 Display a list of posts from a specific subreddit.
@@ -2744,6 +2837,7 @@ Whether to hide this mountpoint from the widget.
 | ---- | ---- | -------- | ------- |
 | url | string | yes |  |
 | token | string | no |  |
+| headers | map | no |  |
 | timeout | string | no | 3s |
 
 ###### `url`
@@ -2751,6 +2845,15 @@ The URL and port of the server to fetch the statistics from.
 
 ###### `token`
 The authentication token to use when fetching the statistics.
+
+###### `headers`
+Headers sent with the request, for example when the agent is behind a reverse proxy that needs its own credentials. `token`, when set, replaces any `Authorization` header given here. If the request is redirected to a different host, these headers are not sent there.
+
+```yaml
+headers:
+  CF-Access-Client-Id: ${secret:cf_access_client_id}
+  CF-Access-Client-Secret: ${secret:cf_access_client_secret}
+```
 
 ###### `timeout`
 The maximum time to wait for a response from the server. The value is a string and must be a number followed by one of s, m, h, d. Example: `10s` for 10 seconds, `1m` for 1 minute, etc
