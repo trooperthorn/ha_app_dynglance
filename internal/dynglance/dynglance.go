@@ -414,6 +414,9 @@ func newApplication(c *config) (*application, error) {
 			}
 			collectTodoListIDs(column.Widgets)
 		}
+		if page.MobileStartColumn != nil {
+			page.PrimaryColumnIndex = int8(*page.MobileStartColumn - 1) // #nosec G115 -- validated to 1..3
+		}
 	}
 
 	config.Theme.CustomCSSFile = app.resolveUserDefinedAssetPath(config.Theme.CustomCSSFile)
