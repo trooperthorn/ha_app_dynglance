@@ -900,9 +900,27 @@ Preview:
 | Name | Type | Required |
 | ---- | ---- | -------- |
 | groups | array | yes |
+| style | string | no |
 
 ##### `groups`
 An array of groups which can optionally have a title and a custom color.
+
+##### `style`
+Set to `grid` to show the links as tiles: a large icon with the title under it, and the description below that, as many per row as fit. A grid takes exactly one group; its title isn't shown, and its color isn't used. Use a separate bookmarks widget for each grid. Leave `style` out for the list layout.
+
+```yaml
+- type: bookmarks
+  style: grid
+  groups:
+    - links:
+        - title: Router
+          url: http://192.168.1.1/
+          icon: mdi:router-wireless
+        - title: Media
+          url: http://media.local/
+          icon: mdi:movie-open
+          description: Movies and shows
+```
 
 ###### Properties for each group
 | Name | Type | Required | Default |

@@ -760,3 +760,11 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: Bookmarks grid style, ported from Glance's dev branch
+
+`internal/dynglance/widget-bookmarks.go`, `templates/bookmarks-grid.html`, `static/css/widget-bookmarks.css`; described in `docs/docs/configuration.md` (Bookmarks, `style`).
+
+- **Source.** Glance `df9b886` on `dev` (unreleased), "Add grid style for bookmarks widget". Same option (`style: grid`), the same one-group rule, and the same tile sizes.
+- **Differences.** The fork has neither Glance's added utility classes nor `ElemWithClass`, so the tile styles live under `.bookmarks-grid-*` in the bookmarks stylesheet and the icon is a plain `<img>` with the `flat-icon` class for auto-invert icons. The grid keeps the fork's per-link target logic and `frameless`. Glance's new "must have at least one group" error isn't ported: an empty list widget has always been allowed here.
+- **Validation.** Any `style` other than `grid` or empty is a config error, so a typo doesn't silently fall back to the list.

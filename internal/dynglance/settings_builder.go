@@ -52,10 +52,11 @@ var (
 
 // formSelectOptions turns known text fields into choices. A test checks every key exists.
 var formSelectOptions = map[string]map[string][]string{
-	"page":    {"width": {"default", "wide", "slim"}, "desktop-navigation-width": {"default", "wide", "slim"}},
-	"column":  {"size": {"full", "small"}},
-	"weather": {"units": {"metric", "imperial"}, "hour-format": {"12h", "24h"}},
-	"clock":   {"hour-format": {"12h", "24h"}},
+	"page":      {"width": {"default", "wide", "slim"}, "desktop-navigation-width": {"default", "wide", "slim"}},
+	"column":    {"size": {"full", "small"}},
+	"weather":   {"units": {"metric", "imperial"}, "hour-format": {"12h", "24h"}},
+	"clock":     {"hour-format": {"12h", "24h"}},
+	"bookmarks": {"style": {"grid"}},
 }
 
 // structFormFields lists the yaml options of a struct type, inlined structs included.
