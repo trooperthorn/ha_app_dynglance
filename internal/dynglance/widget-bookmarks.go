@@ -7,13 +7,14 @@ import (
 var bookmarksWidgetTemplate = mustParseTemplate("bookmarks.html", "widget-base.html")
 
 type bookmarksWidget struct {
-	widgetBase `yaml:",inline"`
-	cachedHTML template.HTML `yaml:"-"`
-	Frameless  bool          `yaml:"frameless"`
-	Groups     []struct {
+	widgetBase    `yaml:",inline"`
+	cachedHTML    template.HTML `yaml:"-"`
+	Frameless     bool          `yaml:"frameless"`
+	defaultTarget string
+	Groups        []struct {
 		Title     string         `yaml:"title"`
 		Color     *hslColorField `yaml:"color"`
-		SameTab   bool           `yaml:"same-tab"`
+		SameTab   *bool          `yaml:"same-tab"`
 		HideArrow bool           `yaml:"hide-arrow"`
 		Target    string         `yaml:"target"`
 		Links     []struct {
@@ -31,6 +32,10 @@ type bookmarksWidget struct {
 	} `yaml:"groups"`
 }
 
+func (widget *bookmarksWidget) setDefaultLinkTarget(target string) {
+	widget.defaultTarget = target
+}
+
 func (widget *bookmarksWidget) initialize() error {
 	widget.withTitle("Bookmarks").withError(nil)
 
@@ -38,11 +43,11 @@ func (widget *bookmarksWidget) initialize() error {
 		group := &widget.Groups[g]
 		for l := range group.Links {
 			link := &group.Links[l]
-			if link.SameTabRaw == nil {
-				link.SameTab = group.SameTab
-			} else {
-				link.SameTab = *link.SameTabRaw
+			sameTab := link.SameTabRaw
+			if sameTab == nil {
+				sameTab = group.SameTab
 			}
+			link.SameTab = sameTab != nil && *sameTab
 
 			if link.HideArrowRaw == nil {
 				link.HideArrow = group.HideArrow
@@ -54,11 +59,7 @@ func (widget *bookmarksWidget) initialize() error {
 				if group.Target != "" {
 					link.Target = group.Target
 				} else {
-					if link.SameTab {
-						link.Target = ""
-					} else {
-						link.Target = "_blank"
-					}
+					link.Target = linkTargetFor(sameTab, widget.defaultTarget)
 				}
 			}
 		}

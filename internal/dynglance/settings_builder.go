@@ -52,7 +52,7 @@ var (
 
 // formSelectOptions turns known text fields into choices. A test checks every key exists.
 var formSelectOptions = map[string]map[string][]string{
-	"page":    {"width": {"default", "wide", "slim"}, "desktop-navigation-width": {"default", "wide", "slim"}},
+	"page":    {"width": {"default", "wide", "slim"}, "desktop-navigation-width": {"default", "wide", "slim"}, "link-target": {"_blank", "_self", "_top", "_parent"}},
 	"column":  {"size": {"full", "small"}},
 	"weather": {"units": {"metric", "imperial"}, "hour-format": {"12h", "24h"}},
 	"clock":   {"hour-format": {"12h", "24h"}},
