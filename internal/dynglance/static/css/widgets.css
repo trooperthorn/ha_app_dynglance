@@ -5,6 +5,7 @@
 @import "widget-docker-containers.css";
 @import "widget-docker-controller.css";
 @import "widget-group.css";
+@import "widget-home-assistant.css";
 @import "widget-markets.css";
 @import "widget-monitor.css";
 @import "widget-reddit.css";
@@ -105,6 +106,45 @@
     fill: var(--color-text-highlight);
     transform: translateY(-10%) scale(1.3);
     opacity: 1;
+}
+
+.widget-header .notice-icon {
+    position: relative;
+    flex-shrink: 0;
+    padding: 0;
+}
+
+/* Widens the tap target of the small dot for touch screens. */
+.widget-header .notice-icon::after {
+    content: '';
+    position: absolute;
+    inset: -0.8rem;
+}
+
+.widget-collapse-toggle {
+    display: flex;
+    margin-left: auto;
+    padding: 0.2rem;
+    color: var(--color-text-subdue);
+    transition: color .2s;
+}
+
+.widget-collapse-toggle:hover {
+    color: var(--color-text-highlight);
+}
+
+.widget-collapse-toggle svg {
+    width: 1.6rem;
+    height: 1.6rem;
+    transition: transform .2s;
+}
+
+.widget-collapsed > .widget-header > .widget-collapse-toggle svg {
+    transform: rotate(-90deg);
+}
+
+.widget-collapsed > .widget-content {
+    display: none;
 }
 
 .widget + .widget {

@@ -25,6 +25,10 @@ ports:
 ports_description:
   8080/tcp: "DynGlance web UI (only needed for direct/non-Ingress access, e.g. from outside Home Assistant)"
 
+# The image cache in /data/cache is refetched as needed, so backups skip it.
+backup_exclude:
+  - cache/*
+
 # See "The add-on's three mapped directories" in docs/docs/home-assistant.md.
 map:
   - addon_config:rw
@@ -37,6 +41,7 @@ options:
   home_assistant_token: ""
   config_upload_enabled: false
   config_upload_password: ""
+  secrets: []
 
 schema:
   log_level: list(debug|info|warning|error)
@@ -46,3 +51,8 @@ schema:
   # See "Config Upload" in docs/docs/authentication.md.
   config_upload_enabled: bool
   config_upload_password: password?
+  # Written to /run/secrets/<name> by run.sh for ${secret:name}. See
+  # "Secrets" in docs/docs/home-assistant.md.
+  secrets:
+    - name: match(^[a-zA-Z0-9_-]+$)
+      value: password
