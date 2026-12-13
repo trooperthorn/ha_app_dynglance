@@ -50,6 +50,12 @@ If you need to use the syntax `${NAME}` in your config without it being interpre
 something: \${NOT_AN_ENV_VAR}
 ```
 
+Variables inside comments are ignored, so a commented-out line such as `# token: ${PLEX_TOKEN}` does not need `PLEX_TOKEN` to be set.
+
+A variable's value is used exactly as it is, as part of the value the variable is written in. It cannot add YAML structure: a value containing `: `, ` #`, quotes, backslashes or a line break stays text, and a value such as `[a, b]` is a string, not a list. When the variable is part of an unquoted value, that value is still read as a number or boolean where it looks like one (`port: ${PORT}`), and spaces at its start and end are dropped. Inside quotes (`"Bearer ${TOKEN}"` or `'Bearer ${TOKEN}'`) the value is kept exactly, and backslashes in it are not treated as escapes.
+
+The config cannot read the `SUPERVISOR_TOKEN`, `HASSIO_TOKEN` or `CONFIG_UPLOAD_PASSWORD` environment variables; using one stops the config from loading with an error that names it. The one exception is `password: ${CONFIG_UPLOAD_PASSWORD}` directly under the top-level `config-upload:` key, which is how the Home Assistant app passes on its Config Upload passphrase. `${HA_TOKEN}` and `${env:HA_TOKEN}` work as before.
+
 #### Other ways of providing tokens/passwords/secrets
 
 You can use [Docker secrets](https://docs.docker.com/compose/how-tos/use-secrets/) with the following syntax:
@@ -125,7 +131,7 @@ pages:
 
 The `$include` directive can be used anywhere in the config file, not just in the `pages` property, however it must be on its own line and have the appropriate indentation.
 
-If you encounter YAML parsing errors when using the `$include` directive, the reported line numbers will likely be incorrect. This is because the inclusion of files is done before the YAML is parsed, as YAML itself does not support file inclusion. To help with debugging in cases like this, you can use the `config:print` command and pipe it into `less -N` to see the full config file with includes resolved and line numbers added:
+Config errors name the file and line they come from, including lines inside included files, and errors from a widget name its page, column, type and title. To see the full config file with includes resolved, you can use the `config:print` command and pipe it into `less -N` to add line numbers:
 
 ```sh
 dynglance --config /path/to/dynglance.yml config:print | less -N

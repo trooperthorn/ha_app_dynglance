@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"html/template"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -148,20 +150,14 @@ func (p *page) normalizeKeyBind() {
 }
 
 func newConfigFromYAML(contents []byte) (*config, error) {
-	contents, err := parseConfigVariables(contents)
-	if err != nil {
-		return nil, err
-	}
-
 	config := &config{}
 	config.Server.Port = 8080
 
-	err = yaml.Unmarshal(contents, config)
-	if err != nil {
-		return nil, err
+	if err := parseConfigVariables(contents, config); err != nil {
+		return nil, mapConfigErrorLines(err, lookupConfigSourceLines(contents))
 	}
 
-	if err = isConfigStateValid(config); err != nil {
+	if err := isConfigStateValid(config); err != nil {
 		return nil, err
 	}
 
@@ -172,14 +168,14 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 	for p := range config.Pages {
 		for w := range config.Pages[p].HeadWidgets {
 			if err := config.Pages[p].HeadWidgets[w].initialize(); err != nil {
-				return nil, formatWidgetInitError(err, config.Pages[p].HeadWidgets[w])
+				return nil, fmt.Errorf("page %q, head-widgets: %w", config.Pages[p].Title, formatWidgetInitError(err, config.Pages[p].HeadWidgets[w]))
 			}
 		}
 
 		for c := range config.Pages[p].Columns {
 			for w := range config.Pages[p].Columns[c].Widgets {
 				if err := config.Pages[p].Columns[c].Widgets[w].initialize(); err != nil {
-					return nil, formatWidgetInitError(err, config.Pages[p].Columns[c].Widgets[w])
+					return nil, fmt.Errorf("page %q, column %d: %w", config.Pages[p].Title, c+1, formatWidgetInitError(err, config.Pages[p].Columns[c].Widgets[w]))
 				}
 			}
 		}
@@ -191,55 +187,160 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 }
 
 var envVariableNamePattern = regexp.MustCompile(`^[A-Z0-9_]+$`)
-var configVariablePattern = regexp.MustCompile(`(^|.)\$\{(?:([a-zA-Z]+):)?([a-zA-Z0-9_-]+)\}`)
+var configVariablePattern = regexp.MustCompile(`(\\?)\$\{(?:([a-zA-Z]+):)?([a-zA-Z0-9_-]+)\}`)
 
-// parseConfigVariables supports ${API_KEY}, \${escaped}, ${secret:name}, and
-// ${readFileFromEnv:VAR}; see docs/design.md ("Config variable substitution").
-func parseConfigVariables(contents []byte) ([]byte, error) {
-	var err error
+// U+FDD0 is a Unicode noncharacter, so it does not occur in real config text.
+const configVariableMark = '\uFDD0'
 
-	replaced := configVariablePattern.ReplaceAllFunc(contents, func(match []byte) []byte {
-		if err != nil {
-			return nil
-		}
+var configVariablePlaceholderPattern = regexp.MustCompile(`\x{FDD0}([0-9]+)\x{FDD0}`)
 
-		groups := configVariablePattern.FindSubmatch(match)
-		if len(groups) != 4 {
-			// we can't handle this match, this shouldn't happen unless the number of groups
-			// in the regex has been changed without updating the below code
-			return match
-		}
+// Environment variables that config text may not read. The app's own run.sh block
+// still passes CONFIG_UPLOAD_PASSWORD to config-upload.password, see resolveConfigVariables.
+var deniedConfigEnvVariables = map[string]bool{
+	"SUPERVISOR_TOKEN":       true,
+	"HASSIO_TOKEN":           true,
+	"CONFIG_UPLOAD_PASSWORD": true,
+}
 
-		prefix := string(groups[1])
-		if prefix == `\` {
-			if len(match) >= 2 {
-				return match[1:]
-			} else {
-				return nil
-			}
-		}
-
-		typeAsString, variableName := string(groups[2]), string(groups[3])
-		variableType := ternary(typeAsString == "", configVarTypeEnv, typeAsString)
-
-		parsedValue, returnOriginal, localErr := parseConfigVariableOfType(variableType, variableName)
-		if localErr != nil {
-			err = fmt.Errorf("parsing variable: %v", localErr)
-			return nil
-		}
-
-		if returnOriginal {
-			return match
-		}
-
-		return []byte(prefix + parsedValue)
-	})
-
-	if err != nil {
-		return nil, err
+// parseConfigVariables decodes contents into out, supporting ${API_KEY}, \${escaped},
+// ${secret:name} and ${readFileFromEnv:VAR}; see docs/design.md ("Config variable substitution").
+// Each variable is swapped for a placeholder before the YAML is parsed and resolved inside
+// the parsed scalar, so ${...} in a comment is never read and a value cannot change the
+// structure of the YAML around it.
+func parseConfigVariables(contents []byte, out any) error {
+	if bytes.ContainsRune(contents, configVariableMark) {
+		return errors.New("config contains the reserved character U+FDD0")
 	}
 
-	return replaced, nil
+	var variables [][]byte
+	contents = configVariablePattern.ReplaceAllFunc(contents, func(match []byte) []byte {
+		variables = append(variables, match)
+		return fmt.Appendf(nil, "%c%d%c", configVariableMark, len(variables)-1, configVariableMark)
+	})
+
+	var root yaml.Node
+	if err := yaml.Unmarshal(contents, &root); err != nil {
+		return err
+	}
+	if root.Kind == 0 {
+		return nil
+	}
+
+	if err := resolveConfigVariables(&root, variables); err != nil {
+		return fmt.Errorf("parsing variable: %w", err)
+	}
+
+	return root.Decode(out)
+}
+
+func resolveConfigVariables(root *yaml.Node, variables [][]byte) error {
+	// An anchor would let the password be aliased into a field that gets rendered.
+	var uploadPassword *yaml.Node
+	if len(root.Content) == 1 && root.Content[0].Anchor == "" {
+		if upload := yamlMappingValue(root.Content[0], "config-upload"); upload != nil && upload.Anchor == "" {
+			if password := yamlMappingValue(upload, "password"); password != nil && password.Anchor == "" {
+				uploadPassword = password
+			}
+		}
+	}
+
+	var walk func(n *yaml.Node) error
+	walk = func(n *yaml.Node) error {
+		if n.Kind == yaml.ScalarNode {
+			return resolveConfigVariablesInScalar(n, variables, n == uploadPassword)
+		}
+		for _, child := range n.Content {
+			if err := walk(child); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	return walk(root)
+}
+
+func yamlMappingValue(n *yaml.Node, key string) *yaml.Node {
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Kind == yaml.ScalarNode && n.Content[i].Value == key {
+			return n.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func resolveConfigVariablesInScalar(n *yaml.Node, variables [][]byte, isUploadPassword bool) error {
+	if !strings.ContainsRune(n.Value, configVariableMark) {
+		return nil
+	}
+
+	var err error
+	value := configVariablePlaceholderPattern.ReplaceAllStringFunc(n.Value, func(placeholder string) string {
+		if err != nil {
+			return ""
+		}
+
+		i, convErr := strconv.Atoi(strings.Trim(placeholder, string(configVariableMark)))
+		if convErr != nil || i >= len(variables) {
+			err = fmt.Errorf("line %d: invalid variable placeholder", n.Line)
+			return ""
+		}
+
+		parsed, localErr := resolveConfigVariable(variables[i], isUploadPassword)
+		if localErr != nil {
+			err = fmt.Errorf("line %d: %w", n.Line, localErr)
+			return ""
+		}
+		return parsed
+	})
+	if err != nil {
+		return err
+	}
+
+	// A plain scalar is typed from its text (port: ${PORT} is an int) and cannot start or
+	// end with whitespace, as when the value was pasted into the text before parsing.
+	if n.Style == 0 {
+		value = strings.Trim(value, " \t\r\n")
+		n.Tag = ""
+	}
+	n.Value = value
+
+	return nil
+}
+
+func resolveConfigVariable(match []byte, isUploadPassword bool) (string, error) {
+	groups := configVariablePattern.FindSubmatch(match)
+	if len(groups) != 4 {
+		// we can't handle this match, this shouldn't happen unless the number of groups
+		// in the regex has been changed without updating the below code
+		return string(match), nil
+	}
+
+	if len(groups[1]) > 0 {
+		return string(match[1:]), nil
+	}
+
+	typeAsString, variableName := string(groups[2]), string(groups[3])
+	variableType := ternary(typeAsString == "", configVarTypeEnv, typeAsString)
+
+	if (variableType == configVarTypeEnv || variableType == configVarTypeFileFromEnv) && deniedConfigEnvVariables[variableName] &&
+		!(isUploadPassword && variableType == configVarTypeEnv && variableName == "CONFIG_UPLOAD_PASSWORD") {
+		return "", fmt.Errorf("environment variable %s cannot be used in the config", variableName)
+	}
+
+	parsedValue, returnOriginal, err := parseConfigVariableOfType(variableType, variableName)
+	if err != nil {
+		return "", err
+	}
+
+	if returnOriginal {
+		return string(match), nil
+	}
+
+	return parsedValue, nil
 }
 
 // When the bool return value is true, it indicates that the caller should use the original value
@@ -324,72 +425,127 @@ func isReadFileFromEnvPathAllowed(cleaned string) bool {
 }
 
 func formatWidgetInitError(err error, w widget) error {
-	return fmt.Errorf("%s widget: %v", w.GetType(), err)
+	if titled, ok := w.(interface{ getTitle() string }); ok && titled.getTitle() != "" {
+		return fmt.Errorf("%s widget %q: %w", w.GetType(), titled.getTitle(), err)
+	}
+	return fmt.Errorf("%s widget: %w", w.GetType(), err)
+}
+
+func (w *widgetBase) getTitle() string {
+	return w.Title
+}
+
+var configErrorLinePattern = regexp.MustCompile(`\bline ([0-9]+):`)
+
+// mapConfigErrorLines rewrites the "line N:" of YAML and variable errors, which count lines
+// of the text after $include splicing, to the file and line they came from.
+func mapConfigErrorLines(err error, sources []configSourceLine) error {
+	if len(sources) == 0 {
+		return err
+	}
+
+	message := err.Error()
+	mapped := configErrorLinePattern.ReplaceAllStringFunc(message, func(match string) string {
+		n, convErr := strconv.Atoi(configErrorLinePattern.FindStringSubmatch(match)[1])
+		if convErr != nil || n < 1 || n > len(sources) {
+			return match
+		}
+		return fmt.Sprintf("%s line %d:", sources[n-1].file, sources[n-1].line)
+	})
+	if mapped == message {
+		return err
+	}
+
+	return errors.New(mapped)
 }
 
 var configIncludePattern = regexp.MustCompile(`(?m)^([ \t]*)(?:-[ \t]*)?(?:!|\$)include:[ \t]*(.+)$`)
 
-func parseYAMLIncludes(mainFilePath string) ([]byte, map[string]struct{}, error) {
-	return recursiveParseYAMLIncludes(mainFilePath, nil, 0)
+type configSourceLine struct {
+	file string
+	line int
 }
 
-func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{}, depth int) ([]byte, map[string]struct{}, error) {
-	if depth > CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT {
-		return nil, nil, fmt.Errorf("recursion depth limit of %d reached", CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT)
+// The merged text is passed around on its own (file watcher, Config Upload), so its line map
+// is kept here, keyed by a hash of the text, instead of being threaded through every caller.
+var configSourceMaps = struct {
+	sync.Mutex
+	byHash map[[sha256.Size]byte][]configSourceLine
+}{byHash: make(map[[sha256.Size]byte][]configSourceLine)}
+
+func parseYAMLIncludes(mainFilePath string) ([]byte, map[string]struct{}, error) {
+	contents, sources, includes, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0)
+	if err != nil {
+		return nil, nil, err
 	}
 
-	mainFileContents, err := os.ReadFile(mainFilePath) // #nosec G304 -- mainFilePath is the CLI-provided config path or a $include from it; whoever can write dynglance.yml already has full app control, same trust level as Config Upload
+	configSourceMaps.Lock()
+	defer configSourceMaps.Unlock()
+	if len(configSourceMaps.byHash) >= 16 {
+		clear(configSourceMaps.byHash)
+	}
+	configSourceMaps.byHash[sha256.Sum256(contents)] = sources
+
+	return contents, includes, nil
+}
+
+func lookupConfigSourceLines(contents []byte) []configSourceLine {
+	configSourceMaps.Lock()
+	defer configSourceMaps.Unlock()
+	return configSourceMaps.byHash[sha256.Sum256(contents)]
+}
+
+func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{}, depth int) ([]byte, []configSourceLine, map[string]struct{}, error) {
+	if depth > CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT {
+		return nil, nil, nil, fmt.Errorf("recursion depth limit of %d reached", CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT)
+	}
+
+	mainFileContents, err := os.ReadFile(mainFilePath) // #nosec G304 G703 -- mainFilePath is the CLI-provided config path or a $include from it; whoever can write dynglance.yml already has full app control, same trust level as Config Upload
 	if err != nil {
-		return nil, nil, fmt.Errorf("reading %s: %w", mainFilePath, err)
+		return nil, nil, nil, fmt.Errorf("reading %s: %w", mainFilePath, err)
 	}
 
 	mainFileAbsPath, err := filepath.Abs(mainFilePath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("getting absolute path of %s: %w", mainFilePath, err)
+		return nil, nil, nil, fmt.Errorf("getting absolute path of %s: %w", mainFilePath, err)
 	}
 	mainFileDir := filepath.Dir(mainFileAbsPath)
 
 	if includes == nil {
 		includes = make(map[string]struct{})
 	}
-	var includesLastErr error
 
-	mainFileContents = configIncludePattern.ReplaceAllFunc(mainFileContents, func(match []byte) []byte {
-		if includesLastErr != nil {
-			return nil
+	var lines []string
+	var sources []configSourceLine
+
+	for i, line := range strings.Split(string(mainFileContents), "\n") {
+		matches := configIncludePattern.FindStringSubmatch(line)
+		if matches == nil {
+			lines = append(lines, line)
+			sources = append(sources, configSourceLine{mainFilePath, i + 1})
+			continue
 		}
 
-		matches := configIncludePattern.FindSubmatch(match)
-		if len(matches) != 3 {
-			includesLastErr = fmt.Errorf("invalid include match: %v", matches)
-			return nil
-		}
-
-		indent := string(matches[1])
-		includeFilePath := strings.TrimSpace(string(matches[2]))
+		indent := matches[1]
+		includeFilePath := strings.TrimSpace(matches[2])
 		if !filepath.IsAbs(includeFilePath) {
 			includeFilePath = filepath.Join(mainFileDir, includeFilePath)
 		}
 
-		var fileContents []byte
-		var err error
-
 		includes[includeFilePath] = struct{}{}
 
-		fileContents, includes, err = recursiveParseYAMLIncludes(includeFilePath, includes, depth+1)
+		var fileContents []byte
+		var fileSources []configSourceLine
+		fileContents, fileSources, includes, err = recursiveParseYAMLIncludes(includeFilePath, includes, depth+1)
 		if err != nil {
-			includesLastErr = err
-			return nil
+			return nil, nil, nil, err
 		}
 
-		return []byte(prefixStringLines(indent, string(fileContents)))
-	})
-
-	if includesLastErr != nil {
-		return nil, nil, includesLastErr
+		lines = append(lines, strings.Split(prefixStringLines(indent, string(fileContents)), "\n")...)
+		sources = append(sources, fileSources...)
 	}
 
-	return mainFileContents, includes, nil
+	return []byte(strings.Join(lines, "\n")), sources, includes, nil
 }
 
 func configFilesWatcher(
