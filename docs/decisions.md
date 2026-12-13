@@ -877,3 +877,13 @@ Third of the three Settings PRs.
 - **CPU temperature.** The Glances docs don't say which sensor is the CPU, so nothing is guessed: it shows only when `cpu-temp-sensor` names a label.
 - **Auth.** Basic auth with `username` (default `glances`) and `password`, as the v5 docs describe; `token` for a bearer token.
 - **Mountpoints.** Every filesystem Glances reports is listed; use `mountpoints` or `hide-mountpoints-by-default` to trim.
+
+## 2026-12-13: Bundled widget recipes
+
+`internal/dynglance/recipes/`, `internal/dynglance/settings_recipes.go`, `scripts/import_recipes.py`; described in `docs/docs/home-assistant.md` (Settings, page builder).
+
+- **Change.** 24 `custom-api` recipes from glanceapp/community-widgets (CC0-1.0 for the whole repository) at commit `f8dbffc24905f622f3629076d09c7ff91b61a687`, embedded in the binary with title, author, source and license. The page builder offers them per column; `POST /api/settings/builder/recipe` fills in the values and returns a builder widget.
+- **Why the builder, not a `type: recipe`.** The recipes use `${ENV}` variables, which HA app users can't set easily. Filling them in once and adding the full widget keeps every request and template visible and editable, and nothing is fetched at run time. This replaces the review's "resolved before any remote fetch" idea; dynawidgets were already pinned to a reviewed commit.
+- **Values.** Put into the parsed YAML scalars that held the variables, never into the text before parsing, so a value can't add keys. Some recipes use variables inside the template, so quotes, backticks, `< >`, `{{ }}` and line breaks are refused. A variable that only appears in a comment isn't asked for.
+- **Review.** Every template was read for script, event handlers, forms, iframes, unescaped output and outside hosts, and tests check that secret variables appear in a template only inside `withHeader`. Left out: Seerr requests (inline event handlers and `fetch`), Tautulli (puts the API key in an `<img src>` sent to browsers), Syncthing (its debug mode prints the config with the API key and password hash; it needs hand-edited folder IDs), Frigate (the README block isn't valid YAML), and Technitium, WUD and NetAlertX (no `custom-api` block). The outside hosts, TLS settings and plain-HTTP recipes are listed in the docs.
+- **Updating.** Change the commit and list in `scripts/import_recipes.py`, run it, and review the diff of every changed template the same way before committing.

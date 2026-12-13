@@ -475,6 +475,35 @@ show, and the copy is served at a numbered address such as `/home-2`. Pages
 that use YAML anchors or aliases aren't offered, because the builder can't
 keep them as they are.
 
+**Ready-made widgets.** Each column has **Add a ready-made widget**, a list
+of 24 `custom-api` recipes from
+[glanceapp/community-widgets](https://github.com/glanceapp/community-widgets)
+(CC0), bundled with the app at a fixed commit and reviewed: Proxmox VE and
+Backup Server, TrueNAS SCALE, Unraid, Uptime Kuma, PeaNUT, Sonarr, Radarr,
+Prowlarr, Scrutiny, Gluetun, Cloudflare Tunnels, Gotify, Paperless-ngx,
+AdGuard Home, Immich, Jellyfin, Plex, Speedtest Tracker, Nginx Proxy
+Manager, Tailscale, Audiobookshelf, Overseerr and Beszel. Nothing is fetched
+from the internet to offer them.
+
+Pick one, fill in the values it asks for, and **Add to column** puts the
+whole widget in the column, where you can read and change every option.
+Keys and passwords start as `${secret:...}` with a name made from the
+variable; create that secret, or pick another. Values can't contain quotes,
+backticks, `<`, `>`, `{{`, `}}` or line breaks, since some recipes use them
+inside their template. Some things to know before using one:
+
+- Proxmox VE and Unraid turn off certificate checks (`allow-insecure: true`),
+  because both ship self-signed certificates. Proxmox Backup Server makes its
+  requests from the template, where that option has no effect, so a
+  self-signed Backup Server certificate makes it fail.
+- Gluetun, PeaNUT and Scrutiny call `http://` addresses, so their keys cross
+  your network unencrypted.
+- Cloudflare Tunnels and Tailscale call `api.cloudflare.com` and
+  `api.tailscale.com` with your token. Cloudflare Tunnels and Nginx Proxy
+  Manager show icons from `developers.cloudflare.com`, `cdn.jsdelivr.net` and
+  `simpleicons.org`, which each browser that opens the page loads.
+- Nginx Proxy Manager signs in with the admin email and password.
+
 **Ready-made pages.** **Add a ready-made page** inserts a page to start
 from. Like **Add page**, nothing is written until you save, and **Check**
 and **Save** test it like any other page.
