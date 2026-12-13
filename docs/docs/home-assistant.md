@@ -175,6 +175,53 @@ changes - polling with a short `cache` is the supported approach today. A
 generic webhook-ingest widget is a reasonable feature request; see the
 project's issue tracker if you'd like to propose one.
 
+## 8. Secrets from the Configuration tab
+
+The app's **Secrets** option is a list of name and value pairs. At every
+start, `run.sh` writes each value to `/run/secrets/<name>` inside the
+container, and `dynglance.yml` reads it with the same `${secret:name}` syntax
+as Docker secrets in the standalone image (see
+[Other ways of providing tokens/passwords/secrets](configuration.md#other-ways-of-providing-tokenspasswordssecrets)):
+
+```yaml
+- type: custom-api
+  url: https://example.local/api/status
+  headers:
+    X-API-KEY: "${secret:unifi_api_key}"
+```
+
+- **Name:** letters, digits, `_` and `-`, the same rule `${secret:...}`
+  uses. An entry with any other name is skipped, and the log gives its
+  position in the list.
+- **Value:** one line. A value with a line break is skipped, and the log
+  names the entry but never shows the value.
+- **From Home Assistant's `secrets.yaml`:** type `!secret some_key` as the
+  value. The Supervisor replaces it with `some_key` from Home Assistant's
+  `secrets.yaml` before the app starts, so the app only ever sees the real
+  value.
+- **When changes apply:** on the next app restart. Each start empties
+  `/run/secrets` and writes it again, so a deleted entry is gone after the
+  restart. The files are mode `0400` in a `0700` directory, owned by root,
+  which the app runs as.
+- **Quoting:** `${secret:name}` is replaced as plain text before the YAML is
+  parsed. Write it as `"${secret:name}"` so a value with `#` or `: ` stays
+  one string; use single quotes for a value that contains `"` or `\`.
+- **Missing names:** a `${secret:name}` without a matching entry stops
+  `dynglance.yml` from loading, with a `reading secret file` error in the log.
+
+The values are stored with the app's options, like the token and the Config
+Upload passphrase, so they are in the app's backups.
+
+If the Configuration tab shows **Secrets** as YAML instead of rows of name
+and value, choose **Edit in YAML** from the tab's menu and add entries
+there, quoting any `!secret` value so it stays a string:
+
+```yaml
+secrets:
+  - name: unifi_api_key
+    value: "!secret unifi_api_key"
+```
+
 ## Security rating
 
 `docker_api` is **off by default** (`config.yaml`). The `server-stats`

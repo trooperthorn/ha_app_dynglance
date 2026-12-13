@@ -37,6 +37,7 @@ options:
   home_assistant_token: ""
   config_upload_enabled: false
   config_upload_password: ""
+  secrets: []
 
 schema:
   log_level: list(debug|info|warning|error)
@@ -46,3 +47,8 @@ schema:
   # See "Config Upload" in docs/docs/authentication.md.
   config_upload_enabled: bool
   config_upload_password: password?
+  # Written to /run/secrets/<name> by run.sh for ${secret:name}. See
+  # "Secrets" in docs/docs/home-assistant.md.
+  secrets:
+    - name: match(^[a-zA-Z0-9_-]+$)
+      value: password
