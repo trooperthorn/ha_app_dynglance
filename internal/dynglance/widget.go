@@ -153,6 +153,7 @@ type widget interface {
 	initialize() error
 	requiresUpdate(*time.Time) bool
 	IsLazyLoad() bool
+	renderPlaceholder() template.HTML
 	getCacheDuration() time.Duration
 	setProviders(*widgetProviders)
 	update(context.Context)

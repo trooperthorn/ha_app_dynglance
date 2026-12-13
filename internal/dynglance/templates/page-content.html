@@ -5,16 +5,18 @@
 {{ if .Page.HeadWidgets }}
 <div class="head-widgets">
     {{- range .Page.HeadWidgets }}
-    {{- .Render }}
+    {{- index $.WidgetHTML .GetID }}
     {{- end }}
 </div>
 {{ end }}
+
+{{ if .PendingWidgets }}<div hidden data-pending-widgets="{{ .PendingWidgets }}"></div>{{ end }}
 
 <div class="page-columns">
 {{- range .Page.Columns }}
     <div class="page-column page-column-{{ .Size }}">
         {{- range .Widgets }}
-        {{- .Render }}
+        {{- index $.WidgetHTML .GetID }}
         {{- end }}
     </div>
 {{- end }}

@@ -29,15 +29,32 @@ go out directly, since those are not safe to deduplicate or cache.
 body is shared read-only across callers and must not be mutated; callers
 should only unmarshal it.
 
-## Widget update batching
+## Widget slots and page loads
 
-`internal/dynglance/dynglance.go`, `page.updateOutdatedWidgets`: a single
-batch of widget updates is capped by `widgetUpdateBatchTimeout` (25 seconds).
-`page.mu` is held for the duration of the batch (see `updateOutdatedWidgets`
-and `sseCheckAndPushUpdates`), so without this ceiling a single widget whose
-`update()` call hangs (a stalled outbound connection that never trips its own
-timeout) would block that mutex forever, wedging every subsequent request and
-SSE tick for the page indefinitely.
+`internal/dynglance/widget-slots.go`. Each top-level widget of a page has a
+`widgetSlot`: a mutex that guards the widget and every widget inside it (group,
+split column), plus the HTML it last rendered. A widget's `update()` and
+`Render()` run only with its slot held. Nothing holds a lock across a page, so
+a slow widget holds up only itself.
+
+- **Page content** (`pageWidgets`) never waits for a widget. It starts an
+  update for each outdated widget in the background and serves what each slot
+  has now: the last HTML, or for a widget that has never rendered its
+  placeholder, the shared widget frame (`widget-base.html`) with the lazy-load
+  spinner, rendered once at startup. The IDs of widgets still loading, and of
+  any whose slot another request holds, go in `data-pending-widgets`.
+  `page.js` (`fetchPendingWidgets`) asks for each of those on its own through
+  the widget content endpoint, which waits for that widget's update, and
+  swaps the result in. A widget that replaces a placeholder also gets the
+  one-time setups (to-do, stopwatch, camera, actions) in
+  `setupLoadedPlaceholder`.
+- **Widget requests** (content, actions) and the live-update loop take the
+  slot of the widget's top-level widget and re-render it afterwards, so the
+  stored HTML stays current. The live-update loop and quick launch skip a busy
+  slot instead of waiting.
+- `widgetUpdateTimeout` (25 seconds) caps one `update()`, so a stalled
+  outbound connection that never trips its own timeout can't hold its slot,
+  and with it that widget's requests, forever.
 
 ## Ingress base URL resolution
 
