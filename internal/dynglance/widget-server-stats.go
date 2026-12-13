@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"context"
+	"fmt"
 	"html/template"
 	"log/slog"
 	"math"
@@ -146,6 +147,9 @@ func fetchRemoteServerInfo(infoReq *serverStatsRequest) (*sysinfo.SystemInfo, er
 	info, err := decodeJsonFromRequest[*sysinfo.SystemInfo](clientForHeaders(defaultHTTPClient, infoReq.Headers), request)
 	if err != nil {
 		return nil, err
+	}
+	if info == nil {
+		return nil, fmt.Errorf("empty system-info response from %s", infoReq.URL)
 	}
 
 	return info, nil

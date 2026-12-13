@@ -1,6 +1,7 @@
 package dynglance
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -57,5 +58,21 @@ func TestFetchRemoteServerInfoHeadersNotSentToOtherHostOnRedirect(t *testing.T) 
 	}
 	if *gotToken != "" {
 		t.Fatalf("header sent to the redirect target: X-Token %q", *gotToken)
+	}
+}
+
+// A remote agent that answers `null` used to leave the server marked reachable with no info,
+// which broke the widget's template.
+func TestRemoteServerAnsweringNullIsUnreachable(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("null"))
+	}))
+	defer server.Close()
+
+	widget := &serverStatsWidget{Servers: []serverStatsRequest{{Type: "remote", URL: server.URL, Timeout: durationField(time.Second)}}}
+	widget.update(context.Background())
+
+	if serv := widget.Servers[0]; serv.IsReachable || serv.Info == nil {
+		t.Fatalf("reachable %v, info %v; want unreachable with a placeholder", serv.IsReachable, serv.Info)
 	}
 }
