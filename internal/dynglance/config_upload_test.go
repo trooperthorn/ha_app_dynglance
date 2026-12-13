@@ -158,7 +158,14 @@ func TestReservedPageSlugsWarnButLoad(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	defer slog.SetDefault(prev)
 
-	for _, slug := range []string{"config-upload", "settings", "login", "logout", "callback", "api", "static", "assets", ".cache", "manifest.json"} {
+	for _, slug := range []string{"login", "logout", "callback"} {
+		_, err := newConfigFromYAML([]byte("pages:\n  - name: " + slug + "\n    columns:\n      - size: full\n        widgets: []\n"))
+		if err == nil || !strings.Contains(err.Error(), `"`+slug+`" is reserved`) {
+			t.Errorf("slug %q: err = %v, want the reserved-slug error main already gave", slug, err)
+		}
+	}
+
+	for _, slug := range []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"} {
 		for _, page := range []string{"name: Home\n    slug: " + slug, "name: " + slug} {
 			logs.Reset()
 			_, err := newConfigFromYAML([]byte("pages:\n  - " + page + "\n    columns:\n      - size: full\n        widgets: []\n"))

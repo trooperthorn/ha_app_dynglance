@@ -533,8 +533,10 @@ func configFilesWatcher(
 	}, nil
 }
 
-// reservedPageSlugs would be shadowed by, or would shadow, a built-in route.
-var reservedPageSlugs = []string{"login", "logout", "callback", "config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
+// reservedPageSlugs were refused before 2026.12.13. warnPageSlugs collide
+// with a built-in route too, but loaded before, so they only warn.
+var reservedPageSlugs = []string{"login", "logout", "callback"}
+var warnPageSlugs = []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
 
 func isConfigStateValid(config *config) error {
 	if len(config.Pages) == 0 {
@@ -613,6 +615,9 @@ func isConfigStateValid(config *config) error {
 			slug = titleToSlug(page.Title)
 		}
 		if slices.Contains(reservedPageSlugs, slug) {
+			return fmt.Errorf("page %d: slug %q is reserved for a built-in route, set a different slug", i+1, slug)
+		}
+		if slices.Contains(warnPageSlugs, slug) {
 			slog.Warn("Page slug is reserved for a built-in route and may be unreachable now or in a later release; set a different slug",
 				"page", i+1, "slug", slug)
 		}
