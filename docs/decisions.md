@@ -760,3 +760,12 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: Bookmarks can fetch their sites' own icons
+
+`internal/dynglance/bookmarks_auto_icons.go`; described in `docs/docs/configuration.md` (Bookmarks, `auto-icons`).
+
+- **Change.** `auto-icons: true` on a bookmarks widget gives links without an `icon` the icon their page declares, or `/favicon.ico`, cached through the image cache. Opt-in, because it makes a request to every bookmarked site when the config loads.
+- **Network rule.** The page is fetched with private access limited to its own host, like icons in the config. Each icon candidate gets private access only if it's on that same host (`onConfiguredHost`); one on another host must be public. That keeps page content from steering the app at the LAN, as with the image cache SSRF fix.
+- **Rejected.** A third-party favicon service (Homepage uses Google's): it would send every bookmarked address to that service and can't see LAN sites.
+- **Limits.** Discovery runs on each config load with a 5 second budget for the whole widget, in parallel; the icon files themselves are reused from the cache. Self-signed HTTPS sites get no icon, since bookmarks have no `allow-insecure`.

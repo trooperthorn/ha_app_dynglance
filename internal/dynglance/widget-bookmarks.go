@@ -10,6 +10,7 @@ type bookmarksWidget struct {
 	widgetBase `yaml:",inline"`
 	cachedHTML template.HTML `yaml:"-"`
 	Frameless  bool          `yaml:"frameless"`
+	AutoIcons  bool          `yaml:"auto-icons"`
 	Groups     []struct {
 		Title     string         `yaml:"title"`
 		Color     *hslColorField `yaml:"color"`
@@ -70,6 +71,7 @@ func (widget *bookmarksWidget) initialize() error {
 func (widget *bookmarksWidget) setProviders(providers *widgetProviders) {
 	widget.widgetBase.setProviders(providers)
 	widget.cacheIcons()
+	widget.cacheAutoIcons(providers.imageCache)
 	widget.cachedHTML = widget.renderTemplate(widget, bookmarksWidgetTemplate)
 }
 

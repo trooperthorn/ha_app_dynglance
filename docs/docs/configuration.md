@@ -900,9 +900,29 @@ Preview:
 | Name | Type | Required |
 | ---- | ---- | -------- |
 | groups | array | yes |
+| auto-icons | boolean | no |
 
 ##### `groups`
 An array of groups which can optionally have a title and a custom color.
+
+##### `auto-icons`
+When `true`, links without an `icon` show their site's own icon. DynGlance opens the link's page when the config loads, uses the icon the page declares (`<link rel="icon">` or `apple-touch-icon`), or else `/favicon.ico`, and keeps it in the image cache. Links that aren't `http` or `https` addresses, such as `/lovelace`, are skipped, and a site that doesn't answer within 5 seconds gets no icon.
+
+The icon is used as the site serves it, so a dark icon can be hard to see on a dark theme; give that link an `icon` to override it.
+
+The page and its icon may be on your local network. An icon the page points to on a different host is fetched only if that host is public, so a page can't make DynGlance reach other devices on your network.
+
+```yaml
+- type: bookmarks
+  auto-icons: true
+  groups:
+    - links:
+        - title: Jellyfin
+          url: http://192.168.1.20:8096/
+        - title: Router
+          url: http://192.168.1.1/
+          icon: mdi:router-wireless
+```
 
 ###### Properties for each group
 | Name | Type | Required | Default |
