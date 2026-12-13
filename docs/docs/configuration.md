@@ -1912,6 +1912,7 @@ Containers with a Docker health check show their health as well. An `unhealthy` 
 | hide-by-default | boolean | no | false |
 | format-container-names | boolean | no | false |
 | sock-path | string | no | /var/run/docker.sock |
+| portainer | object | no | |
 | category | string | no | |
 | running-only | boolean | no | false |
 | update-interval | string | no | 2m |
@@ -1928,6 +1929,25 @@ The path to the Docker socket. This can also be a [remote socket](https://docs.d
 Paths are treated as a local unix socket. Addresses starting with `tcp://`, `http://` or `https://` are used as a remote Docker API, for example `tcp://docker-proxy:2375`, `https://docker-proxy.example.com` or `tcp://[fd00::10]:2375`. `tcp://` is plain HTTP. The port defaults to 80, or 443 for `https://`. An `https://` certificate must be trusted by the system; Docker's client certificates (`--tlsverify`) are not supported. Any path in the address is ignored.
 
 The widget only reads the container list, so a proxy needs nothing beyond `CONTAINERS=1`.
+
+##### `portainer`
+Reads the containers through [Portainer](https://docs.portainer.io/api/examples) instead of a Docker socket, which suits the Home Assistant app, where `docker_api` is off by default and the socket isn't mounted (see [Home Assistant](home-assistant.md)). Set either `sock-path` or `portainer`, not both.
+
+| Name | Type | Required |
+| ---- | ---- | -------- |
+| url | string | yes |
+| api-key | string | yes |
+| environment | number | yes |
+
+`url` is Portainer's address, `api-key` an access token created under your Portainer user, and `environment` the ID of the Docker environment, the number Portainer uses in its API paths (`/api/endpoints/<id>/docker`). The token has the same access as its user, so a user who can only see some containers gives a shorter list. An `https://` certificate must be trusted by the system.
+
+```yaml
+- type: docker-containers
+  portainer:
+    url: http://192.168.1.10:9000
+    api-key: ${secret:portainer_api_key}
+    environment: 1
+```
 
 ###### `category`
 Filter to only the containers which have this category specified via the `dynglance.category` label. Useful if you want to have multiple containers widgets, each showing a different set of containers. Child containers (`dynglance.parent`) follow their parent's category and don't need the label themselves.
