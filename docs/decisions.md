@@ -746,11 +746,9 @@ Third of the three Settings PRs.
 - **Change.** `dynglance.yml` holds only server settings. A Home page with a clock, weather (`location: home-assistant`), search, and links to Home Assistant's own pages goes in `ui/pages.yml`. The files live in the repo and are copied into the image, and `TestStarterConfigLoads` loads them the way the app does. They're written only when `dynglance.yml` is missing, and an existing `ui/pages.yml` is kept.
 - **Choices.** The weather widget shows an error until the token is set; the error names the option, which makes it a pointer rather than a dead end. Server stats are left out: in an app container it isn't clear which machine they describe. The links use `target: _top` and Home Assistant's own paths, so they work in the sidebar and not on the direct port.
 
-## 2026-12-13: Dynacat monitor and server-stats ports
+## 2026-12-13: AdGuard stats ask for the last 24 hours
 
-`internal/dynglance/widget-monitor.go`, `templates/monitor*.html`, `widget-server-stats.go`; described in `docs/docs/configuration.md` (Monitor).
+`internal/dynglance/widget-dns-stats.go` (`fetchAdguardStats`); described in `docs/docs/configuration.md` (DNS Stats).
 
-- **Ported.** Dynacat 5b609fd (monitor `disabled` sites), f6636a4 (monitor `show-history`), and the `null` guard from 99f14e5 (a remote server-stats agent answering `null` is shown as unreachable instead of reachable with no data). The monitor crash fix 2eb7b56 was already in.
-- **Adapted.** The fork checks `tcp://` sites, which Dynacat doesn't: they get a history strip too, and a disabled `tcp://` site has no link, like an enabled one.
-- **Kept from Dynacat.** The history is keyed by the checked URL, so two monitor widgets checking the same URL share one strip and each adds its own checks to it.
-- **Not ported.** node-exporter endpoints for server-stats (d3a038d, about 370 lines) and `mountpoint-order` (ae7d195): new features, left for a separate decision.
+- **Change.** The widget sends `recent=86400000` to `/control/stats`, so AdGuard Home 0.107.72 and later return hourly values and totals for the last day whatever the retention. If that request fails (retention under a day makes it out of range), it retries without it. When an older version answers with `time_units: days` (retention over 7 days), the graph is hidden instead of drawing days as hours. Glance #733 and #828. `TestAdguardStatsCoverTheLastDay` covers all three cases against a fake server.
+- **Not done.** Older versions still report totals for the whole retention period; their API has no way to ask for less.

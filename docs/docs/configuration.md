@@ -1653,6 +1653,10 @@ Preview:
 >
 > When using AdGuard Home the 3rd statistic on top will be the average latency and when using Pi-hole or Technitium it will be the total number of blocked domains from all adlists.
 
+> [!NOTE]
+>
+> With AdGuard Home 0.107.72 or later, the numbers and the graph cover the last 24 hours whatever its statistics retention is. Older versions report the whole retention period, and when it's longer than 7 days they send daily values, so the graph is left out.
+
 #### Properties
 
 | Name | Type | Required | Default |

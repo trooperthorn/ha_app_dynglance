@@ -149,6 +149,8 @@ type dnsStats struct {
 	DomainsBlocked    int
 	Series            [dnsStatsBars]dnsStatsSeries
 	TopBlockedDomains []dnsStatsBlockedDomain
+	// NoGraph is set when the service sent no hourly data to draw.
+	NoGraph bool
 }
 
 type dnsStatsSeries struct {
@@ -164,6 +166,7 @@ type dnsStatsBlockedDomain struct {
 }
 
 type adguardStatsResponse struct {
+	TimeUnits         string           `json:"time_units"`
 	TotalQueries      int              `json:"num_dns_queries"`
 	QueriesSeries     []int            `json:"dns_queries"`
 	BlockedQueries    int              `json:"num_blocked_filtering"`
@@ -174,16 +177,23 @@ type adguardStatsResponse struct {
 
 func fetchAdguardStats(instanceURL string, allowInsecure bool, username, password string, noGraph bool) (*dnsStats, error) {
 	requestURL := strings.TrimRight(instanceURL, "/") + "/control/stats"
+	var client = ternary(allowInsecure, defaultInsecureHTTPClient, defaultHTTPClient)
 
-	request, err := http.NewRequest("GET", requestURL, nil)
-	if err != nil {
-		return nil, err
+	fetch := func(query string) (adguardStatsResponse, error) {
+		request, err := http.NewRequest("GET", requestURL+query, nil)
+		if err != nil {
+			return adguardStatsResponse{}, err
+		}
+		request.SetBasicAuth(username, password)
+		return decodeJsonFromRequest[adguardStatsResponse](client, request)
 	}
 
-	request.SetBasicAuth(username, password)
-
-	var client = ternary(allowInsecure, defaultInsecureHTTPClient, defaultHTTPClient)
-	responseJson, err := decodeJsonFromRequest[adguardStatsResponse](client, request)
+	// Ask for the last 24 hours (AdGuard Home 0.107.72 and later); otherwise the totals cover the
+	// whole retention period. It refuses a lookback longer than its retention, so retry without one.
+	responseJson, err := fetch(fmt.Sprintf("?recent=%d", dnsStatsHoursSpan*time.Hour/time.Millisecond))
+	if err != nil {
+		responseJson, err = fetch("")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +236,12 @@ func fetchAdguardStats(instanceURL string, allowInsecure bool, username, passwor
 	}
 
 	if noGraph {
+		return stats, nil
+	}
+
+	// Older versions send one value per day when retention is over a week.
+	if responseJson.TimeUnits == "days" {
+		stats.NoGraph = true
 		return stats, nil
 	}
 
