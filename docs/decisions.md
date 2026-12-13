@@ -752,3 +752,11 @@ Third of the three Settings PRs.
 
 - **Change.** The widget sends `recent=86400000` to `/control/stats`, so AdGuard Home 0.107.72 and later return hourly values and totals for the last day whatever the retention. If that request fails (retention under a day makes it out of range), it retries without it. When an older version answers with `time_units: days` (retention over 7 days), the graph is hidden instead of drawing days as hours. Glance #733 and #828. `TestAdguardStatsCoverTheLastDay` covers all three cases against a fake server.
 - **Not done.** Older versions still report totals for the whole retention period; their API has no way to ask for less.
+
+## 2026-12-13: server-stats reads node_exporter and orders mountpoints
+
+`pkg/sysinfo/nodeexporter.go`, `pkg/sysinfo/sysinfo.go`, `internal/dynglance/widget-server-stats.go`; described in `docs/docs/configuration.md` (Server Stats).
+
+- **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
+- **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
+- **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
