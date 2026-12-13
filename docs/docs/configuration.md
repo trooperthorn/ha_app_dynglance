@@ -1558,6 +1558,8 @@ If any of the child containers are down, their status will propagate up to the p
 
 ![](images/docker-container-parent2.png)
 
+Containers with a Docker health check show their health as well. An `unhealthy` container is shown with the red warning icon, the same as a stopped one, and a container whose health check is still `starting` is shown with a grey warning icon. A starting child only changes the parent's icon when the parent itself is running normally.
+
 #### Properties
 
 | Name | Type | Required | Default |
@@ -1578,8 +1580,12 @@ When set to `true`, automatically converts container names such as `container_na
 ##### `sock-path`
 The path to the Docker socket. This can also be a [remote socket](https://docs.docker.com/engine/daemon/remote-access/) or proxied socket using something like [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy).
 
+Paths are treated as a local unix socket. Addresses starting with `tcp://`, `http://` or `https://` are used as a remote Docker API, for example `tcp://docker-proxy:2375`, `https://docker-proxy.example.com` or `tcp://[fd00::10]:2375`. `tcp://` is plain HTTP. The port defaults to 80, or 443 for `https://`. An `https://` certificate must be trusted by the system; Docker's client certificates (`--tlsverify`) are not supported. Any path in the address is ignored.
+
+The widget only reads the container list, so a proxy needs nothing beyond `CONTAINERS=1`.
+
 ###### `category`
-Filter to only the containers which have this category specified via the `dynglance.category` label. Useful if you want to have multiple containers widgets, each showing a different set of containers.
+Filter to only the containers which have this category specified via the `dynglance.category` label. Useful if you want to have multiple containers widgets, each showing a different set of containers. Child containers (`dynglance.parent`) follow their parent's category and don't need the label themselves.
 
 <details>
 <summary>View example</summary>
@@ -1635,7 +1641,7 @@ Whether to only show running containers. If set to `true` only containers that a
 | ---- | ----------- |
 | dynglance.name | The name displayed in the UI. If not specified, the name of the container will be used. |
 | dynglance.icon | See [Icons](#icons) for more information on how to specify icons |
-| dynglance.url | The URL that the user will be redirected to when clicking on the container. |
+| dynglance.url | The URL that the user will be redirected to when clicking on the container. Only `http://`, `https://` and relative links are used; any other scheme, such as `javascript:`, is ignored and the name is shown without a link. |
 | dynglance.same-tab | Whether to open the link in the same or a new tab. Default is `false`. |
 | dynglance.description | A short description displayed in the UI. Default is empty. |
 | dynglance.hide | Whether to hide the container. If set to `true` the container will not be displayed. Defaults to `false`. |
@@ -1690,6 +1696,12 @@ Controls what to display in the widget. Possible values are:
 
 ##### `sock-path`
 The path to the Docker socket. This can also be a [remote socket](https://docs.docker.com/engine/daemon/remote-access/) or proxied socket using something like [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy).
+
+It accepts the same local paths and `tcp://`, `http://` and `https://` addresses as the [Docker Containers](#docker-containers) widget.
+
+> [!WARNING]
+>
+> This widget starts, stops, restarts and removes containers and pulls and removes images, so whatever address you give it needs write access to the Docker API. Anyone who can reach a plain `tcp://` or `http://` Docker API without a proxy in front of it has full control of that Docker host. Prefer a local socket, or a proxy such as docker-socket-proxy reachable only from DynGlance, with only the endpoints this widget uses enabled (`CONTAINERS=1`, `IMAGES=1` and `POST=1`).
 
 ##### `format-container-names`
 When set to `true`, automatically converts container names such as `container_name_1` into `Container Name 1`.
