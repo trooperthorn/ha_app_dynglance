@@ -1819,10 +1819,10 @@ The token comes from the `HA_TOKEN` environment variable when `token` is not set
 The default `cache` is `30s` and the default `update-interval` is `30s`. Each entity is one request per update.
 
 ##### `url`
-The base address of Home Assistant, without `/api`. Inside the Home Assistant app use `http://homeassistant:8123`, the Core container's name on the internal network. If you turned on SSL in Home Assistant's `http:` settings, use `https://` and set `allow-insecure: true` if the certificate is not valid for that name. Standalone, use the address you open Home Assistant with, for example `http://homeassistant.local:8123`.
+The base address of Home Assistant, without `/api`; an address ending in `/api` is rejected. Inside the Home Assistant app use `http://homeassistant:8123`, the Core container's name on the internal network. If you turned on SSL in Home Assistant's `http:` settings, use `https://` and set `allow-insecure: true` if the certificate is not valid for that name. Standalone, use the address you open Home Assistant with, for example `http://homeassistant.local:8123`.
 
 ##### `token`
-A long-lived access token. Leave it out to use the `HA_TOKEN` environment variable. Don't paste a token into `dynglance.yml`; use `${env:...}` or `${secret:...}` if you need a different one per widget. If Home Assistant answers `401`, the widget shows an error and keeps the last values it read.
+A long-lived access token. Leave it out to use the `HA_TOKEN` environment variable. Don't paste a token into `dynglance.yml`; use `${env:...}` or `${secret:...}` if you need a different one per widget. If Home Assistant answers `401`, the widget shows an error, keeps the last values it read and stops sending requests until the config is reloaded or the app restarts. Home Assistant logs every rejected request as a failed login and shows a **Login attempt failed** notification; if you set `login_attempts_threshold` in its `http:` settings, repeated failures ban the app's address. To limit this, the widget reads the first entity alone and only reads the rest when the token is accepted.
 
 ##### `entities`
 The entities to show, in order. Each one has these properties:

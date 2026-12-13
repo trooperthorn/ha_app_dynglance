@@ -77,7 +77,11 @@ The widget polls every 30 seconds by default (`cache` and
 `update-interval`), one request per entity. It shows each entity's friendly
 name and state with its unit, rounds long decimals, and shows
 `unavailable`, `unknown` and missing entities in their own colour. A
-rejected token shows as an error on the widget. All options are in
+rejected token shows as an error on the widget, and the widget stops
+sending requests until the config is reloaded or the app restarts, because
+Home Assistant counts each rejected request as a failed login (and bans the
+app's address after `login_attempts_threshold` failures, if you set it).
+All options are in
 [Home Assistant](configuration.md#home-assistant) in the widget reference.
 
 The widget can't switch anything: it makes no service calls.

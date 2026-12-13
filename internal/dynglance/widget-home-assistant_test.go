@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -168,6 +170,38 @@ func TestHomeAssistantWidgetRejectedToken(t *testing.T) {
 	}
 }
 
+func TestHomeAssistantWidgetRejectedTokenStopsRequests(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.Error(w, `{"message":"Unauthorized"}`, http.StatusUnauthorized)
+	}))
+	t.Cleanup(server.Close)
+
+	widget := newHomeAssistantTestWidget(t, `
+- type: home-assistant
+  url: `+server.URL+`
+  token: revoked-token
+  entities:
+    - entity: sensor.a
+    - entity: sensor.b
+    - entity: sensor.c
+`)
+
+	widget.update(context.Background())
+	widget.update(context.Background())
+
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("sent %d requests with a rejected token, want 1", got)
+	}
+	if now := time.Now().Add(time.Hour); widget.requiresUpdate(&now) {
+		t.Fatal("widget still schedules updates after the token was rejected")
+	}
+	if !errors.Is(widget.Error, errHomeAssistantUnauthorized) {
+		t.Fatalf("got error %v, want the 401 error", widget.Error)
+	}
+}
+
 func TestHomeAssistantWidgetPartialFailure(t *testing.T) {
 	server := newHomeAssistantTestServer(t, map[string]string{
 		"sensor.a": `{"state":"1","attributes":{}}`,
@@ -223,6 +257,7 @@ func TestHomeAssistantWidgetConfigValidation(t *testing.T) {
 
 	cases := map[string]string{
 		"no url":         "token: x\n  entities: [{entity: sensor.a}]",
+		"url with /api":  "url: http://ha:8123/api/\n  token: x\n  entities: [{entity: sensor.a}]",
 		"bad url scheme": "url: ftp://ha\n  token: x\n  entities: [{entity: sensor.a}]",
 		"no token":       "url: http://ha:8123\n  entities: [{entity: sensor.a}]",
 		"no entities":    "url: http://ha:8123\n  token: x",

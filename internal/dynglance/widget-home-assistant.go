@@ -29,7 +29,7 @@ var homeAssistantDecimalPattern = regexp.MustCompile(`^-?[0-9]+(?:\.([0-9]+))?$`
 const homeAssistantDefaultMaxDecimals = 2
 
 var (
-	errHomeAssistantUnauthorized   = errors.New("home assistant rejected the token (401)")
+	errHomeAssistantUnauthorized   = errors.New("home assistant rejected the token (401); fix it and reload the config")
 	errHomeAssistantEntityNotFound = errors.New("entity not found")
 )
 
@@ -41,6 +41,7 @@ type homeAssistantWidget struct {
 	AllowInsecure bool                  `yaml:"allow-insecure"`
 	Style         string                `yaml:"style"`
 	Entities      []homeAssistantEntity `yaml:"entities"`
+	tokenRejected bool
 }
 
 type homeAssistantEntity struct {
@@ -71,6 +72,10 @@ func (widget *homeAssistantWidget) initialize() error {
 	parsed, err := url.Parse(widget.URL)
 	if widget.URL == "" || err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return errors.New("url is required and must be an http or https address, e.g. http://homeassistant:8123")
+	}
+	// The widget adds /api itself; a doubled /api/api makes every entity read as not found.
+	if strings.HasSuffix(strings.TrimRight(parsed.Path, "/"), "/api") {
+		return errors.New("url must be the Home Assistant address without /api, e.g. http://homeassistant:8123")
 	}
 	widget.URL = strings.TrimRight(widget.URL, "/")
 
@@ -116,18 +121,41 @@ func (widget *homeAssistantWidget) setProviders(providers *widgetProviders) {
 }
 
 func (widget *homeAssistantWidget) update(ctx context.Context) {
-	client := ternary(widget.AllowInsecure, defaultInsecureHTTPClient, defaultHTTPClient)
-
-	ids := make([]string, len(widget.Entities))
-	for i := range widget.Entities {
-		ids[i] = widget.Entities[i].Entity
+	if widget.tokenRejected {
+		return
 	}
 
-	states, errs, err := workerPoolDo(newJob(func(id string) (homeAssistantState, error) {
+	client := ternary(widget.AllowInsecure, defaultInsecureHTTPClient, defaultHTTPClient)
+
+	fetch := func(id string) (homeAssistantState, error) {
 		return fetchHomeAssistantState(ctx, client, widget.URL, widget.Token, id)
-	}, ids))
+	}
+
+	// Home Assistant counts every 401 as a failed login: it logs a warning, raises a notification
+	// and, with login_attempts_threshold set, bans the app's IP. So the first entity is read alone,
+	// and a rejected token stops all requests until the config is reloaded.
+	firstState, firstErr := fetch(widget.Entities[0].Entity)
+	states, errs := []homeAssistantState{firstState}, []error{firstErr}
+
+	var err error
+	if !errors.Is(firstErr, errHomeAssistantUnauthorized) {
+		ids := make([]string, len(widget.Entities)-1)
+		for i := range ids {
+			ids[i] = widget.Entities[i+1].Entity
+		}
+
+		var restStates []homeAssistantState
+		var restErrs []error
+		restStates, restErrs, err = workerPoolDo(newJob(fetch, ids))
+		states, errs = append(states, restStates...), append(errs, restErrs...)
+	}
 	if err == nil {
 		err = homeAssistantUpdateError(errs)
+	}
+
+	if errors.Is(err, errHomeAssistantUnauthorized) {
+		widget.tokenRejected = true
+		widget.cacheType = cacheTypeInfinite
 	}
 
 	if !widget.canContinueUpdateAfterHandlingErr(err) {
