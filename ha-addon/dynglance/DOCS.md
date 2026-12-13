@@ -137,8 +137,10 @@ for more.
 
 **Settings editors** is a list of Home Assistant usernames (login names, not
 display names). Those users get a **Settings** page when they open DynGlance
-from the sidebar; it shows the configuration's state, and a banner on the
-dashboard when a change to `dynglance.yml` failed to load. Empty, the
+from the sidebar. It shows the configuration's state, edits pages kept in
+`ui/pages.yml` next to `dynglance.yml` (with a history and Restore), and
+shows a banner on the dashboard when a change failed to load. It never
+writes `dynglance.yml`. Empty, the
 default, turns Settings off. A configuration that is broken at startup no
 longer stops the add-on: the sidebar says it can't load, and shows the
 error to editors, until the file is fixed. See

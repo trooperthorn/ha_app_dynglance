@@ -238,6 +238,13 @@ func (a *application) handleSettingsStatus(w http.ResponseWriter, r *http.Reques
 func (a *application) ingressServer(dashboardMux http.Handler) *http.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /settings", a.requireSettingsEditor(a.handleSettingsStatus))
+	mux.HandleFunc("GET /api/settings/status", a.requireSettingsEditor(a.handleSettingsStatusJSON))
+	mux.HandleFunc("GET /api/settings/ui-pages", a.requireSettingsEditor(a.handleSettingsUIPagesGet))
+	mux.HandleFunc("POST /api/settings/ui-pages", a.requireSettingsEditor(a.handleSettingsUIPagesSave))
+	mux.HandleFunc("POST /api/settings/ui-pages/check", a.requireSettingsEditor(a.handleSettingsUIPagesCheck))
+	mux.HandleFunc("GET /api/settings/history", a.requireSettingsEditor(a.handleSettingsHistoryList))
+	mux.HandleFunc("GET /api/settings/history/{id}", a.requireSettingsEditor(a.handleSettingsHistoryEntry))
+	mux.HandleFunc("POST /api/settings/history/{id}/restore", a.requireSettingsEditor(a.handleSettingsHistoryRestore))
 	mux.Handle("/", dashboardMux)
 
 	return &http.Server{

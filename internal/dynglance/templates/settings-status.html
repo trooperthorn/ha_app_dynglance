@@ -4,6 +4,7 @@
 
 {{- define "document-head-after" }}
 <link rel="stylesheet" href='{{ .App.StaticAssetPath .Request.BaseURL "css/settings.css" }}'>
+<script type="module" src='{{ .App.StaticAssetPath .Request.BaseURL "js/settings.js" }}'></script>
 {{- end }}
 
 {{- define "document-body" }}
@@ -31,15 +32,38 @@
             <section class="settings-section">
                 <h2 class="size-h3 color-highlight margin-bottom-10">Pages</h2>
                 <table class="settings-table">
-                    <tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Columns</th></tr>
+                    <tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Columns</th><th scope="col">Defined in</th></tr>
                     {{- range .App.Config.Pages }}
                     <tr>
                         <td>{{ .Title }}</td>
                         <td><a class="color-primary" href="{{ $.Request.BaseURL }}/{{ .Slug }}">/{{ .Slug }}</a></td>
                         <td>{{ len .Columns }}</td>
+                        <td>{{ if .ManagedBySettings }}ui/pages.yml{{ else }}your config (read-only here){{ end }}</td>
                     </tr>
                     {{- end }}
                 </table>
+            </section>
+
+            <section class="settings-section" id="settings-ui-pages">
+                <h2 class="size-h3 color-highlight margin-bottom-10">Pages managed here</h2>
+                <p class="color-paragraph margin-bottom-10">
+                    These pages live in <code>ui/pages.yml</code>, next to your config, and appear after the pages in your own files.
+                    Settings never changes your own files. Write <code>${secret:name}</code> for passwords and keys; it is saved as written.
+                </p>
+                <textarea id="settings-ui-pages-text" class="settings-editor" spellcheck="false" autocomplete="off" aria-label="ui/pages.yml" placeholder="pages:&#10;  - name: Apps&#10;    columns:&#10;      - size: full&#10;        widgets:&#10;          - type: clock"></textarea>
+                <div class="flex gap-10 margin-top-10 settings-actions">
+                    <button type="button" id="settings-ui-pages-check">Check</button>
+                    <button type="button" id="settings-ui-pages-save">Save</button>
+                    <label class="settings-file-button">Import a file<input type="file" id="settings-ui-pages-import" accept=".yml,.yaml" hidden></label>
+                </div>
+                <pre id="settings-ui-pages-result" class="settings-result" role="status" aria-live="polite"></pre>
+            </section>
+
+            <section class="settings-section">
+                <h2 class="size-h3 color-highlight margin-bottom-10">History</h2>
+                <p class="color-subdue margin-bottom-10">The last {{ .App.SettingsHistoryToKeep }} saves of <code>ui/pages.yml</code>. Compare shows what restoring would change: <code>-</code> lines go, <code>+</code> lines come back.</p>
+                <table class="settings-table" id="settings-history"><tr><td class="color-subdue">Loading...</td></tr></table>
+                <pre id="settings-history-diff" class="settings-result"></pre>
             </section>
         </main>
     </div>
