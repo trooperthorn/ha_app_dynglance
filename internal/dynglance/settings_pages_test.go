@@ -107,7 +107,7 @@ func TestUIPagesErrorsNameTheFileAndLine(t *testing.T) {
 	writeSettingsTestFile(t, configPath, fmt.Sprintf(handWrittenConfig, 8080))
 
 	cases := map[string]struct{ ui, want string }{
-		"other key":  {"theme:\n  light: true\n", uiPath + " line 1:"},
+		"other key":  {"server:\n  port: 9000\n", uiPath + " line 1:"},
 		"not a list": {"pages: nope\n", uiPath + " line 1:"},
 		// yaml.v3 reports line 2 for this text on its own; the merged text must say the same.
 		"bad yaml":        {"pages:\n  - name: A\n    slug: [unclosed\n", uiPath + " line 2:"},

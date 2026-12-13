@@ -276,9 +276,19 @@ func decodeConfigText(contents []byte, out any) (int, error) {
 		if err := yaml.Unmarshal(append(padding, uiText...), &uiRoot); err != nil {
 			return 0, err
 		}
-		pages, err := uiPagesNode(&uiRoot)
+		pages, sections, err := uiFileNodes(&uiRoot)
 		if err != nil {
 			return 0, err
+		}
+		for _, key := range uiSettingsSections {
+			section := sections[key]
+			if section == nil {
+				continue
+			}
+			if err := resolveConfigVariables(section, variables); err != nil {
+				return 0, fmt.Errorf("parsing variable: %w", err)
+			}
+			mergeUISection(&root, key, section)
 		}
 		if pages != nil {
 			if err := resolveConfigVariables(pages, variables); err != nil {
@@ -297,33 +307,86 @@ func decodeConfigText(contents []byte, out any) (int, error) {
 	return uiPages, root.Decode(out)
 }
 
-// uiPagesNode returns the pages sequence of ui/pages.yml, or nil when the file is empty.
-func uiPagesNode(uiRoot *yaml.Node) (*yaml.Node, error) {
+// uiSettingsSections are the parts of the config ui/pages.yml may hold besides pages:. A key
+// the hand-written config sets wins over the same key here; see mergeUISection.
+var uiSettingsSections = []string{"theme", "branding"}
+
+func isYAMLNull(n *yaml.Node) bool {
+	return n.Kind == yaml.ScalarNode && n.Tag == "!!null"
+}
+
+// uiFileNodes returns the pages sequence and the other sections of ui/pages.yml, each nil
+// when it isn't there.
+func uiFileNodes(uiRoot *yaml.Node) (*yaml.Node, map[string]*yaml.Node, error) {
+	sections := map[string]*yaml.Node{}
 	if uiRoot.Kind == 0 || len(uiRoot.Content) == 0 {
-		return nil, nil
+		return nil, sections, nil
 	}
 	doc := uiRoot.Content[0]
-	if doc.Kind == yaml.ScalarNode && doc.Tag == "!!null" {
-		return nil, nil
+	if isYAMLNull(doc) {
+		return nil, sections, nil
 	}
 	if doc.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("line %d: ui/pages.yml must be a mapping with a pages: list", doc.Line)
+		return nil, nil, fmt.Errorf("line %d: ui/pages.yml must be a mapping with a pages: list", doc.Line)
 	}
 	var pages *yaml.Node
 	for i := 0; i+1 < len(doc.Content); i += 2 {
-		key := doc.Content[i]
-		if key.Value != "pages" {
-			return nil, fmt.Errorf("line %d: ui/pages.yml may only contain pages:, found %q", key.Line, key.Value)
+		key, value := doc.Content[i], doc.Content[i+1]
+		switch {
+		case key.Value == "pages":
+			pages = value
+		case slices.Contains(uiSettingsSections, key.Value):
+			if isYAMLNull(value) {
+				continue
+			}
+			if value.Kind != yaml.MappingNode {
+				return nil, nil, fmt.Errorf("line %d: %s: in ui/pages.yml must be a mapping", value.Line, key.Value)
+			}
+			sections[key.Value] = value
+		default:
+			return nil, nil, fmt.Errorf("line %d: ui/pages.yml may only contain pages:, theme: and branding:, found %q", key.Line, key.Value)
 		}
-		pages = doc.Content[i+1]
 	}
-	if pages == nil || (pages.Kind == yaml.ScalarNode && pages.Tag == "!!null") {
-		return nil, nil
+	if pages == nil || isYAMLNull(pages) {
+		return nil, sections, nil
 	}
 	if pages.Kind != yaml.SequenceNode {
-		return nil, fmt.Errorf("line %d: pages: in ui/pages.yml must be a list", pages.Line)
+		return nil, nil, fmt.Errorf("line %d: pages: in ui/pages.yml must be a list", pages.Line)
 	}
-	return pages, nil
+	return pages, sections, nil
+}
+
+// mergeUISection adds the options of a ui/pages.yml section that the hand-written config
+// doesn't set itself.
+func mergeUISection(root *yaml.Node, key string, section *yaml.Node) {
+	if root.Kind == 0 {
+		root.Kind = yaml.DocumentNode
+		root.Content = []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}
+	}
+	doc := root.Content[0]
+	if doc.Kind != yaml.MappingNode {
+		return // root.Decode reports the type error
+	}
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		if doc.Content[i].Value != key {
+			continue
+		}
+		existing := doc.Content[i+1]
+		if isYAMLNull(existing) {
+			doc.Content[i+1] = section
+			return
+		}
+		if existing.Kind != yaml.MappingNode {
+			return // root.Decode reports the type error
+		}
+		for j := 0; j+1 < len(section.Content); j += 2 {
+			if yamlMappingValue(existing, section.Content[j].Value) == nil {
+				existing.Content = append(existing.Content, section.Content[j], section.Content[j+1])
+			}
+		}
+		return
+	}
+	doc.Content = append(doc.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, section)
 }
 
 func appendUIPages(root *yaml.Node, uiPages *yaml.Node) error {

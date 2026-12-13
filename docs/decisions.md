@@ -760,3 +760,13 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: Settings edits theme and branding, kept in ui/pages.yml
+
+`internal/dynglance/config.go` (`uiFileNodes`, `mergeUISection`), `settings_builder.go`, `templates/settings-status.html`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, "Theme and branding").
+
+- **Change.** `ui/pages.yml` may hold `theme:` and `branding:` besides `pages:`. The page builder has a Theme and branding panel with forms built from the config structs, saved with the pages by the same Save, so there is still one file, one version check and one history.
+- **Precedence.** Option by option, the hand-written config wins: a UI option is added only where `dynglance.yml` doesn't set it. Settings never overrides the user's own file, and the panel lists the options that file sets so the user knows why a change doesn't show.
+- **Automatic preset.** `auto:` is shown as two dropdowns, `auto-light` and `auto-dark`, with the config's preset names plus `default`; the server turns them back into `auto: {light, dark}`. An `auto:` with anything else in it stays a plain YAML option.
+- **Same file, not a new one.** A second file would need its own version check, history and save path. The name `ui/pages.yml` is kept so existing installs and the docs don't change.
+- **Next.** The General form (locale) joins the same mechanism as a third section once the `locale:` setting is on main.
