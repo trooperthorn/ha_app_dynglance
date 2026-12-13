@@ -1,5 +1,6 @@
 import { setupPopovers } from './popover.js';
 import { setupMasonries, unwrapMasonries } from './masonry.js';
+import { setupWidgetCollapse, syncCollapsibleWidgets } from './widget-collapse.js';
 import { throttledDebounce, isElementVisible, openURLInNewTab } from './utils.js';
 import { elem, find, findAll } from './templating.js';
 
@@ -1523,6 +1524,7 @@ async function setupPage() {
     pageContentElement.innerHTML = pageContent;
 
     try {
+        setupWidgetCollapse();
         setupPopovers();
         setupClocks()
         await setupCalendars();
@@ -1605,6 +1607,7 @@ async function updateWidget(widgetElement) {
         }
 
         syncWidgetUpdateInterval(widgetElement, newWidget);
+        syncCollapsibleWidgets(newWidget);
 }
 
     if (newWidget && widgetElement.outerHTML !== newWidget.outerHTML) {
@@ -2053,6 +2056,7 @@ async function applyContentUpdate() {
     const pageContent = response.content;
     const tempDiv = document.createElement("div");
     tempDiv.innerHTML = pageContent;
+    syncCollapsibleWidgets(tempDiv);
 
     // Widget IDs change after a config reload, and SSE routes by ID, so a mismatch needs a full reload.
     const idsOf = root => Array.from(root.querySelectorAll('[data-widget-id]'), el => el.dataset.widgetId);

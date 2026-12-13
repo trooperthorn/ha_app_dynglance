@@ -171,6 +171,9 @@ type widgetBase struct {
 	TitleIcon           customIconField      `yaml:"title-icon"`
 	TitleURL            string               `yaml:"title-url"`
 	HideHeader          bool                 `yaml:"hide-header"`
+	HideErrors          *bool                `yaml:"hide-errors"`
+	Collapsible         bool                 `yaml:"collapsible"`
+	Collapsed           bool                 `yaml:"collapsed"`
 	Hidden              bool                 `yaml:"-"`
 	CSSClass            string               `yaml:"css-class"`
 	CustomCacheDuration durationField        `yaml:"cache"`
@@ -249,6 +252,19 @@ func (w *widgetBase) requiresUpdate(now *time.Time) bool {
 
 func (w *widgetBase) IsWIP() bool {
 	return w.WIP
+}
+
+// ErrorsHidden reports whether the widget's own hide-errors, or else the global default, hides error details.
+func (w *widgetBase) ErrorsHidden() bool {
+	if w.HideErrors != nil {
+		return *w.HideErrors
+	}
+	return w.Providers != nil && w.Providers.app != nil && w.Providers.app.Config.WidgetDefaults.HideErrors
+}
+
+// IsCollapsible needs the header, which holds the toggle; collapsed implies collapsible.
+func (w *widgetBase) IsCollapsible() bool {
+	return (w.Collapsible || w.Collapsed) && !w.HideHeader
 }
 
 // UpdateIntervalMs is the polling interval the page uses for this widget, in

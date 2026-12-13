@@ -92,6 +92,10 @@ type config struct {
 		CenterDesktopNavigation      bool          `yaml:"center-desktop-navigation"`
 	} `yaml:"branding"`
 
+	WidgetDefaults struct {
+		HideErrors bool `yaml:"hide-errors"`
+	} `yaml:"widget-defaults"`
+
 	Pages []page `yaml:"pages"`
 }
 
