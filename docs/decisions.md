@@ -819,3 +819,13 @@ Third of the three Settings PRs.
 - **Number printer.** The printer is package state, because template functions are global. It's an `atomic.Pointer`, swapped when a new application is created, which only happens for one about to serve. The race detector passes.
 - **Not covered.** Interface text (that's translations, a later step), server-side date labels such as the contribution graph's months and weather's hour labels (which follow `hour-format`), and relative times like "2h".
 - **Why not `widget-defaults`.** That block holds options every widget has; these are locale settings that only some widgets read, and the language isn't a widget option at all.
+
+## 2026-12-13: Settings edits theme and branding, kept in ui/pages.yml
+
+`internal/dynglance/config.go` (`uiFileNodes`, `mergeUISection`), `settings_builder.go`, `templates/settings-status.html`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, "Theme and branding").
+
+- **Change.** `ui/pages.yml` may hold `theme:` and `branding:` besides `pages:`. The page builder has a Theme and branding panel with forms built from the config structs, saved with the pages by the same Save, so there is still one file, one version check and one history.
+- **Precedence.** Option by option, the hand-written config wins: a UI option is added only where `dynglance.yml` doesn't set it. Settings never overrides the user's own file, and the panel lists the options that file sets so the user knows why a change doesn't show.
+- **Automatic preset.** `auto:` is shown as two dropdowns, `auto-light` and `auto-dark`, with the config's preset names plus `default`; the server turns them back into `auto: {light, dark}`. An `auto:` with anything else in it stays a plain YAML option.
+- **Same file, not a new one.** A second file would need its own version check, history and save path. The name `ui/pages.yml` is kept so existing installs and the docs don't change.
+- **Next.** The General form (locale) joins the same mechanism as a third section once the `locale:` setting is on main.
