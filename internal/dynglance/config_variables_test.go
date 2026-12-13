@@ -1,7 +1,10 @@
 package dynglance
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -36,7 +39,9 @@ func setTestEnv(t *testing.T) {
 	}
 }
 
-// Every way docs/docs/*.md, ha-addon/dynglance/run.sh and the HA guide use ${...}.
+// Every way docs/docs/*.md, ha-addon/dynglance/run.sh and the HA guide use ${...}, except
+// ${readFileFromEnv:...} (TestConfigVariablesReadFileFromEnv) and ${secret:...}, which reads
+// the fixed /run/secrets directory and cannot be set up from a test.
 func TestConfigVariablesDocumentedForms(t *testing.T) {
 	setTestEnv(t)
 
@@ -213,6 +218,27 @@ func TestConfigVariablesTypedStructFields(t *testing.T) {
 	}
 	if cfg.Server.Port != 9090 || !cfg.Server.Proxied {
 		t.Fatalf("port %d proxied %v", cfg.Server.Port, cfg.Server.Proxied)
+	}
+}
+
+func TestConfigVariablesReadFileFromEnv(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("DYNGLANCE_READ_FILE_FROM_ENV_ROOTS is colon-separated, so it cannot hold a Windows path")
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "token")
+	if err := os.WriteFile(path, []byte("  file-token: #1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DYNGLANCE_READ_FILE_FROM_ENV_ROOTS", dir)
+	t.Setenv("TOKEN_FILE", path)
+
+	got, err := decodeWithVariables("token: ${readFileFromEnv:TOKEN_FILE}\nauth: \"Bearer ${readFileFromEnv:TOKEN_FILE}\"")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["token"] != "file-token: #1" || got["auth"] != "Bearer file-token: #1" {
+		t.Fatalf("got %#v", got)
 	}
 }
 
