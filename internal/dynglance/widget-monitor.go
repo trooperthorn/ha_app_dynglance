@@ -11,14 +11,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 var allowedMonitorMethods = []string{http.MethodGet, http.MethodHead, http.MethodOptions}
 
 var (
-	monitorWidgetTemplate        = mustParseTemplate("monitor.html", "widget-base.html")
-	monitorWidgetCompactTemplate = mustParseTemplate("monitor-compact.html", "widget-base.html")
+	monitorWidgetTemplate        = mustParseTemplate("monitor.html", "widget-base.html", "monitor-history.html")
+	monitorWidgetCompactTemplate = mustParseTemplate("monitor-compact.html", "widget-base.html", "monitor-history.html")
 )
 
 type monitorWidget struct {
@@ -26,21 +27,36 @@ type monitorWidget struct {
 	Frameless  bool `yaml:"frameless"`
 	Sites      []struct {
 		*SiteStatusRequest `yaml:",inline"`
-		Status             *siteStatus     `yaml:"-"`
-		URL                string          `yaml:"-"`
-		ErrorURL           string          `yaml:"error-url"`
-		Title              string          `yaml:"title"`
-		Description        string          `yaml:"description"`
-		Icon               customIconField `yaml:"icon"`
-		SameTab            bool            `yaml:"same-tab"`
-		StatusText         string          `yaml:"-"`
-		StatusLabel        string          `yaml:"-"`
-		StatusStyle        string          `yaml:"-"`
-		AltStatusCodes     []int           `yaml:"alt-status-codes"`
+		Status             *siteStatus           `yaml:"-"`
+		URL                string                `yaml:"-"`
+		ErrorURL           string                `yaml:"error-url"`
+		Title              string                `yaml:"title"`
+		Description        string                `yaml:"description"`
+		Icon               customIconField       `yaml:"icon"`
+		SameTab            bool                  `yaml:"same-tab"`
+		Disabled           bool                  `yaml:"disabled"`
+		StatusText         string                `yaml:"-"`
+		StatusLabel        string                `yaml:"-"`
+		StatusStyle        string                `yaml:"-"`
+		AltStatusCodes     []int                 `yaml:"alt-status-codes"`
+		History            []monitorHistoryPoint `yaml:"-"`
 	} `yaml:"sites"`
 	Style           string `yaml:"style"`
 	ShowFailingOnly bool   `yaml:"show-failing-only"`
+	ShowHistory     bool   `yaml:"show-history"`
 	HasFailing      bool   `yaml:"-"`
+}
+
+const (
+	monitorHistoryDuration  = time.Hour
+	monitorHistoryMaxPoints = 15
+)
+
+type monitorHistoryPoint struct {
+	Time         time.Time
+	Style        string
+	Label        string
+	ResponseTime time.Duration
 }
 
 func (widget *monitorWidget) initialize() error {
@@ -92,10 +108,24 @@ func (widget *monitorWidget) setProviders(providers *widgetProviders) {
 }
 
 func (widget *monitorWidget) update(ctx context.Context) {
-	requests := make([]*SiteStatusRequest, len(widget.Sites))
+	enabledIndices := make([]int, 0, len(widget.Sites))
+	requests := make([]*SiteStatusRequest, 0, len(widget.Sites))
 
 	for i := range widget.Sites {
-		requests[i] = widget.Sites[i].SiteStatusRequest
+		site := &widget.Sites[i]
+
+		if site.Disabled {
+			site.Status = &siteStatus{}
+			site.URL = ternary(isTCPURL(site.DefaultURL), "", site.DefaultURL)
+			site.StatusText = "Disabled"
+			site.StatusLabel = "Disabled"
+			site.StatusStyle = "disabled"
+			site.History = nil
+			continue
+		}
+
+		enabledIndices = append(enabledIndices, i)
+		requests = append(requests, site.SiteStatusRequest)
 	}
 
 	statuses, err := fetchStatusForSites(requests)
@@ -106,9 +136,9 @@ func (widget *monitorWidget) update(ctx context.Context) {
 
 	widget.HasFailing = false
 
-	for i := range widget.Sites {
+	for j, i := range enabledIndices {
 		site := &widget.Sites[i]
-		status := &statuses[i]
+		status := &statuses[j]
 		site.Status = status
 
 		if !slices.Contains(site.AltStatusCodes, status.Code) && (status.Code >= 400 || status.Error != nil) {
@@ -132,13 +162,63 @@ func (widget *monitorWidget) update(ctx context.Context) {
 				site.StatusLabel = monitorStatusLabel(status, "", nil)
 			}
 			site.StatusText = site.StatusLabel
-			continue
+		} else {
+			site.StatusText = statusCodeToText(status.Code, site.AltStatusCodes)
+			site.StatusLabel = monitorStatusLabel(status, site.StatusText, site.AltStatusCodes)
+			site.StatusStyle = statusCodeToStyle(status.Code, site.AltStatusCodes)
 		}
 
-		site.StatusText = statusCodeToText(status.Code, site.AltStatusCodes)
-		site.StatusLabel = monitorStatusLabel(status, site.StatusText, site.AltStatusCodes)
-		site.StatusStyle = statusCodeToStyle(status.Code, site.AltStatusCodes)
+		if widget.ShowHistory {
+			site.History = recordMonitorHistory(site.statusURL(), monitorHistoryPoint{
+				Time:         time.Now(),
+				Style:        site.StatusStyle,
+				Label:        site.StatusLabel,
+				ResponseTime: status.ResponseTime,
+			})
+		}
 	}
+}
+
+// monitorHistoryStore lives outside the widgets so the history survives a config reload, which
+// recreates every widget. It's kept in memory only.
+var monitorHistoryStore = struct {
+	mu      sync.Mutex
+	perSite map[string][]monitorHistoryPoint
+}{perSite: make(map[string][]monitorHistoryPoint)}
+
+func recordMonitorHistory(key string, point monitorHistoryPoint) []monitorHistoryPoint {
+	monitorHistoryStore.mu.Lock()
+	defer monitorHistoryStore.mu.Unlock()
+
+	cutoff := point.Time.Add(-monitorHistoryDuration)
+	for site, history := range monitorHistoryStore.perSite {
+		if len(history) == 0 || history[len(history)-1].Time.Before(cutoff) {
+			delete(monitorHistoryStore.perSite, site)
+		}
+	}
+
+	history := appendMonitorHistory(monitorHistoryStore.perSite[key], point)
+	monitorHistoryStore.perSite[key] = history
+
+	return slices.Clone(history)
+}
+
+// appendMonitorHistory adds a point and keeps the last monitorHistoryMaxPoints from the last hour.
+func appendMonitorHistory(history []monitorHistoryPoint, point monitorHistoryPoint) []monitorHistoryPoint {
+	history = append(history, point)
+
+	cutoff := point.Time.Add(-monitorHistoryDuration)
+	expired := 0
+	for expired < len(history) && history[expired].Time.Before(cutoff) {
+		expired++
+	}
+	history = history[expired:]
+
+	if len(history) > monitorHistoryMaxPoints {
+		history = history[len(history)-monitorHistoryMaxPoints:]
+	}
+
+	return history
 }
 
 func (widget *monitorWidget) Render() template.HTML {
