@@ -88,28 +88,13 @@ if [ ! -f "${CONFIG_FILE}" ]; then
     fi
 fi
 
-# See "Config Upload" in docs/docs/authentication.md for why a hand-written
-# config-upload: section takes precedence over this managed block.
+# The app reads CONFIG_UPLOAD_ENABLED and CONFIG_UPLOAD_PASSWORD itself (see
+# "Config Upload" in docs/docs/authentication.md). Earlier versions wrote a
+# managed block into dynglance.yml on every start; remove it once if present.
 if grep -qF "${CONFIG_UPLOAD_BEGIN_MARKER}" "${CONFIG_FILE}"; then
+    bashio::log.info "Removing the old managed config-upload block from dynglance.yml"
     sed -i "/^${CONFIG_UPLOAD_BEGIN_MARKER}\$/,/^${CONFIG_UPLOAD_END_MARKER}\$/d" "${CONFIG_FILE}"
-    # Trim the trailing blank line(s) left behind so repeated restarts don't
-    # accumulate blank lines at the end of the file forever.
     printf '%s\n' "$(cat "${CONFIG_FILE}")" > "${CONFIG_FILE}"
-fi
-
-if grep -qE '^config-upload:' "${CONFIG_FILE}"; then
-    bashio::log.warning "dynglance.yml already has its own 'config-upload:' section; the add-on's Config Upload option is ignored until you remove it."
-else
-    cat >> "${CONFIG_FILE}" <<EOF
-
-${CONFIG_UPLOAD_BEGIN_MARKER}
-# Managed by the add-on's "Config Upload" options - edits here are
-# overwritten on every restart, use the Configuration page instead.
-config-upload:
-  enabled: \${env:CONFIG_UPLOAD_ENABLED}
-  password: \${env:CONFIG_UPLOAD_PASSWORD}
-${CONFIG_UPLOAD_END_MARKER}
-EOF
 fi
 
 write_secrets "${DATA_DIR}/options.json" /run/secrets

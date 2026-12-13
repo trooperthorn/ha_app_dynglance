@@ -519,6 +519,35 @@ theme:
 
 To override the default dark and light themes, use the key names `default-dark` and `default-light`.
 
+## Locale
+How dates and numbers are written, and the default clock and units, through a top level `locale` property. Example:
+
+```yaml
+locale:
+  language: de-DE
+  hour-format: 24h
+  units: metric
+```
+
+### Properties
+
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| language | string | no | en |
+| hour-format | string | no | |
+| units | string | no | |
+
+#### `language`
+A language tag such as `en-GB`, `de`, `fr-CA` or `ja`. It sets the page's language, and with it the month and day names in the clock and calendar widgets, the calendar's event times, and the thousands and decimal separators in numbers. Without it, everything stays as before: English names, with the clock showing "13 December".
+
+The words of the interface itself, and the dates some widgets write on the server (the contribution graph's months, for one), stay in English.
+
+#### `hour-format`
+`12h` or `24h`. The default for the `hour-format` of the clock, weather and DNS stats widgets; a widget's own value still wins. Without it, each widget keeps its own default.
+
+#### `units`
+`metric` or `imperial`. The default for the weather widget's `units`.
+
 ## Widget defaults
 Defaults for options that every widget has are set through a top level `widget-defaults` property. A widget's own value overrides the default. Example:
 
@@ -566,11 +595,16 @@ pages:
 | width | string | no | |
 | desktop-navigation-width | string | no | |
 | center-vertically | boolean | no | false |
+| page-background | string | no | |
+| global-background | boolean | no | true |
+| page-background-blur | number | no | 0 |
+| page-background-opacity | number | no | 100 |
 | hide-desktop-navigation | boolean | no | false |
 | hide-from-navigation | boolean | no | false |
 | key-bind | string | no | |
 | show-mobile-header | boolean | no | false |
 | mobile-start-column | number | no | |
+| link-target | string | no | |
 | head-widgets | array | no | |
 | columns | array | yes | |
 
@@ -628,6 +662,24 @@ Here are the pixel equivalents for each value:
 
 #### `center-vertically`
 When set to `true`, vertically centers the content on the page. Has no effect if the content is taller than the height of the viewport.
+
+#### `page-background`
+A background image for the page. Accepts a URL or a path inside your [`assets-path`](#server) such as `/assets/background.jpg`. The image covers the whole window and stays put while the page scrolls; widgets keep their own background on top of it.
+
+```yaml
+pages:
+  - name: Home
+    page-background: /assets/background.jpg
+    page-background-blur: 8
+    page-background-opacity: 50
+    columns: ...
+```
+
+#### `global-background`
+Whether this page's `page-background` is also used on every page that doesn't have its own. On by default; set it to `false` to keep the background to this page. If several pages share theirs, the first one in the config is used, with its blur and opacity.
+
+#### `page-background-blur` and `page-background-opacity`
+Soften the background image so text stays readable. Blur is in pixels, from 0 to 50. Opacity is a percentage from 0 to 100: the lower it is, the more of the theme's background color shows through.
 
 #### `hide-desktop-navigation`
 Whether to show the navigation links at the top of the page on desktop.
@@ -688,6 +740,23 @@ Which column a phone shows first, counted from 1 on the left. By default it's th
 - name: Home
   mobile-start-column: 3
 ```
+
+#### `link-target`
+Where links on this page open when they don't say themselves: `_blank` (a new tab), `_self` (the same tab), `_top` (the whole window) or `_parent`. It applies to bookmarks, monitor sites and docker-containers links that set neither `same-tab` nor `target` (or the `dynglance.same-tab` label). Without it they open in a new tab, as before. Feed links such as RSS, Reddit and releases always open in a new tab.
+
+A top-level `link-target` sets the default for every page that doesn't have its own:
+
+```yaml
+link-target: _top
+pages:
+  - name: Home
+    columns: ...
+  - name: News
+    link-target: _blank
+    columns: ...
+```
+
+In the Home Assistant sidebar the dashboard runs inside Home Assistant's own page, so `_top` is what opens a Home Assistant link like `/lovelace` in the window rather than inside the frame.
 
 #### `head-widgets`
 
@@ -786,7 +855,7 @@ columns:
 ## Quick launch
 Press **Ctrl+K** (**Cmd+K** on a Mac) or **/**, or the magnifier in the header or the mobile bar, and type to jump to a page, a bookmark, a monitored site or a container with a link. Arrow keys choose, Enter opens, Ctrl+Enter opens in a new tab, Esc closes.
 
-The list is built from your config each time it opens, and only from pages you may open: with [login or per-page access](authentication.md), links on pages you can't see are not listed. Pages hidden from the navigation aren't listed themselves, but their links are. Bookmarks and sites open the way they do on the page (a new tab unless `same-tab` is set). Only `http`, `https` and relative links are listed. `/` is left alone on a dashboard that uses it as a page's `key-bind`, and it does nothing while you type in a field.
+The list is built from your config each time it opens, and only from pages you may open: with [login or per-page access](authentication.md), links on pages you can't see are not listed. Pages hidden from the navigation aren't listed themselves, but their links are. Bookmarks and sites open the way they do on the page: in a new tab unless `same-tab` or the page's `link-target` says otherwise. Only `http`, `https` and relative links are listed. `/` is left alone on a dashboard that uses it as a page's `key-bind`, and it does nothing while you type in a field.
 
 ## Widgets
 ### Actions
@@ -900,9 +969,47 @@ Preview:
 | Name | Type | Required |
 | ---- | ---- | -------- |
 | groups | array | yes |
+| auto-icons | boolean | no |
+| style | string | no |
 
 ##### `groups`
 An array of groups which can optionally have a title and a custom color.
+
+##### `auto-icons`
+When `true`, links without an `icon` show their site's own icon. DynGlance opens the link's page when the config loads, uses the icon the page declares (`<link rel="icon">` or `apple-touch-icon`), or else `/favicon.ico`, and keeps it in the image cache. Links that aren't `http` or `https` addresses, such as `/lovelace`, are skipped, and a site that doesn't answer within 5 seconds gets no icon.
+
+The icon is used as the site serves it, so a dark icon can be hard to see on a dark theme; give that link an `icon` to override it.
+
+The page and its icon may be on your local network. An icon the page points to on a different host is fetched only if that host is public, so a page can't make DynGlance reach other devices on your network.
+
+```yaml
+- type: bookmarks
+  auto-icons: true
+  groups:
+    - links:
+        - title: Jellyfin
+          url: http://192.168.1.20:8096/
+        - title: Router
+          url: http://192.168.1.1/
+          icon: mdi:router-wireless
+```
+
+##### `style`
+Set to `grid` to show the links as tiles: a large icon with the title under it, and the description below that, as many per row as fit. A grid takes exactly one group; its title isn't shown, and its color isn't used. Use a separate bookmarks widget for each grid. Leave `style` out for the list layout.
+
+```yaml
+- type: bookmarks
+  style: grid
+  groups:
+    - links:
+        - title: Router
+          url: http://192.168.1.1/
+          icon: mdi:router-wireless
+        - title: Media
+          url: http://media.local/
+          icon: mdi:movie-open
+          description: Movies and shows
+```
 
 ###### Properties for each group
 | Name | Type | Required | Default |
@@ -1227,7 +1334,7 @@ Preview:
 
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
-| hour-format | string | no | 24h |
+| hour-format | string | no | 24h, or [`locale`](#locale)'s |
 | timezones | array | no |  |
 
 ##### `hour-format`
@@ -1669,7 +1776,7 @@ Preview:
 | token | string | when service is `pihole` |  |
 | hide-graph | bool | no | false |
 | hide-top-domains | bool | no | false |
-| hour-format | string | no | 12h |
+| hour-format | string | no | 12h, or [`locale`](#locale)'s |
 
 ##### `service`
 Either `adguard`, `technitium`, or `pihole` (major version 5 and below) or `pihole-v6` (major version 6 and above).
@@ -3694,8 +3801,8 @@ Each bar represents a 2 hour interval. The yellow background represents sunrise 
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | location | string | yes |  |
-| units | string | no | metric |
-| hour-format | string | no | 12h |
+| units | string | no | metric, or [`locale`](#locale)'s |
+| hour-format | string | no | 12h, or [`locale`](#locale)'s |
 | hide-location | boolean | no | false |
 | show-area-name | boolean | no | false |
 | ha-url | string | no | http://homeassistant:8123 |
@@ -3969,7 +4076,7 @@ The server will use an insecure HTTP client to fetch both metadata and images, w
 
 ### Torrenting
 
-Display active torrents from one or more qBittorrent, Deluge, or Transmission instances.
+Display active torrents from one or more qBittorrent, Deluge, or Transmission instances, and Usenet downloads from SABnzbd or NZBGet.
 
 Example:
 
@@ -4004,7 +4111,7 @@ Preview:
 
 ##### `hosts`
 
-An array of torrent client instances to connect to. Supports qBittorrent, Deluge, and Transmission. You can mix different clients in the same widget.
+An array of download client instances to connect to. Supports qBittorrent, Deluge, Transmission, SABnzbd and NZBGet. You can mix different clients in the same widget.
 
 Properties for each host:
 
@@ -4012,11 +4119,11 @@ Properties for each host:
 | ---- | ---- | -------- |
 | url | string | yes |
 | client | string | no |
-| username | string | yes (except Deluge) |
-| password | string | yes |
+| username | string | yes (except Deluge and SABnzbd) |
+| password | string | yes (the API key for SABnzbd) |
 
 ###### `client`
-The torrent client type. Supported values: `qbittorrent` (default), `deluge`, `transmission`.
+The client type. Supported values: `qbittorrent` (default), `deluge`, `transmission`, `sabnzbd`, `nzbget`.
 
 Example with qBittorrent (default):
 
@@ -4044,6 +4151,25 @@ hosts:
     client: transmission
     username: admin
     password: adminadmin
+```
+
+Example with SABnzbd. Put SABnzbd's API key in `password`; no username is needed. The time left is SABnzbd's own estimate, also for queued jobs.
+
+```yaml
+hosts:
+  - url: http://192.168.1.1:8085
+    client: sabnzbd
+    password: ${secret:sabnzbd_api_key}
+```
+
+Example with NZBGet. Use NZBGet's `ControlUsername` and `ControlPassword`, or `RestrictedUsername` and `RestrictedPassword`, which are enough for reading the queue. NZBGet gives no time left per job, so none is shown. Jobs being repaired or unpacked show ⟳ until NZBGet moves them to its history.
+
+```yaml
+hosts:
+  - url: http://192.168.1.1:6789
+    client: nzbget
+    username: nzbget
+    password: ${secret:nzbget_password}
 ```
 
 Example mixing multiple clients:

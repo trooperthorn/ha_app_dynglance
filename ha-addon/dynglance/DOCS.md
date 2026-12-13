@@ -216,7 +216,7 @@ names the host to add. Ingress is not affected. See
 
 ## Persistent data
 
-- `/config` (mapped to the add-on's `addon_config` share) holds `dynglance.yml`
+- `/config` (mapped to the add-on's `app_config` folder) holds `dynglance.yml`
   and anything else you put next to it (custom CSS, a `favicon`, etc.) - this
   survives add-on updates/reinstalls. To serve your own icons and images, see
   [Using your own icons, images and CSS](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#9-using-your-own-icons-images-and-css).

@@ -20,6 +20,12 @@ type clockWidget struct {
 	} `yaml:"timezones"`
 }
 
+func (widget *clockWidget) setLocaleDefaults(locale localeConfig) {
+	if widget.HourFormat == "" {
+		widget.HourFormat = locale.HourFormat
+	}
+}
+
 func (widget *clockWidget) initialize() error {
 	widget.withTitle("Clock").withError(nil)
 

@@ -29,3 +29,32 @@
     height: 20px;
     opacity: 0.8;
 }
+
+.bookmarks-grid {
+    display: grid;
+    gap: 2.5rem 0;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+}
+
+.bookmarks-grid-item {
+    text-align: center;
+    padding-inline: 1rem;
+}
+
+.bookmarks-grid-icon {
+    width: max-content;
+    margin-inline: auto;
+    padding: 1rem;
+    border-radius: var(--border-radius);
+    background-color: var(--color-widget-background-highlight);
+}
+
+.bookmarks-grid-icon img {
+    display: block;
+    width: 4rem;
+    height: 4rem;
+}
+
+.bookmarks-grid-title {
+    margin-top: 0.7rem;
+}

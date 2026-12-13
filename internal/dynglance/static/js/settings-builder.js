@@ -1,4 +1,4 @@
-// Page builder for ui/pages.yml. Pages, columns and widgets are ordered lists of
+// Page builder for ui/pages.yml. Pages, columns, widgets, theme and branding are ordered lists of
 // {k, v} options; v is {s, t} for one value, {l} for a list of text, or {y} for YAML text.
 // Options without a form are kept as they are.
 const api = (path) => `${pageData.baseURL}/api/settings/${path}`;
@@ -6,10 +6,13 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
     pages: [],
+    theme: [],
+    branding: [],
     version: "",
     schemas: null,
     secrets: [],
     readyPages: [],
+    copyablePages: [],
     page: 0,
     editing: null, // {column, widget}
     dirty: false,
@@ -181,6 +184,24 @@ function currentPage() {
     return state.pages[state.page];
 }
 
+// The theme and branding forms don't depend on the selected page, so they are drawn only on load.
+function renderSiteForms(data) {
+    const theme = $("builder-theme-form");
+    const branding = $("builder-branding-form");
+    theme.replaceChildren();
+    branding.replaceChildren();
+    renderFields(theme, state.theme, state.schemas.theme);
+    renderFields(branding, state.branding, state.schemas.branding);
+
+    const main = [
+        ...(data.mainTheme || []).map((key) => `theme: ${key}`),
+        ...(data.mainBranding || []).map((key) => `branding: ${key}`),
+    ];
+    $("builder-site-main").textContent = main.length
+        ? `Set in your hand-written config, which wins over these forms: ${main.join(", ")}.`
+        : "";
+}
+
 function render() {
     const hasPages = state.pages.length > 0;
     const select = $("builder-page-select");
@@ -206,9 +227,20 @@ function render() {
     page.columns.forEach((column, c) => {
         const size = controlFor(state.schemas.column[0], getValue(column.fields, "size"), (v) => setValue(column.fields, "size", v));
         const list = el("ol", { class: "builder-widgets" });
+        dropTarget(list, () => [c, column.widgets.length]);
         column.widgets.forEach((widget, w) => {
             const isEditing = state.editing && state.editing.column === c && state.editing.widget === w;
-            list.append(el("li", { class: isEditing ? "builder-widget-current" : "" },
+            const item = el("li", { class: isEditing ? "builder-widget-current" : "", draggable: "true" });
+            item.addEventListener("dragstart", (event) => {
+                dragging = { column: c, widget: w };
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", widgetLabel(widget));
+                item.classList.add("builder-dragging");
+            });
+            item.addEventListener("dragend", () => { dragging = null; clearDropMarks(); });
+            dropTarget(item, (event) => [c, isLowerHalf(item, event) ? w + 1 : w], (event) =>
+                item.classList.add(isLowerHalf(item, event) ? "builder-drop-after" : "builder-drop-before"));
+            item.append(
                 el("span", { class: "builder-widget-label", "data-column": c, "data-widget": w }, widgetLabel(widget)),
                 el("span", { class: "builder-buttons" },
                     el("button", { type: "button", title: "Edit", onclick: () => { state.editing = { column: c, widget: w }; render(); } }, "Edit"),
@@ -219,7 +251,8 @@ function render() {
                     el("button", { type: "button", title: "Remove", "aria-label": "Remove", onclick: () => {
                         if (!confirm(`Remove ${widgetLabel(widget)}?`)) return;
                         column.widgets.splice(w, 1); state.editing = null; markDirty(); render();
-                    } }, "×"))));
+                    } }, "×")));
+            list.append(item);
         });
 
         const typeSelect = el("select", { "aria-label": "Widget type" }, ...state.schemas.types.map((t) => el("option", { value: t }, t)));
@@ -249,6 +282,52 @@ function render() {
     } }, "Add column"));
 
     renderEditor();
+}
+
+// Drag and drop moves a widget within a column or to another one; the arrow buttons do the
+// same for keyboards and touch screens, where HTML drag and drop doesn't work.
+let dragging = null; // {column, widget} being dragged
+
+function isLowerHalf(element, event) {
+    const box = element.getBoundingClientRect();
+    return event.clientY > box.top + box.height / 2;
+}
+
+function clearDropMarks() {
+    for (const marked of document.querySelectorAll(".builder-drop-before, .builder-drop-after, .builder-drop-end, .builder-dragging")) {
+        marked.classList.remove("builder-drop-before", "builder-drop-after", "builder-drop-end", "builder-dragging");
+    }
+}
+
+// dropTarget makes element accept a dragged widget; position(event) gives [column, index] to put it at.
+function dropTarget(element, position, mark = () => element.classList.add("builder-drop-end")) {
+    element.addEventListener("dragover", (event) => {
+        if (!dragging) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        clearDropMarks();
+        mark(event);
+    });
+    element.addEventListener("dragleave", () => element.classList.remove("builder-drop-before", "builder-drop-after", "builder-drop-end"));
+    element.addEventListener("drop", (event) => {
+        if (!dragging) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const [column, index] = position(event);
+        moveWidget(dragging.column, dragging.widget, column, index);
+        dragging = null;
+    });
+}
+
+function moveWidget(fromColumn, fromIndex, toColumn, toIndex) {
+    const columns = currentPage().columns;
+    const [widget] = columns[fromColumn].widgets.splice(fromIndex, 1);
+    if (fromColumn === toColumn && fromIndex < toIndex) toIndex--;
+    columns[toColumn].widgets.splice(toIndex, 0, widget);
+    state.editing = null;
+    if (fromColumn !== toColumn || fromIndex !== toIndex) markDirty();
+    render();
 }
 
 function moveWidgetToColumn(c, w, target) {
@@ -283,13 +362,38 @@ function renderEditor() {
     editor.hidden = false;
     const type = scalarOf(target.fields, "type");
     const schema = state.schemas.widgets[type];
+    const result = el("pre", { class: "settings-result", role: "status", "aria-live": "polite" });
     editor.append(el("div", { class: "builder-column-header" },
         el("strong", {}, `Column ${state.editing.column + 1}, widget ${state.editing.widget + 1}: ${type}`),
+        el("button", { type: "button", title: "Run one update of this widget as it is in the form, without saving", onclick: () => testWidget(target, result) }, "Test"),
         el("button", { type: "button", onclick: () => { state.editing = null; render(); } }, "Close")));
+    editor.append(result);
     if (!schema) {
         editor.append(el("p", { class: "settings-result-error" }, `Unknown widget type "${type}". Its options are shown as they are.`));
     }
     renderFields(editor, target.fields, schema || [], ["type"]);
+}
+
+// Runs one update of the widget on the server and shows the outcome; nothing is saved.
+async function testWidget(widget, result) {
+    result.classList.remove("settings-result-error");
+    result.textContent = "Testing...";
+    try {
+        const data = await request("builder/test", { widget });
+        const took = data.latencyMs >= 1000 ? `${(data.latencyMs / 1000).toFixed(1)} s` : data.latencyMs < 1 ? "under 1 ms" : `${data.latencyMs} ms`;
+        if (data.ok) {
+            result.textContent = `Worked, in ${took}.`;
+        } else {
+            const status = data.status ? ` (HTTP ${data.status})` : "";
+            result.textContent = data.latencyMs !== undefined && data.latencyMs > 0
+                ? `Failed after ${took}${status}:\n${data.error}`
+                : `Failed${status}:\n${data.error}`;
+            result.classList.add("settings-result-error");
+        }
+    } catch (e) {
+        result.textContent = `Could not reach the app: ${e.message}`;
+        result.classList.add("settings-result-error");
+    }
 }
 
 async function request(path, body) {
@@ -313,10 +417,16 @@ async function load() {
     state.schemas = data.schemas;
     state.secrets = data.secrets;
     state.readyPages = data.readyPages || [];
+    state.copyablePages = data.copyablePages || [];
+    $("builder-copy-add").replaceChildren(el("option", { value: "" }, "Copy a page from your config..."),
+        ...state.copyablePages.map((page, i) => el("option", { value: i }, scalarOf(page.fields, "name") || `Page ${i + 1}`)));
+    $("builder-copy-add").hidden = state.copyablePages.length === 0;
     $("builder-ready-add").replaceChildren(el("option", { value: "" }, "Add a ready-made page..."),
         ...state.readyPages.map((ready, i) => el("option", { value: i, title: ready.description }, ready.name)));
     state.version = data.version;
     state.pages = data.pages;
+    state.theme = data.theme || [];
+    state.branding = data.branding || [];
     state.page = Math.min(state.page, Math.max(0, state.pages.length - 1));
     state.editing = null;
     state.dirty = false;
@@ -326,6 +436,7 @@ async function load() {
     $("builder-body").hidden = Boolean(data.problem);
     problem.textContent = data.problem || (data.comments ? "Saving from the page builder rewrites ui/pages.yml, so comments in it are not kept." : "");
     problem.classList.toggle("settings-result-error", Boolean(data.problem));
+    renderSiteForms(data);
     render();
 }
 
@@ -387,6 +498,21 @@ $("builder-ready-add").addEventListener("change", (event) => {
     show(`Added the ${name} page. ${ready.description} Then Check and Save.`);
 });
 
+// Copying keeps the page's name, since the point is to move it: Settings never edits the
+// hand-written config, so the user deletes the original there.
+$("builder-copy-add").addEventListener("change", (event) => {
+    const source = state.copyablePages[Number(event.target.value)];
+    event.target.value = "";
+    if (!source) return;
+    state.pages.push(structuredClone(source));
+    state.page = state.pages.length - 1;
+    state.editing = null;
+    markDirty();
+    render();
+    const name = scalarOf(source.fields, "name") || "the page";
+    show(`Copied ${name} from your config. To move it here, delete it from your config and Save here. Until you delete it, both show, and this copy gets a numbered address.`);
+});
+
 $("builder-page-up").addEventListener("click", () => { move(state.pages, state.page, state.page - 1); state.page = Math.max(0, state.page - 1); render(); });
 $("builder-page-down").addEventListener("click", () => { move(state.pages, state.page, state.page + 1); state.page = Math.min(state.pages.length - 1, state.page + 1); render(); });
 $("builder-page-remove").addEventListener("click", () => {
@@ -402,7 +528,7 @@ $("builder-page-remove").addEventListener("click", () => {
 $("builder-check").addEventListener("click", async () => {
     show("Checking...");
     try {
-        const data = await request("builder/check", { pages: state.pages, baseVersion: state.version });
+        const data = await request("builder/check", { pages: state.pages, theme: state.theme, branding: state.branding, baseVersion: state.version });
         show(data.ok ? data.message : data.error, !data.ok);
         $("builder-yaml").textContent = data.yaml || "";
     } catch (e) {
@@ -413,7 +539,7 @@ $("builder-check").addEventListener("click", async () => {
 $("builder-save").addEventListener("click", async () => {
     show("Saving...");
     try {
-        const data = await request("builder", { pages: state.pages, baseVersion: state.version });
+        const data = await request("builder", { pages: state.pages, theme: state.theme, branding: state.branding, baseVersion: state.version });
         if (!data.ok) {
             show(data.error, true);
             return;

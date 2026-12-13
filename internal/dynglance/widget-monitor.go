@@ -23,9 +23,10 @@ var (
 )
 
 type monitorWidget struct {
-	widgetBase `yaml:",inline"`
-	Frameless  bool `yaml:"frameless"`
-	Sites      []struct {
+	widgetBase    `yaml:",inline"`
+	Frameless     bool `yaml:"frameless"`
+	defaultTarget string
+	Sites         []struct {
 		*SiteStatusRequest `yaml:",inline"`
 		Status             *siteStatus           `yaml:"-"`
 		URL                string                `yaml:"-"`
@@ -33,7 +34,8 @@ type monitorWidget struct {
 		Title              string                `yaml:"title"`
 		Description        string                `yaml:"description"`
 		Icon               customIconField       `yaml:"icon"`
-		SameTab            bool                  `yaml:"same-tab"`
+		SameTab            *bool                 `yaml:"same-tab"`
+		Target             string                `yaml:"-"`
 		Disabled           bool                  `yaml:"disabled"`
 		StatusText         string                `yaml:"-"`
 		StatusLabel        string                `yaml:"-"`
@@ -59,6 +61,10 @@ type monitorHistoryPoint struct {
 	ResponseTime time.Duration
 }
 
+func (widget *monitorWidget) setDefaultLinkTarget(target string) {
+	widget.defaultTarget = target
+}
+
 func (widget *monitorWidget) initialize() error {
 	widget.withTitle("Monitor").withCacheDuration(2 * time.Minute)
 
@@ -72,6 +78,7 @@ func (widget *monitorWidget) initialize() error {
 	}
 
 	for i := range widget.Sites {
+		widget.Sites[i].Target = linkTargetFor(widget.Sites[i].SameTab, widget.defaultTarget)
 		req := widget.Sites[i].SiteStatusRequest
 		// A site without url or check-url used to pass here and crash on the first fetch.
 		if req == nil || req.statusURL() == "" {
