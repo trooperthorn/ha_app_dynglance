@@ -243,7 +243,8 @@ reduced default capabilities". The device test has not been run.
 
 `internal/dynglance/dynglance.go` (`sameOriginMiddleware`). Ported the
 security fixes from Panonim/dynacat f1550b3, da844ef, 943e025, c20d17d
-and 4453208 (1c3f04f needed nothing: the fork's cookies already set
+and 4453208 (its image cache part is not ported; 1c3f04f needed nothing:
+the fork's cookies already set
 Secure/HttpOnly/SameSite and use `effectiveBaseURL`). Upstream rejects
 unsafe-method requests whose Origin host differs from `r.Host`. Behind HA
 Ingress the Supervisor proxy dials the app at its container address, so
@@ -319,3 +320,268 @@ RSS feed with 404 and the signed-out JSON listing with 403, and Dynacat
 issue #236 reports the guest-token path returning 403 and Reddit no longer
 accepting new API apps. The fallback could not help, so the Reddit widget
 stays as it was. Not tested against a live Pi-hole.
+
+## 2026-12-13: wave 1 of the configuration plan (PRs #33 to #50)
+
+Decisions from the eighteen PRs merged on 2026-12-13. Unless a line says
+otherwise, none of this has been run on a device; tests and CI passed.
+
+### Weather from coordinates or the Home Assistant home zone (#33)
+
+- `location` accepts plain decimal `lat,lon` (range-checked, no geocoding,
+  `timezone=auto`) or `home-assistant`, which reads `/api/config` from the
+  new `ha-url` option (default `http://homeassistant:8123`) with the
+  existing `HA_TOKEN`. Rejected: `homeassistant_api: true`, which makes the
+  app an HA administrator (see `home-assistant.md` step 4). The lookup is
+  cached per config load like a geocoded place; failures are not cached.
+- Ported Glance af3e38c: current and feels-like temperatures are rounded,
+  not truncated. Area and country separators print only when set.
+- Not acted on: other capitalisations of `home-assistant` go to the
+  geocoder, like the widget's other keyword values. An `ha-url` with
+  `user:pass@` would print the password in a non-200 error, because the
+  shared `decodeJsonFromRequest` prints the full URL; that is a
+  pre-existing issue in a helper every widget uses, to fix separately (for
+  example with `URL.Redacted()`). With `HTTP_PROXY` set the token goes
+  through the proxy, as `custom-api` already does.
+
+### Monitor TCP checks and request headers (#34)
+
+- TCP, not ICMP: the app is losing `NET_RAW`, and Glance declined ICMP for
+  the same reason (Glance #2).
+- A TCP site is recognised by the `tcp://` scheme on the check URL; there
+  is no separate `type` key. Its link is the explicit HTTP `url`, or none.
+- `method`, `allow-insecure`, `alt-status-codes`, `basic-auth` and
+  `headers` are ignored for `tcp://` checks (documented, not rejected).
+  TCP dials do not use `HTTP_PROXY` or `HTTPS_PROXY`.
+- A `Host` header sets `request.Host`. `basic-auth` and `token` override an
+  `Authorization` header. Configured headers are dropped on a redirect to
+  a different host and port, kept within the same host.
+
+### Host header check on the direct port (#35)
+
+- Lenient default against DNS rebinding: an attacker needs a public name
+  they control, so IP literals, single-label names, `.local`, `.lan`,
+  `.home.arpa`, `.internal` and the app's own configured names (absolute
+  `base-url`, OIDC `redirect-url`) are allowed. Rejected: Homepage's strict
+  exact host:port default, which caused 41 of its last 1,500 support
+  threads. Ports are ignored for the same reason.
+- The Ingress bypass needs both the raw peer address 172.30.32.2 and
+  `X-Ingress-Path`; `X-Forwarded-Host` is not consulted.
+- Refusals are 421 Misdirected Request with a text body showing the YAML to
+  add, logged once per name, capped at 100 names.
+  `allowed-hosts: ["*"]` turns the check off.
+
+### Config Upload validation, reserved names, atomic include writes (#36)
+
+- The reserved-slug check moves from `newApplication` into
+  `isConfigStateValid`, so `config:validate`, reload and both upload modes
+  report it. Matching is exact and case-sensitive, like routing.
+- `login`, `logout` and `callback`, refused before, stay errors. The newly
+  listed names (`config-upload`, `settings`, `api`, `static`, `assets`,
+  `.cache`, `manifest.json`) only log a warning, so an existing config that
+  uses one still starts after the upgrade. Rejected: refusing them all at
+  once, which could stop an upgraded app with no recovery screen yet.
+- Include-mode validation runs on the whole config, because a fragment's
+  role is only known where it is included. Both modes share the
+  temp-file-and-rename write.
+- Backup pruning only counts `<file>.bak-<digits>`, because upload
+  filenames are user-chosen. Rejected: refusing filenames containing
+  `.bak-`, which would change the upload filename rules.
+
+### Docker widgets (#37)
+
+- Health comes from the list endpoint's Status text: `(unhealthy)` is an
+  error and `(health: starting)` a grey `starting` state, which a parent
+  takes only when it is otherwise ok (Glance 5399e52 plus the starting
+  state).
+- Label links allow http, https and relative only, and `safeURL` is removed
+  from the docker-containers link. Cost: custom schemes such as `vnc://` no
+  longer link.
+- docker-controller uses `newDockerAPIClient` and so supports remote
+  sources; the docs warn about exposing the daemon and point to a
+  restricted proxy. Remote TLS trusts system certificates only; client
+  certificates are not supported.
+
+### PWA manifest (#38)
+
+- Built with `encoding/json`, not `html/template`, which escaped user text
+  for HTML and produced invalid JSON.
+- Shortcuts list only pages an anonymous viewer can open, because the
+  manifest is public; with `require-auth` there are none. Capped at 4.
+- Default touch icon is a committed 512 PNG (iOS ignores SVG touch icons);
+  the SVG stays in the manifest. No maskable icon, because the artwork has
+  no safe zone. A custom icon's `type` comes from its extension, omitted
+  when unknown. `theme_color` stays the background colour.
+
+### Dynawidgets pinned to a commit (#39)
+
+- Panonim/dynawidgets has no license, so templates are fetched, not
+  bundled. The default fetches from a reviewed SHA in
+  `dynawidgetsPinnedRef`; a branch in `repo` works but logs a warning. To
+  move the pin, review every template at the new commit for script, then
+  update the constant and the docs.
+- The template URL is built from the ref, not read from the upstream list.
+- Cache: `<server.cache-dir>/dynawidgets/<repo>/`, or
+  `/app/assets/dynawidgets/<repo>/` without a cache dir; reused offline
+  with no expiry.
+- Rejected: an opt-in before any fetch, which with nothing bundled would
+  break every existing dynawidgets widget.
+
+### Follow the device light or dark mode (#40)
+
+- `theme.auto.light` and `theme.auto.dark` name existing presets. The choice
+  is made in the browser; the server renders the dark preset as the no-JS
+  fallback. `auto` is reserved only while auto mode is set.
+- A manual pick is stored as before (`theme` cookie and `dynglance-theme`
+  localStorage) plus the background colour; auto is stored as `auto`. Auto
+  with `disable-picker` means everyone follows the device. The set-theme
+  endpoint returns the background in `X-Color` so `theme-color` follows.
+- Rejected: Dynacat PR #64's per-user system mode with four client-written
+  cookies, for its size. Glance #709 (per-theme icons) is not addressed.
+
+### Glance widget fixes (#41)
+
+- Ported Glance c298a2c, cc874ad, a39fd46, 698db71, 96f70f8, 20672ee,
+  736e060 and 7977a3f; adapted 283de66 and 06f74a2 (Blocky keeps whole
+  milliseconds and its domains-count fallback).
+- RSS thumbnails starting with `//` are not prefixed, unlike a39fd46,
+  because prefixing breaks thumbnails that worked. Root-relative ones are
+  prefixed with the full channel link as upstream does, so
+  `thumbnail-link-prefix` stays the override.
+- Dynacat 4453208's src decoding is ported with a divergence: only
+  `;`-terminated character references are decoded, matching browser
+  attribute parsing, so `&timestamp=` is not turned into a multiplication
+  sign. The rest of 4453208's image cache changes is not ported.
+- Dynacat 4c3bcff in part: OpenSubsonic `state`/`positionMs`,
+  `show-paused`, the finished-track filter and forward-only progress; not
+  the hide-username option or spacing changes.
+
+### Home Assistant docs (#42)
+
+- HA users get `troubleshooting.md` built on what HAOS offers: widget error
+  text, the app log and a temporary `custom-api` reachability widget, not
+  `docker exec`, `curl` or `diagnose`.
+- Recommended local assets: `server.assets-path: /config/assets`; never
+  `/config` or `/homeassistant`, because the folder is served with a
+  directory listing. `home-assistant.md` joins the docs-site manifest.
+
+### Widget errors and collapsible widgets (#43)
+
+- `hide-errors` shows a neutral "Unavailable" line and drops the red
+  older-data dot; notices stay and errors are always logged. The global
+  default is a top-level `widget-defaults` block; a per-widget value wins.
+  Widgets printing errors in their own content check `.ErrorsHidden`
+  (today only `playing`).
+- Error detail on tap reuses the text popover with
+  `data-popover-trigger="click"`.
+- Collapse state is keyed by page, type and title, because widget IDs
+  change on reload; two same-named collapsible widgets on a page share it.
+  Widgets without a header (`group`, `split-column`) ignore `collapsible`.
+- Client-only collapse state is applied to the fetched copy before the
+  `outerHTML` comparison, so a saved choice causes no needless swaps.
+
+### Home Assistant entity widget (#44)
+
+- `token` falls back to `HA_TOKEN`; not `homeassistant_api` or
+  `SUPERVISOR_TOKEN`, which would make the app an HA administrator.
+- Read-only: toggles are actions on the house and wait for the access
+  control work. One `GET /api/states/<id>` per entity, like Homepage,
+  rather than Dynacat's full state list.
+- No default `url`: the app cannot know the user's `http:` settings, and
+  outside the app that name could reach another machine with the token.
+- After a 401 the widget stops until reload or restart, and reads one
+  entity before fanning out, because each 401 is a failed HA login that can
+  lead to an IP ban. A `url` ending in `/api` is rejected.
+- Without `precision`, numbers round to two decimals with trailing zeros
+  dropped (Dynacat #217).
+
+### Glance core and UI fixes (#45)
+
+- Bug 9 filters at the source, as Dynacat does, rather than removing
+  `safeURL` from templates as Glance e19081c does, so app-scheme links in
+  the config keep working.
+- Bug 10: a page whose slug is already taken, or a later page whose title
+  gives an empty slug, is served under a numbered slug (`home-2`, or
+  `page`) with a warning. Rejected: failing validation, which keeps URLs
+  predictable but would stop an upgraded app from starting while there is
+  no recovery screen. The check is in `isConfigStateValid`.
+- Bug 11: Tdie is preferred over Tctl, unlike Dynacat, because Tdie exists
+  only where Tctl carries a fixed offset. Dynacat's acpitz fallback is
+  dropped, because ACPI zones often measure something else.
+- The selfh.st icon fallback accepts the unpinned path as well as the
+  pinned one.
+- Still open: the fallback server in main.go (the 503 moved-config page)
+  has no `ReadTimeout`.
+
+### Config variable substitution and error locations (#46)
+
+- Variables are resolved in `yaml.Node` scalars after parsing. Rejected:
+  Dynacat 99f14e5 and fb061c7's line-based comment scanner, a hand-written
+  YAML lexer.
+- Placeholders use U+FDD0 noncharacters, because Nerd Font icons live in the
+  private-use range.
+- Environment variables use a denylist (`SUPERVISOR_TOKEN`, `HASSIO_TOKEN`,
+  `CONFIG_UPLOAD_PASSWORD`, the last with an exception for run.sh's managed
+  block when no anchors are involved). Rejected: an allowlist, which would
+  make every user list their own variables.
+- The include line map is kept keyed by a hash of the merged text, so no
+  caller signature changed. Column numbers start at 1. A variable at the
+  start of any line is matched (Glance d6c579b).
+
+### Secrets form on the app Configuration tab (#47)
+
+- The app's secrets come from a `secrets` list option, written by `run.sh`
+  at each start to `/run/secrets/<name>`, which `${secret:name}` already
+  reads. Values stay out of `dynglance.yml` and the browser, and `!secret`
+  can pull them from HA's `secrets.yaml`.
+- Names match `^[a-zA-Z0-9_-]+$` in the schema, `run.sh` and `config.go`.
+  Values with a line break are rejected. Files are 0400 in a 0700
+  directory emptied at each start. `run.sh` reads values with `jq`, so a
+  value never sits in a shell variable. AppArmor lets the binary read
+  `/run/secrets/*`.
+- Values are stored in the app's options and so are in HA backups, like the
+  token. Considered: ten fixed name/value pairs, the fallback if the list
+  does not render as a form. Rejected: reading secrets from any file path,
+  as Homepage's `HOMEPAGE_FILE_` does.
+
+### Image cache and image proxy (#48)
+
+- Image fetches may reach private addresses only for a host:port written in
+  that widget's config; everything else is public-only. Loopback,
+  link-local, multicast, unspecified and cloud metadata addresses are
+  refused for all. 100.64/10 counts as private.
+- Checked at resolution and at connect time (dialer Control hook) against
+  DNS rebinding; behind an outbound proxy only at resolution, as Dynacat.
+- Accepted risk: private access is granted by hostname:port, so a
+  configured public name that rebinds to a LAN address reaches it on that
+  port. The RSS and custom-api fetches themselves already allow this.
+- Public-only and private-allowed fetches use separate keys (`public:`).
+- Images must sniff as images; SVG must be declared and contain `<svg`, and
+  is served under a sandbox CSP.
+- Refetch after 7 days keeping the old file on failure; unused files are
+  deleted after 30 days, swept at most hourly. Icons and html widget images
+  are pinned. `backup_exclude: [cache/*]` keeps the cache out of backups.
+
+### Calendar events from ICS feeds and HA calendars (#49)
+
+- A minimal ICS parser, not a dependency; EXDATE and RECURRENCE-ID are
+  included. Unsupported RRULE parts are ignored with a debug log
+  (documented); BYDAY is ignored in YEARLY rules.
+- `home-assistant` is an object (`url`, `token`, colours); plain entity IDs
+  still work in `calendars`. `url` has no default, for the same reason as
+  #44; `token` defaults to `HA_TOKEN`.
+- Days follow the server's time zone; popover times use the browser's.
+  Windows TZIDs map through Go's CLDR table, unknown ones fall back to the
+  server zone with a warning.
+
+### Live updates on wall panels, to-do inside groups (#50)
+
+- The to-do database opens when `collectTodoListIDs` finds any server list,
+  nested or not, still lazily. Rejected: Dynacat 99f14e5's eager `init()`.
+- The SSE morph skips a to-do widget only when paired with the same
+  `data-widget-id`. Split-column items return to server order before the
+  morph so Idiomorph pairs them. Dynacat has the blank-list bug too.
+- Group tab choice is kept in sessionStorage by page slug and group
+  position. Setup order: live-update state, URL hash, sessionStorage, first
+  tab. A tab click updates the hash only when the hash already names a tab
+  in that group.
