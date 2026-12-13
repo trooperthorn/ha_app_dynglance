@@ -626,6 +626,8 @@ type builderResponse struct {
 	Secrets  []string       `json:"secrets"`
 	// Pages the builder can insert; see settings_ready_pages.go.
 	ReadyPages []readyPage `json:"readyPages"`
+	// Widgets the builder can insert; see settings_recipes.go.
+	Recipes []widgetRecipe `json:"recipes"`
 	// Pages of the hand-written config, for copying into ui/pages.yml.
 	CopyablePages []builderPage `json:"copyablePages"`
 
@@ -695,6 +697,12 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not load the ready-made pages"})
 		return
 	}
+	recipes, err := widgetRecipes()
+	if err != nil {
+		slog.Error("Loading the widget recipes failed", "error", err)
+		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not load the widget recipes"})
+		return
+	}
 	path, _, err := a.uiPagesFiles()
 	if err != nil {
 		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: err.Error()})
@@ -723,6 +731,7 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 		MainTheme:    mainKeys["theme"],
 		MainBranding: mainKeys["branding"],
 		ThemePresets: a.themePresetNames(),
+		Recipes:      recipes,
 	}
 	if copyable, err := handWrittenPagesToBuilder(a.ConfigPath); err != nil {
 		slog.Warn("Reading the hand-written pages for copying failed", "error", err)
