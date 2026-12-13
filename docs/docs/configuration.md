@@ -2381,10 +2381,16 @@ You can hover over the "ERROR" text to view more information.
 | sites | array | yes | |
 | style | string | no | |
 | show-failing-only | boolean | no | false |
+| show-history | boolean | no | false |
 | update-interval | string | no | 2m |
 
 ##### `show-failing-only`
 Shows only a list of failing sites when set to `true`.
+
+##### `show-history`
+When set to `true`, a strip of ticks is shown on the right of each site, one per check, oldest on the left. Ticks are green when the check was OK and red when it failed; hover one for its time, status and response time.
+
+The strip holds the last 15 checks and nothing older than an hour, so how far back it reaches depends on `update-interval`: with the default `2m` it covers 30 minutes. Disabled sites aren't tracked. The history is kept in memory, so it starts again when the app restarts.
 
 ##### `style`
 Used to change the appearance of the widget. Possible values are `compact`.
@@ -2409,6 +2415,7 @@ Properties for each site:
 | timeout | string | no | 3s |
 | allow-insecure | boolean | no | false |
 | same-tab | boolean | no | false |
+| disabled | boolean | no | false |
 | alt-status-codes | array | no | |
 | basic-auth | object | no | |
 | headers | map | no | |
@@ -2448,6 +2455,17 @@ Whether to ignore invalid/self-signed certificates.
 `same-tab`
 
 Whether to open the link in the same or a new tab.
+
+`disabled`
+
+Set to `true` to stop checking a site without removing it. It stays in the list with a grey "Disabled" status, no request is made to it, and `show-failing-only` never counts it.
+
+```yaml
+sites:
+  - title: Jellyfin
+    url: https://jellyfin.yourdomain.com
+    disabled: true
+```
 
 `alt-status-codes`
 
