@@ -293,36 +293,30 @@ func (a *application) sseCheckAndPushUpdates(ctx context.Context) {
 			continue
 		}
 
+		// A widget whose slot is busy (a page request or a slow update) is left for the next tick.
+		slot := a.widgetSlots[widgetID]
+		if !slot.mu.TryLock() {
+			continue
+		}
+
 		wg.Add(1)
 		go func(w widget, pg *page) {
 			defer wg.Done()
-
-			pg.mu.Lock()
-			defer pg.mu.Unlock()
+			defer slot.mu.Unlock()
 
 			recheckNow := time.Now()
 			if !w.requiresUpdate(&recheckNow) {
 				return
 			}
 
-			// Bound the update so a stalled widget can never hold pg.mu (and thus
-			// every page request and SSE tick for it) indefinitely.
-			updateCtx, cancel := context.WithTimeout(ctx, widgetUpdateBatchTimeout)
+			// Bound the update so a stalled widget can't hold its slot indefinitely.
+			updateCtx, cancel := context.WithTimeout(ctx, widgetUpdateTimeout)
 			defer cancel()
 
 			w.update(withSharedFetchMaxAge(updateCtx, w.getCacheDuration()))
-			html := string(w.Render())
-
-			type payload struct {
-				WidgetID uint64 `json:"widgetId"`
-				HTML     string `json:"html"`
-			}
-			msg, err := json.Marshal(payload{WidgetID: w.GetID(), HTML: html})
-			if err != nil {
-				return
-			}
-
-			a.sseBroadcastWidgetUpdate(pg, string(msg))
+			html := w.Render()
+			slot.store()
+			a.broadcastWidgetHTML(pg, w.GetID(), html)
 		}(w, pg)
 	}
 	wg.Wait()

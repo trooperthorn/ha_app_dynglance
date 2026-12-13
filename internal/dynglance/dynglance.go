@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"io"
 	"log/slog"
 	"net"
@@ -47,6 +48,7 @@ type application struct {
 
 	slugToPage   map[string]*page
 	widgetByID   map[uint64]widget
+	widgetSlots  map[uint64]*widgetSlot // by the ID of any widget, the slot of its top-level widget
 	widgetToPage map[uint64]*page
 
 	RequiresAuth           bool
@@ -99,6 +101,7 @@ func newApplication(c *config) (*application, error) {
 		Config:             *c,
 		slugToPage:         make(map[string]*page),
 		widgetByID:         make(map[uint64]widget),
+		widgetSlots:        make(map[uint64]*widgetSlot),
 		widgetToPage:       make(map[uint64]*page),
 		sseClients:         make(map[*sseClient]struct{}),
 		imageProxyURLs:     make(map[string]imageProxyInfo),
@@ -369,26 +372,30 @@ func newApplication(c *config) (*application, error) {
 			}
 		}
 
-		var registerWidget func(widget widget)
-		registerWidget = func(widget widget) {
+		var registerWidget func(widget widget, slot *widgetSlot)
+		registerWidget = func(widget widget, slot *widgetSlot) {
+			if slot == nil {
+				slot = &widgetSlot{root: widget}
+			}
 			app.widgetByID[widget.GetID()] = widget
 			app.widgetToPage[widget.GetID()] = page
+			app.widgetSlots[widget.GetID()] = slot
 			widget.setProviders(providers)
 
 			switch v := widget.(type) {
 			case *groupWidget:
 				for i := range v.Widgets {
-					registerWidget(v.Widgets[i])
+					registerWidget(v.Widgets[i], slot)
 				}
 			case *splitColumnWidget:
 				for i := range v.Widgets {
-					registerWidget(v.Widgets[i])
+					registerWidget(v.Widgets[i], slot)
 				}
 			}
 		}
 
 		for i := range page.HeadWidgets {
-			registerWidget(page.HeadWidgets[i])
+			registerWidget(page.HeadWidgets[i], nil)
 		}
 		collectTodoListIDs(page.HeadWidgets)
 
@@ -400,7 +407,7 @@ func newApplication(c *config) (*application, error) {
 			}
 
 			for w := range column.Widgets {
-				registerWidget(column.Widgets[w])
+				registerWidget(column.Widgets[w], nil)
 			}
 			collectTodoListIDs(column.Widgets)
 		}
@@ -469,49 +476,6 @@ func (a *application) sseUnregisterClient(c *sseClient) {
 	a.sseMu.Lock()
 	delete(a.sseClients, c)
 	a.sseMu.Unlock()
-}
-
-// widgetUpdateBatchTimeout bounds a stalled widget's update() from blocking page.mu forever; see docs/design.md.
-const widgetUpdateBatchTimeout = 25 * time.Second
-
-func (p *page) updateOutdatedWidgets() {
-	now := time.Now()
-
-	var wg sync.WaitGroup
-	ctx, cancel := context.WithTimeout(context.Background(), widgetUpdateBatchTimeout)
-	defer cancel()
-
-	for w := range p.HeadWidgets {
-		widget := p.HeadWidgets[w]
-
-		if !widget.requiresUpdate(&now) {
-			continue
-		}
-
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			widget.update(withSharedFetchMaxAge(ctx, widget.getCacheDuration()))
-		}()
-	}
-
-	for c := range p.Columns {
-		for w := range p.Columns[c].Widgets {
-			widget := p.Columns[c].Widgets[w]
-
-			if !widget.requiresUpdate(&now) {
-				continue
-			}
-
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				widget.update(withSharedFetchMaxAge(ctx, widget.getCacheDuration()))
-			}()
-		}
-	}
-
-	wg.Wait()
 }
 
 func (p *page) GetMinUpdateInterval() int64 {
@@ -623,6 +587,9 @@ type templateData struct {
 	// Signed in, or a Home Assistant user through Ingress; others see control widgets read-only.
 	CanControl bool
 
+	// Last rendered HTML of the page's top-level widgets, by widget ID (page content only).
+	WidgetHTML map[uint64]template.HTML
+
 	// Set only for HA users on settings_editors, on the Ingress port.
 	SettingsEditor *settingsEditor
 	ConfigStatus   configStatusView
@@ -699,25 +666,16 @@ func (a *application) handlePageContentRequest(w http.ResponseWriter, r *http.Re
 	}
 
 	pageData := templateData{
-		Page: page,
+		Page:       page,
+		WidgetHTML: a.refreshPageWidgets(page),
 	}
 
-	var err error
+	// Determine cache-build status after widgets have had a chance to queue
+	// image fetches to avoid missing the initial "building cache" response.
+	isCacheBuilding := a.imageCache != nil && a.imageCache.IsBuildingCache()
+
 	var responseBytes bytes.Buffer
-	isCacheBuilding := false
-
-	func() {
-		page.mu.Lock()
-		defer page.mu.Unlock()
-
-		// Determine cache-build status after widgets have had a chance to queue
-		// image fetches to avoid missing the initial "building cache" response.
-		page.updateOutdatedWidgets()
-		if a.imageCache != nil {
-			isCacheBuilding = a.imageCache.IsBuildingCache()
-		}
-		err = pageContentTemplate.Execute(&responseBytes, pageData)
-	}()
+	err := pageContentTemplate.Execute(&responseBytes, pageData)
 
 	w.Header().Set("X-DynGlance-Cache-Building", strconv.FormatBool(isCacheBuilding))
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
@@ -823,17 +781,18 @@ func (a *application) handleWidgetContentRequest(w http.ResponseWriter, r *http.
 		return
 	}
 
-	page.mu.Lock()
-	defer page.mu.Unlock()
-
-	// Only refresh when the widget is due (or still lazy), so callers can't force upstream fetches.
-	if now := time.Now(); widget.requiresUpdate(&now) || widget.IsLazyLoad() {
-		widget.update(context.Background())
-	}
+	var html template.HTML
+	a.withWidget(widgetID, func() {
+		// Only refresh when the widget is due (or still lazy), so callers can't force upstream fetches.
+		if now := time.Now(); widget.requiresUpdate(&now) || widget.IsLazyLoad() {
+			widget.update(context.Background())
+		}
+		html = widget.Render()
+	})
 
 	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(widget.Render()))
+	w.Write([]byte(html))
 }
 
 func (a *application) handleWidgetActionRequest(w http.ResponseWriter, r *http.Request) {
@@ -870,10 +829,7 @@ func (a *application) handleWidgetActionRequest(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	page.mu.Lock()
-	defer page.mu.Unlock()
-
-	widget.handleRequest(w, r)
+	a.withWidget(widgetID, func() { widget.handleRequest(w, r) })
 }
 
 // controlWidget marks widgets whose requests change things (Home Assistant services, Docker
@@ -1368,9 +1324,7 @@ func (a *application) prewarmWidgets() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			page.mu.Lock()
-			defer page.mu.Unlock()
-			page.updateOutdatedWidgets()
+			a.refreshPageWidgets(page)
 		}()
 	}
 	wg.Wait()

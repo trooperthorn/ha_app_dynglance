@@ -136,10 +136,9 @@ type page struct {
 		Size    string  `yaml:"size"`
 		Widgets widgets `yaml:"widgets"`
 	} `yaml:"columns"`
-	AllowedUsers       []string   `yaml:"allowed-users"`
-	AllowedGroups      []string   `yaml:"allowed-groups"`
-	PrimaryColumnIndex int8       `yaml:"-"`
-	mu                 sync.Mutex `yaml:"-"`
+	AllowedUsers       []string `yaml:"allowed-users"`
+	AllowedGroups      []string `yaml:"allowed-groups"`
+	PrimaryColumnIndex int8     `yaml:"-"`
 
 	// ManagedBySettings marks pages that came from ui/pages.yml.
 	ManagedBySettings bool `yaml:"-"`

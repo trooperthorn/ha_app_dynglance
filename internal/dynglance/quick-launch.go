@@ -65,7 +65,6 @@ func (a *application) quickLaunchItems(r *http.Request, user *authenticatedUser)
 			add(quickLaunchItem{Title: page.Title, URL: appLocalURL(baseURL, "/"+page.Slug), Kind: "page"})
 		}
 
-		page.mu.Lock()
 		var walk func(ws widgets)
 		walk = func(ws widgets) {
 			for _, w := range ws {
@@ -99,11 +98,15 @@ func (a *application) quickLaunchItems(r *http.Request, user *authenticatedUser)
 				}
 			}
 		}
-		walk(page.HeadWidgets)
-		for c := range page.Columns {
-			walk(page.Columns[c].Widgets)
+		// A widget busy updating is skipped rather than waited for; the list is rebuilt on every open.
+		for _, root := range page.topLevelWidgets() {
+			slot := a.widgetSlots[root.GetID()]
+			if !slot.mu.TryLock() {
+				continue
+			}
+			walk(widgets{root})
+			slot.mu.Unlock()
 		}
-		page.mu.Unlock()
 	}
 	return items
 }

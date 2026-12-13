@@ -719,3 +719,12 @@ Third of the three Settings PRs.
 - **Rule.** `actions` and `docker-controller` load on any page. Anyone who may open the page sees them; only a signed-in user may use them. Sean's call: pages stay readable for visitors, every action needs a login. Rejected: refusing the config (the first version of this change), which broke dashboards that show the widget publicly.
 - **Who counts as signed in.** A DynGlance session (password or OIDC), or a Home Assistant user on the Ingress listener: request from the Supervisor proxy with the `X-Remote-User-*` headers, which the Supervisor sets and strips from clients. The same headers on port 8080 count for nothing.
 - **Enforcement.** `handleWidgetActionRequest` answers 401 for control widgets before the widget sees the request, so docker-controller's pull status is gated too. Widget HTML is shared between users, so the page marks itself `data-controls-locked` and CSS hides docker-controller's buttons and pull field and dims action buttons; the server check is what matters.
+
+## 2026-12-13: A slow widget holds up only itself
+
+`internal/dynglance/widget-slots.go`; how it works is in `docs/design.md` ("Widget slots and page loads").
+
+- **Problem.** A page request held the page's lock while every outdated widget fetched, up to 25 seconds. One slow service delayed the whole page, every other widget request on it (actions, to-do, docker-controller), quick launch and live updates. Reproduced in `slow_widgets_test.go`: 4.0 seconds for the page, 3.8 seconds for another widget's request.
+- **Change.** One lock per top-level widget instead of per page, and each widget's last rendered HTML is kept. A page waits at most 2 seconds (`pageWidgetWait`) for widgets that already have content, then serves their last HTML; the late result reaches live-update clients. Widgets that have never rendered are still waited for, so the first load after startup has real content; startup prewarming normally covers that.
+- **Rejected.** Placeholders that the browser fills in for widgets that have never rendered: prewarming makes that case rare, and it would need a second render path in `page.js`. Refreshing outdated widgets only in the background with no wait: fast widgets would always show one interval old data.
+- **Side effects.** Quick launch skips a widget that is busy updating instead of waiting, so its links can be missing for that moment; the list is rebuilt on every open. The live-update loop leaves a busy widget for its next tick.

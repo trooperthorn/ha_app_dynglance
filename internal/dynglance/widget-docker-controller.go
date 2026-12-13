@@ -275,12 +275,10 @@ func (widget *dockerControllerWidget) handleRequest(w http.ResponseWriter, r *ht
 			}
 			pull.mu.Unlock()
 
-			// Takes the page lock the action handler holds so the next content request shows the pulled image.
+			// Takes the widget's slot, as the action handler does, so the next content request shows the pulled image.
 			if widget.Providers != nil && widget.Providers.app != nil {
-				if page := widget.Providers.app.widgetToPage[widget.GetID()]; page != nil {
-					page.mu.Lock()
-					widget.nextUpdate = time.Now()
-					page.mu.Unlock()
+				if _, ok := widget.Providers.app.widgetSlots[widget.GetID()]; ok {
+					widget.Providers.app.withWidget(widget.GetID(), func() { widget.nextUpdate = time.Now() })
 				}
 			}
 
