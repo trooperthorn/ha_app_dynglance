@@ -761,6 +761,29 @@ Third of the three Settings PRs.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
 
+## 2026-12-13: The config folder is mapped as app_config
+
+`ha-addon/dynglance/config.yaml` (`map`).
+
+- **Change.** `addon_config:rw` becomes `app_config:rw`, the current name in the apps configuration reference; Supervisor accepts the old one with a warning. The folder is the same: `/addon_configs/<slug>` on the host, `/config` inside the app, so nothing moves.
+- **Requirement.** Supervisor 2026.07.1 or later (commit f49b81840, "Add app-based mapping options for app configs"). Supervisor updates itself; an older one would refuse the app's config.
+
+## 2026-12-13: run.sh no longer edits dynglance.yml
+
+`ha-addon/dynglance/run.sh`, `internal/dynglance/config.go` (`newConfigFromYAML`); described in `docs/docs/authentication.md` ("Config Upload").
+
+- **Change.** `run.sh` used to delete and re-append a managed `config-upload:` block in the user's `dynglance.yml` on every start. The app now reads `CONFIG_UPLOAD_ENABLED` and `CONFIG_UPLOAD_PASSWORD` when the file's `config-upload:` sets nothing; a section that sets `enabled`, `password` or `password-hash` wins, as before. `run.sh` removes the old block once if its marker is there. The starter copy on first start is the only write left.
+- **Kept.** The `${env:CONFIG_UPLOAD_PASSWORD}` exception under `config-upload:` stays, since `configuration.md` documents it for hand-written sections.
+- **Later.** The one-time removal can go in a release or two, once installs have started on this version.
+
+## 2026-12-13: One default link target, per page and for all pages
+
+`internal/dynglance/link_target.go`, `config.go`, `widget-bookmarks.go`, `widget-monitor.go`, `widget-docker-containers.go`; described in `docs/docs/configuration.md` (`link-target`).
+
+- **Change.** Page and top-level `link-target` (`_blank`, `_self`, `_top`, `_parent`). It's handed to bookmarks, monitor and docker-containers before they initialize, and container widgets pass it to their children. An explicit `same-tab`, `target` or `dynglance.same-tab` label still wins; with nothing set, links open in a new tab as before. Quick launch follows the computed target.
+- **Interface.** The YAML keys are unchanged. bookmarks group `same-tab` and monitor site `same-tab` became `*bool` internally so "not set" can be told apart from `false`.
+- **Left out.** Search keeps `new-tab` and `target`: it defaults to the same tab and its target applies only to new-tab searches. Feed widgets (RSS, Reddit, releases, repository and others) always open a new tab.
+
 ## 2026-12-13: Bookmarks can fetch their sites' own icons
 
 `internal/dynglance/bookmarks_auto_icons.go`; described in `docs/docs/configuration.md` (Bookmarks, `auto-icons`).

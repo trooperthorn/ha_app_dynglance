@@ -571,6 +571,7 @@ pages:
 | key-bind | string | no | |
 | show-mobile-header | boolean | no | false |
 | mobile-start-column | number | no | |
+| link-target | string | no | |
 | head-widgets | array | no | |
 | columns | array | yes | |
 
@@ -689,6 +690,23 @@ Which column a phone shows first, counted from 1 on the left. By default it's th
   mobile-start-column: 3
 ```
 
+#### `link-target`
+Where links on this page open when they don't say themselves: `_blank` (a new tab), `_self` (the same tab), `_top` (the whole window) or `_parent`. It applies to bookmarks, monitor sites and docker-containers links that set neither `same-tab` nor `target` (or the `dynglance.same-tab` label). Without it they open in a new tab, as before. Feed links such as RSS, Reddit and releases always open in a new tab.
+
+A top-level `link-target` sets the default for every page that doesn't have its own:
+
+```yaml
+link-target: _top
+pages:
+  - name: Home
+    columns: ...
+  - name: News
+    link-target: _blank
+    columns: ...
+```
+
+In the Home Assistant sidebar the dashboard runs inside Home Assistant's own page, so `_top` is what opens a Home Assistant link like `/lovelace` in the window rather than inside the frame.
+
 #### `head-widgets`
 
 Head widgets will be shown at the top of the page, above the columns, and take up the combined width of all columns. You can specify any widget, though some will look better than others, such as the markets, RSS feed with `horizontal-cards` style, and videos widgets. Example:
@@ -786,7 +804,7 @@ columns:
 ## Quick launch
 Press **Ctrl+K** (**Cmd+K** on a Mac) or **/**, or the magnifier in the header or the mobile bar, and type to jump to a page, a bookmark, a monitored site or a container with a link. Arrow keys choose, Enter opens, Ctrl+Enter opens in a new tab, Esc closes.
 
-The list is built from your config each time it opens, and only from pages you may open: with [login or per-page access](authentication.md), links on pages you can't see are not listed. Pages hidden from the navigation aren't listed themselves, but their links are. Bookmarks and sites open the way they do on the page (a new tab unless `same-tab` is set). Only `http`, `https` and relative links are listed. `/` is left alone on a dashboard that uses it as a page's `key-bind`, and it does nothing while you type in a field.
+The list is built from your config each time it opens, and only from pages you may open: with [login or per-page access](authentication.md), links on pages you can't see are not listed. Pages hidden from the navigation aren't listed themselves, but their links are. Bookmarks and sites open the way they do on the page: in a new tab unless `same-tab` or the page's `link-target` says otherwise. Only `http`, `https` and relative links are listed. `/` is left alone on a dashboard that uses it as a page's `key-bind`, and it does nothing while you type in a field.
 
 ## Widgets
 ### Actions

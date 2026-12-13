@@ -80,13 +80,13 @@ func (a *application) quickLaunchItems(r *http.Request, user *authenticatedUser)
 						if site.SiteStatusRequest == nil || isTCPURL(site.DefaultURL) {
 							continue
 						}
-						add(quickLaunchItem{Title: site.Title, URL: site.DefaultURL, Kind: "site", Detail: site.Description, Icon: string(site.Icon.URL), Invert: site.Icon.AutoInvert, NewTab: !site.SameTab, Page: page.Title})
+						add(quickLaunchItem{Title: site.Title, URL: site.DefaultURL, Kind: "site", Detail: site.Description, Icon: string(site.Icon.URL), Invert: site.Icon.AutoInvert, NewTab: site.Target == "_blank", Page: page.Title})
 					}
 				case *dockerContainersWidget:
 					var addContainers func(list dockerContainerList)
 					addContainers = func(list dockerContainerList) {
 						for _, container := range list {
-							add(quickLaunchItem{Title: container.Name, URL: container.URL, Kind: "container", Detail: container.Description, Icon: string(container.Icon.URL), Invert: container.Icon.AutoInvert, NewTab: !container.SameTab, Page: page.Title})
+							add(quickLaunchItem{Title: container.Name, URL: container.URL, Kind: "container", Detail: container.Description, Icon: string(container.Icon.URL), Invert: container.Icon.AutoInvert, NewTab: container.Target == "_blank", Page: page.Title})
 							addContainers(container.Children)
 						}
 					}
