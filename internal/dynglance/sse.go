@@ -1,11 +1,12 @@
 package dynglance
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -21,7 +22,7 @@ type sseClient struct {
 // Dropped once full, widgets re-register their images on the next update.
 const imageProxyMaxEntries = 10000
 
-func (a *application) registerImageProxy(hash string, url string, allowInsecure bool) {
+func (a *application) registerImageProxy(hash string, url string, allowInsecure bool, allowPrivate bool) {
 	a.imageProxyMu.Lock()
 	defer a.imageProxyMu.Unlock()
 
@@ -29,7 +30,7 @@ func (a *application) registerImageProxy(hash string, url string, allowInsecure 
 		clear(a.imageProxyURLs)
 	}
 
-	a.imageProxyURLs[hash] = imageProxyInfo{URL: url, AllowInsecure: allowInsecure}
+	a.imageProxyURLs[hash] = imageProxyInfo{URL: url, AllowInsecure: allowInsecure, AllowPrivate: allowPrivate}
 }
 
 func (a *application) getImageProxyInfo(hash string) (imageProxyInfo, bool) {
@@ -37,45 +38,6 @@ func (a *application) getImageProxyInfo(hash string) (imageProxyInfo, bool) {
 	defer a.imageProxyMu.RUnlock()
 	info, ok := a.imageProxyURLs[hash]
 	return info, ok
-}
-
-func validatePublicFetchURL(rawURL string) error {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return err
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return fmt.Errorf("scheme %q not allowed", parsed.Scheme)
-	}
-	host := parsed.Hostname()
-	if host == "" {
-		return fmt.Errorf("missing host")
-	}
-	ips, err := net.LookupIP(host)
-	if err != nil {
-		return fmt.Errorf("resolving host: %w", err)
-	}
-	for _, ip := range ips {
-		if isDisallowedIP(ip) {
-			return fmt.Errorf("host resolves to disallowed address %s", ip)
-		}
-	}
-	return nil
-}
-
-func isDisallowedIP(ip net.IP) bool {
-	if ip == nil {
-		return true
-	}
-	if ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsMulticast() || ip.IsUnspecified() || ip.IsPrivate() {
-		return true
-	}
-	// Cloud metadata endpoints (169.254.x covered by link-local; include IMDSv2 fd00:ec2::254)
-	if ip.Equal(net.ParseIP("fd00:ec2::254")) {
-		return true
-	}
-	return false
 }
 
 func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Request) {
@@ -95,22 +57,11 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := validatePublicFetchURL(info.URL); err != nil {
+	resp, err := fetchImage(r.Context(), info.URL, info.AllowInsecure, info.AllowPrivate)
+	if errors.Is(err, errDisallowedAddress) {
 		http.Error(w, "Forbidden URL", http.StatusForbidden)
 		return
 	}
-
-	client := ternary(info.AllowInsecure, publicOnlyInsecureHTTPClient, publicOnlyHTTPClient)
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, info.URL, nil)
-	if err != nil {
-		http.Error(w, "Failed to fetch image", http.StatusInternalServerError)
-		return
-	}
-
-	req.Header.Set("Accept", "image/*")
-	setBrowserUserAgentHeader(req)
-
-	resp, err := client.Do(req)
 	if err != nil {
 		http.Error(w, "Failed to fetch image", http.StatusInternalServerError)
 		return
@@ -125,8 +76,15 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 	// Set appropriate headers for the response
 	// The proxied URL comes from remote widget content, so reflecting its content type would
 	// let an upstream serve HTML from this origin.
-	contentType := resp.Header.Get("Content-Type")
-	if extensionFromContentType(contentType) == "" {
+	declaredExt := extensionFromContentType(resp.Header.Get("Content-Type"))
+	body := bufio.NewReaderSize(io.LimitReader(resp.Body, maxResponseBytes), imageSniffBytes)
+	head, err := body.Peek(imageSniffBytes)
+	if err != nil && err != io.EOF {
+		http.Error(w, "Failed to fetch image", http.StatusInternalServerError)
+		return
+	}
+	contentType := sniffImageType(head, declaredExt)
+	if declaredExt == "" || contentType == "" {
 		http.Error(w, "Not an image", http.StatusUnsupportedMediaType)
 		return
 	}
@@ -137,7 +95,7 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusOK)
 
 	// Stream the image to the client, bounded like every other upstream body
-	io.Copy(w, io.LimitReader(resp.Body, maxResponseBytes))
+	io.Copy(w, body)
 }
 
 func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *http.Request) {

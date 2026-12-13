@@ -198,7 +198,9 @@ type widgetProviders struct {
 // SecureImageURL processes an image URL through the caching and proxy system.
 // Returns either a cached URL, a proxy URL without credentials, or empty string on error.
 // If allowInsecure is true, self-signed certificates will be accepted.
-func (p *widgetProviders) SecureImageURL(ctx context.Context, imageURL string, allowInsecure bool) string {
+// configuredURLs are URLs the user wrote in the widget's config; only images on their hosts may
+// be fetched from a private address.
+func (p *widgetProviders) SecureImageURL(ctx context.Context, imageURL string, allowInsecure bool, configuredURLs ...string) string {
 	if imageURL == "" {
 		return ""
 	}
@@ -208,16 +210,17 @@ func (p *widgetProviders) SecureImageURL(ctx context.Context, imageURL string, a
 		return imageURL
 	}
 
-	hash := hashString(imageURL)
+	allowPrivate := onConfiguredHost(imageURL, configuredURLs)
+	hash := hashString(imageCacheKey(imageURL, allowPrivate))
 
 	// Register with the application's image proxy for on-demand serving
 	if p.app != nil {
-		p.app.registerImageProxy(hash, imageURL, allowInsecure)
+		p.app.registerImageProxy(hash, imageURL, allowInsecure, allowPrivate)
 	}
 
 	// Try to cache the image
 	if p.imageCache != nil {
-		cachedURL, err := p.imageCache.CacheURLWithClient(ctx, imageURL, allowInsecure)
+		cachedURL, err := p.imageCache.CacheURLWithClient(ctx, imageURL, allowInsecure, allowPrivate)
 		if err == nil && cachedURL != "" {
 			// Successfully cached, return the cached URL
 			return cachedURL

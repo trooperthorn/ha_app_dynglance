@@ -264,6 +264,10 @@ icon: /assets/gitea-icon.png
 #### `cache-dir`
 Directory where DynGlance stores cached remote images (for example, widget icons). Cached files are served from `/.cache/` with long cache headers so browsers reuse them without refetching from the original host.
 
+Only responses whose bytes are an image are stored (SVG counts when the server or the URL says it is one). A cached image is fetched again once it is 7 days old; if that fails, the old copy keeps being served. Files no widget has used and no browser has loaded for 30 days are deleted, except icons.
+
+Images are never fetched from the app's own container (`localhost`), link-local addresses or cloud metadata endpoints. An image may come from a private address (such as `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x` or `100.64-127.x.x`) only when its host and port match a URL you wrote in that widget's config: an icon URL, the `url` of a `custom-api` request or subrequest, a `latest-media` or `playing` server, an RSS feed `url`, or an `<img>` in an `html` widget. Images whose addresses come from feed items or API responses on any other host must be public.
+
 If the path is relative, it will be resolved relative to the DynGlance working directory. The directory will be created if it does not exist.
 
 #### `db-path`
