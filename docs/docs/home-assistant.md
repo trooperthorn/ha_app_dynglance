@@ -439,8 +439,10 @@ It is read whenever it exists; no `$include` line is needed.
 
 **Page builder.** The builder edits the same file with forms. Pick a page
 from the list (or **Add page**), set its options, then add columns and
-widgets. Each widget has **Edit**, arrows to move it up, down or to the next
-column, and a remove button; columns move left and right. **Edit** opens
+widgets. Drag a widget to move it within its column or to another one; a
+line shows where it will go. Each widget also has **Edit**, arrows to move
+it up, down or to the next column (for keyboards and touch screens, where
+dragging doesn't work), and a remove button; columns move left and right. **Edit** opens
 the widget's options: its own first, then "Options every widget has"
 (title, cache, collapsible and so on). Leave an option empty to use the
 widget's default.
