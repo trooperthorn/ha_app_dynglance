@@ -3364,9 +3364,20 @@ Each bar represents a 2 hour interval. The yellow background represents sunrise 
 | hour-format | string | no | 12h |
 | hide-location | boolean | no | false |
 | show-area-name | boolean | no | false |
+| ha-url | string | no | http://homeassistant:8123 |
 
 ##### `location`
 The name of the city and country to fetch weather information for. Attempting to launch the applcation with an invalid location will result in an error. You can use the [gecoding API page](https://open-meteo.com/en/docs/geocoding-api) to search for your specific location. DynGlance will use the first result from the list if there are multiple.
+
+Two other forms skip the name lookup:
+
+* Coordinates as `latitude,longitude` in decimal degrees, for example `location: 52.37, 4.89`. Latitude must be between -90 and 90 and longitude between -180 and 180. The widget shows the coordinates as the location name; use `hide-location: true` to hide them.
+* `location: home-assistant` uses the home location and name set in Home Assistant (**Settings** > **System** > **General**). DynGlance reads them once from Home Assistant's `/api/config` at `ha-url`, using the long-lived access token in the `HA_TOKEN` environment variable (the app's **Home Assistant long-lived token** option, see [Home Assistant integration](home-assistant.md)). The result is kept until DynGlance restarts or reloads its configuration. Without a token the widget shows an error.
+
+```yaml
+- type: weather
+  location: home-assistant
+```
 
 ##### `units`
 Whether to show the temperature in celsius or fahrenheit, possible values are `metric` or `imperial`.
@@ -3389,6 +3400,9 @@ Otherwise, if set to `false` (which is the default) it'll be displayed as:
 ```
 Greenville, United States
 ```
+
+##### `ha-url`
+The address of Home Assistant, used only with `location: home-assistant`. The default, `http://homeassistant:8123`, is the address of Home Assistant Core inside the Home Assistant app network. When DynGlance runs outside Home Assistant, set it to your instance's address, such as `http://homeassistant.local:8123`. If Home Assistant serves HTTPS, use an `https://` address that matches its certificate.
 
 # External Integrations
 ### Currently Playing

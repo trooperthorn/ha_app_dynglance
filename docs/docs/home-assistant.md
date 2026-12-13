@@ -102,6 +102,21 @@ See [custom-api.md](custom-api.md) for the full templating reference
 (loops, conditionals, formatting helpers) and the `subrequests` property
 documentation in [configuration.md](configuration.md#subrequests).
 
+### Weather for your home location
+
+The weather widget can use the same token to read the home location set in
+Home Assistant, instead of a city name:
+
+```yaml
+- type: weather
+  location: home-assistant
+```
+
+As the add-on, the default `ha-url` (`http://homeassistant:8123`) reaches Home
+Assistant over the internal app network. Standalone, set `ha-url` to your
+instance's address. See [`location`](configuration.md#location) and
+[`ha-url`](configuration.md#ha-url).
+
 ## 4. Why there's no "no-token" shortcut anymore
 
 Earlier builds of the add-on set `homeassistant_api: true`, which let the
