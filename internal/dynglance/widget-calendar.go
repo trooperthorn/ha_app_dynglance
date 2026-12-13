@@ -30,10 +30,11 @@ const calendarDefaultReleasesInterval = 15 * time.Minute
 // playing widgets: the service type is a prefix on the URL (e.g.
 // "radarr:https://radarr.domain.com").
 type calendarReleaseService struct {
-	URL           string `yaml:"url"`
-	PublicURL     string `yaml:"public-url"`
-	Token         string `yaml:"token"`
-	AllowInsecure bool   `yaml:"allow-insecure"`
+	URL           string            `yaml:"url"`
+	PublicURL     string            `yaml:"public-url"`
+	Token         string            `yaml:"token"`
+	AllowInsecure bool              `yaml:"allow-insecure"`
+	Headers       map[string]string `yaml:"headers"`
 
 	serverType    string `yaml:"-"`
 	baseURL       string `yaml:"-"`
@@ -47,6 +48,10 @@ type calendarReleaseItem struct {
 	Description string `json:"description"`
 	Thumbnail   string `json:"thumbnail"`
 	Link        string `json:"link"`
+	Color       string `json:"color,omitempty"`
+	Location    string `json:"location,omitempty"`
+	// Start is set for timed events (RFC 3339) so the browser can show the time.
+	Start string `json:"start,omitempty"`
 
 	// dedupKey identifies the underlying movie/episode so the same release coming
 	// from multiple hosts of the same type is only shown once. Unexported so it is
@@ -61,10 +66,12 @@ type calendarReleaseCacheEntry struct {
 
 type calendarWidget struct {
 	widgetBase     `yaml:",inline"`
-	FirstDayOfWeek string                   `yaml:"first-day-of-week"`
-	FirstDay       int                      `yaml:"-"`
-	Frameless      bool                     `yaml:"frameless"`
-	Hosts          []calendarReleaseService `yaml:"hosts"`
+	FirstDayOfWeek string                       `yaml:"first-day-of-week"`
+	FirstDay       int                          `yaml:"-"`
+	Frameless      bool                         `yaml:"frameless"`
+	Hosts          []calendarReleaseService     `yaml:"hosts"`
+	ICS            []calendarICSSource          `yaml:"ics"`
+	HomeAssistant  *calendarHomeAssistantSource `yaml:"home-assistant"`
 
 	cachedHTML       template.HTML `yaml:"-"`
 	releasesInterval time.Duration `yaml:"-"`
@@ -113,6 +120,18 @@ func (widget *calendarWidget) initialize() error {
 		}
 	}
 
+	for i := range widget.ICS {
+		if err := widget.ICS[i].initialize(); err != nil {
+			return err
+		}
+	}
+
+	if widget.HomeAssistant != nil {
+		if err := widget.HomeAssistant.initialize(); err != nil {
+			return err
+		}
+	}
+
 	widget.releaseCache = make(map[string]calendarReleaseCacheEntry)
 	widget.cachedHTML = widget.renderTemplate(widget, calendarWidgetTemplate)
 
@@ -123,10 +142,10 @@ func (widget *calendarWidget) Render() template.HTML {
 	return widget.cachedHTML
 }
 
-// HasReleases reports whether any Sonarr/Radarr services are configured, used by
-// the template to enable the client-side release fetching.
+// HasReleases reports whether any release hosts or event sources are configured,
+// used by the template to enable the client-side release fetching.
 func (widget *calendarWidget) HasReleases() bool {
-	return len(widget.Hosts) > 0
+	return len(widget.Hosts) > 0 || len(widget.ICS) > 0 || widget.HomeAssistant != nil
 }
 
 // ReleasesIntervalMs is the live-refresh interval the client uses to poll for
@@ -168,7 +187,7 @@ func (widget *calendarWidget) handleRequest(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if len(widget.Hosts) == 0 {
+	if !widget.HasReleases() {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte("{}"))
 		return

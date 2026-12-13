@@ -80,6 +80,21 @@ type radarrCalendarMovie struct {
 	Images          []arrImage `json:"images"`
 }
 
+// calendarVisibleRange returns the first day shown in the month grid and the day
+// after the last one. It mirrors calendar.js: 6 weeks, with 1 to 7 days of the
+// previous month, so up to 13 days of the next month are visible.
+func calendarVisibleRange(year int, month time.Month, firstDay int) (time.Time, time.Time) {
+	monthStart := time.Date(year, month, 1, 0, 0, 0, 0, time.Local)
+
+	previousMonthDays := (int(monthStart.Weekday()) - firstDay + 7) % 7
+	if previousMonthDays == 0 {
+		previousMonthDays = 7
+	}
+
+	start := monthStart.AddDate(0, 0, -previousMonthDays)
+	return start, start.AddDate(0, 0, 7*6)
+}
+
 // getReleasesForMonth returns release items keyed by ISO date for the given
 // month, serving from the per-month server cache when it is still fresh.
 func (widget *calendarWidget) getReleasesForMonth(ctx context.Context, year int, month time.Month) map[string][]calendarReleaseItem {
@@ -92,11 +107,8 @@ func (widget *calendarWidget) getReleasesForMonth(ctx context.Context, year int,
 	}
 	widget.releaseCacheMu.Unlock()
 
-	// Pad the range so spillover days shown in the grid also get markers.
-	monthStart := time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
-	monthEnd := monthStart.AddDate(0, 1, -1)
-	start := monthStart.AddDate(0, 0, -7)
-	end := monthEnd.AddDate(0, 0, 7)
+	// Cover the spillover days shown in the grid so they also get markers.
+	start, end := calendarVisibleRange(year, month, widget.FirstDay)
 
 	data := make(map[string][]calendarReleaseItem)
 
@@ -125,6 +137,32 @@ func (widget *calendarWidget) getReleasesForMonth(ctx context.Context, year int,
 
 				data[date] = append(data[date], item)
 			}
+		}
+	}
+
+	for i := range widget.ICS {
+		source := &widget.ICS[i]
+
+		events, err := fetchICSEvents(ctx, source, start, end)
+		if err != nil {
+			slog.Warn("calendar: failed to fetch ics feed", "name", source.Name, "error", err)
+			continue
+		}
+
+		addCalendarEventItems(data, events, source.Name, calendarColorString(source.Color), start, end)
+	}
+
+	if ha := widget.HomeAssistant; ha != nil {
+		for i := range ha.Calendars {
+			calendar := &ha.Calendars[i]
+
+			events, err := fetchHomeAssistantCalendarEvents(ctx, ha, calendar.Entity, start, end)
+			if err != nil {
+				slog.Warn("calendar: failed to fetch home assistant calendar", "entity", calendar.Entity, "error", err)
+				continue
+			}
+
+			addCalendarEventItems(data, events, calendar.Name, calendarColorString(calendar.Color), start, end)
 		}
 	}
 
@@ -163,6 +201,9 @@ func newArrCalendarRequest(ctx context.Context, service *calendarReleaseService,
 		return nil, err
 	}
 
+	for key, value := range service.Headers {
+		request.Header.Set(key, value)
+	}
 	request.Header.Set("X-Api-Key", service.Token)
 	request.Header.Set("Accept", "application/json")
 
