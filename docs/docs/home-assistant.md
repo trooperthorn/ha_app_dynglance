@@ -415,7 +415,32 @@ only a `pages:` list, in the same format as in `dynglance.yml`, and its
 pages come after yours in the navigation. It is read whenever it exists;
 no `$include` line is needed.
 
-For now the page editor is the file's text, with three buttons:
+**Page builder.** The builder edits the same file with forms. Pick a page
+from the list (or **Add page**), set its options, then add columns and
+widgets. Each widget has **Edit**, arrows to move it up, down or to the next
+column, and a remove button; columns move left and right. **Edit** opens
+the widget's options: its own first, then "Options every widget has"
+(title, cache, collapsible and so on). Leave an option empty to use the
+widget's default.
+
+- The forms are built from the app's own widget definitions, so every
+  option a widget accepts has a field. Options that hold a list of
+  settings, such as `sites` on a monitor or `entities` on a Home Assistant
+  widget, are a small YAML box. Options the forms don't know, for example
+  from a newer version, are shown under "Other options in the file" and
+  kept.
+- Fields for passwords, tokens and keys have a **Use a secret** list with
+  the names of your secrets (see section 8). Picking one writes
+  `${secret:name}`. The list never shows a value.
+- **Check** shows the first problem and the YAML it would save; **Save**
+  goes through the same save as the text editor, history included.
+  **Discard changes** reloads the file.
+- The builder rewrites the file in a standard layout, so comments in
+  `ui/pages.yml` are not kept; the builder warns when the file has some.
+  A file that uses YAML anchors (`&name` and `*name`) can't be kept that
+  way, so the builder says so and only the text editor below edits it.
+
+The text editor below shows the file as text, with three buttons:
 
 - **Check** loads the whole configuration as it would be with your text
   and shows the first error, with the line in `ui/pages.yml`.
