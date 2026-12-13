@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -32,6 +33,9 @@ const (
 )
 
 type config struct {
+	// LinkTarget is the default for pages without their own `link-target`.
+	LinkTarget string `yaml:"link-target"`
+
 	Server struct {
 		Host              string       `yaml:"host"`
 		Port              uint16       `yaml:"port"`
@@ -136,10 +140,13 @@ type page struct {
 		Size    string  `yaml:"size"`
 		Widgets widgets `yaml:"widgets"`
 	} `yaml:"columns"`
-	AllowedUsers       []string `yaml:"allowed-users"`
-	AllowedGroups      []string `yaml:"allowed-groups"`
-	MobileStartColumn  *int     `yaml:"mobile-start-column"`
-	PrimaryColumnIndex int8     `yaml:"-"`
+	AllowedUsers      []string `yaml:"allowed-users"`
+	AllowedGroups     []string `yaml:"allowed-groups"`
+	MobileStartColumn *int     `yaml:"mobile-start-column"`
+	// LinkTarget is where bookmarks, monitor and docker-containers links open when they don't set
+	// same-tab or target themselves.
+	LinkTarget         string `yaml:"link-target"`
+	PrimaryColumnIndex int8   `yaml:"-"`
 
 	// ManagedBySettings marks pages that came from ui/pages.yml.
 	ManagedBySettings bool `yaml:"-"`
@@ -186,6 +193,15 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 		config.Pages[i].ManagedBySettings = true
 	}
 
+	// The Home Assistant app's Config Upload options, exported by run.sh. A config-upload:
+	// section in the file that sets anything takes precedence; see docs/docs/authentication.md.
+	if upload := &config.ConfigUpload; !upload.Enabled && upload.Password == "" && upload.PasswordHashString == "" {
+		upload.Enabled = os.Getenv("CONFIG_UPLOAD_ENABLED") == "true"
+		if upload.Enabled {
+			upload.Password = os.Getenv("CONFIG_UPLOAD_PASSWORD")
+		}
+	}
+
 	if err := isConfigStateValid(config); err != nil {
 		return nil, err
 	}
@@ -195,6 +211,16 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 	dynawidgetsCacheDir = config.Server.CacheDir
 
 	for p := range config.Pages {
+		linkTarget := cmp.Or(config.Pages[p].LinkTarget, config.LinkTarget)
+		for _, w := range config.Pages[p].HeadWidgets {
+			applyDefaultLinkTarget(w, linkTarget)
+		}
+		for _, column := range config.Pages[p].Columns {
+			for _, w := range column.Widgets {
+				applyDefaultLinkTarget(w, linkTarget)
+			}
+		}
+
 		for w := range config.Pages[p].HeadWidgets {
 			if err := config.Pages[p].HeadWidgets[w].initialize(); err != nil {
 				return nil, fmt.Errorf("page %q, head-widgets: %w", config.Pages[p].Title, formatWidgetInitError(err, config.Pages[p].HeadWidgets[w]))
@@ -868,6 +894,15 @@ var reservedPageSlugs = []string{"login", "logout", "callback"}
 var warnPageSlugs = []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
 
 func isConfigStateValid(config *config) error {
+	if !validLinkTarget(config.LinkTarget) {
+		return fmt.Errorf("link-target must be one of _blank, _self, _top or _parent, got %q", config.LinkTarget)
+	}
+	for _, page := range config.Pages {
+		if !validLinkTarget(page.LinkTarget) {
+			return fmt.Errorf("page %q: link-target must be one of _blank, _self, _top or _parent, got %q", page.Title, page.LinkTarget)
+		}
+	}
+
 	if len(config.Pages) == 0 {
 		return fmt.Errorf("no pages configured")
 	}
