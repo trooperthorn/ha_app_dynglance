@@ -5,6 +5,7 @@
 {{- define "document-head-after" }}
 <link rel="stylesheet" href='{{ .App.StaticAssetPath .Request.BaseURL "css/settings.css" }}'>
 <script type="module" src='{{ .App.StaticAssetPath .Request.BaseURL "js/settings.js" }}'></script>
+<script type="module" src='{{ .App.StaticAssetPath .Request.BaseURL "js/settings-builder.js" }}'></script>
 {{- end }}
 
 {{- define "document-body" }}
@@ -44,8 +45,37 @@
                 </table>
             </section>
 
+            <section class="settings-section" id="settings-builder">
+                <h2 class="size-h3 color-highlight margin-bottom-10">Page builder</h2>
+                <p class="color-paragraph margin-bottom-10">
+                    Build the pages kept in <code>ui/pages.yml</code>: pick a page, add columns and widgets, and fill in their options.
+                    Options left empty use the widget's default. Fields for passwords and keys offer the names of your secrets, never their values.
+                </p>
+                <p id="builder-problem" class="margin-bottom-10"></p>
+                <div id="builder-body">
+                    <div class="flex gap-10 items-center settings-actions builder-toolbar">
+                        <select id="builder-page-select" aria-label="Page"></select>
+                        <button type="button" id="builder-page-up" aria-label="Move page up" title="Move page up">&#8593;</button>
+                        <button type="button" id="builder-page-down" aria-label="Move page down" title="Move page down">&#8595;</button>
+                        <button type="button" id="builder-page-remove">Remove page</button>
+                        <button type="button" id="builder-page-add">Add page</button>
+                    </div>
+                    <div id="builder-page-form" class="builder-form margin-top-10"></div>
+                    <div id="builder-columns" class="builder-columns margin-top-20"></div>
+                    <div id="builder-widget-editor" class="builder-form builder-widget-editor margin-top-20" hidden></div>
+                    <div class="flex gap-10 items-center margin-top-20 settings-actions">
+                        <button type="button" id="builder-check">Check</button>
+                        <button type="button" id="builder-save">Save</button>
+                        <button type="button" id="builder-discard">Discard changes</button>
+                        <span id="builder-dirty" class="color-subdue"></span>
+                    </div>
+                    <pre id="builder-result" class="settings-result" role="status" aria-live="polite"></pre>
+                    <details class="margin-top-10"><summary class="color-subdue">YAML from the last Check</summary><pre id="builder-yaml" class="settings-result"></pre></details>
+                </div>
+            </section>
+
             <section class="settings-section" id="settings-ui-pages">
-                <h2 class="size-h3 color-highlight margin-bottom-10">Pages managed here</h2>
+                <h2 class="size-h3 color-highlight margin-bottom-10">ui/pages.yml as text</h2>
                 <p class="color-paragraph margin-bottom-10">
                     These pages live in <code>ui/pages.yml</code>, next to your config, and appear after the pages in your own files.
                     Settings never changes your own files. Write <code>${secret:name}</code> for passwords and keys; it is saved as written.

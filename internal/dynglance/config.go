@@ -456,7 +456,7 @@ func parseConfigVariableOfType(variableType, variableName string) (string, bool,
 
 		return v, false, nil
 	case configVarTypeSecret:
-		secretPath := filepath.Join("/run/secrets", variableName)
+		secretPath := filepath.Join(settingsSecretsDir, variableName)
 		secret, err := os.ReadFile(secretPath) // #nosec G304 -- variableName is constrained to [a-zA-Z0-9_-] by configVariablePattern, cannot traverse
 		if err != nil {
 			return "", false, fmt.Errorf("reading secret file: %v", err)
