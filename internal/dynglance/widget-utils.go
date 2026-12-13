@@ -22,7 +22,7 @@ import (
 
 var imgSrcPattern = regexp.MustCompile(`(?i)<img([^>]*)\ssrc="([^"]*)"([^>]*)>`)
 
-func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetProviders) template.HTML {
+func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetProviders, configuredURLs ...string) template.HTML {
 	if providers == nil {
 		return html
 	}
@@ -32,7 +32,7 @@ func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetPr
 			return match
 		}
 		originalSrc := parts[2]
-		newSrc := providers.SecureImageURL(ctx, originalSrc, false)
+		newSrc := providers.SecureImageURL(ctx, originalSrc, false, configuredURLs...)
 		if newSrc == originalSrc {
 			return match
 		}
@@ -124,18 +124,6 @@ func checkPublicRedirect(req *http.Request, via []*http.Request) error {
 
 	return validatePublicFetchURL(req.URL.String())
 }
-
-func newPublicOnlyHTTPClient(base *http.Client) *http.Client {
-	return &http.Client{
-		Transport:     base.Transport,
-		Timeout:       defaultClientTimeout,
-		CheckRedirect: checkPublicRedirect,
-	}
-}
-
-var publicOnlyHTTPClient = newPublicOnlyHTTPClient(defaultHTTPClient)
-
-var publicOnlyInsecureHTTPClient = newPublicOnlyHTTPClient(defaultInsecureHTTPClient)
 
 type requestDoer interface {
 	Do(*http.Request) (*http.Response, error)

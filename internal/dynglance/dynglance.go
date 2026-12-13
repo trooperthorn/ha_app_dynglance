@@ -10,10 +10,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,11 +33,10 @@ var (
 const STATIC_ASSETS_CACHE_DURATION = 24 * time.Hour
 const REMOTE_IMAGE_CACHE_DURATION = 7 * 24 * time.Hour
 
-var reservedPageSlugs = []string{"login", "logout", "callback"}
-
 type imageProxyInfo struct {
 	URL           string
 	AllowInsecure bool
+	AllowPrivate  bool
 }
 
 type application struct {
@@ -75,6 +74,11 @@ type application struct {
 	imageProxyURLs map[string]imageProxyInfo
 
 	imageCache *imageCache
+
+	allowedHostNames map[string]struct{}
+	allowAnyHost     bool
+	rejectedHostsMu  sync.Mutex
+	rejectedHosts    map[string]struct{}
 
 	// ConfigPath is the file actually loaded at startup (after resolveConfigPath's
 	// legacy-name fallback); config-upload reads/overwrites it and resolves relative $include from it.
@@ -288,6 +292,10 @@ func newApplication(c *config) (*application, error) {
 		config.Server.trustedProxyNets = append(config.Server.trustedProxyNets, ipnet)
 	}
 
+	if err := app.initAllowedHosts(); err != nil {
+		return nil, err
+	}
+
 	//
 	// Init pages
 	//
@@ -323,10 +331,6 @@ func newApplication(c *config) (*application, error) {
 		}
 
 		page.NameIcon.prepare(providers)
-
-		if slices.Contains(reservedPageSlugs, page.Slug) {
-			return nil, fmt.Errorf("page slug \"%s\" is reserved", page.Slug)
-		}
 
 		app.slugToPage[page.Slug] = page
 
@@ -1024,6 +1028,110 @@ func requestIsSameOrigin(r *http.Request) bool {
 	return forwardedHost != "" && strings.EqualFold(host, forwardedHost)
 }
 
+// The Origin check above can't stop DNS rebinding: a page on an attacker's name that now resolves to
+// this server sends that name in both Origin and Host. The attacker needs a public name to do this, so
+// IP literals, single-label names and the private-use suffixes below are allowed without configuration.
+var localHostSuffixes = []string{".local", ".lan", ".home.arpa", ".internal"}
+
+const (
+	haIngressProxyAddr     = "172.30.32.2"
+	maxLoggedRejectedHosts = 100
+)
+
+func (a *application) initAllowedHosts() error {
+	a.allowedHostNames = map[string]struct{}{}
+	for _, host := range a.Config.Server.AllowedHosts {
+		host = strings.TrimSpace(host)
+		if host == "*" {
+			a.allowAnyHost = true
+			continue
+		}
+		if host == "" {
+			continue
+		}
+		if strings.Contains(host, "/") {
+			return fmt.Errorf("invalid allowed-hosts entry %q: use a host name such as dash.example.com, not a URL", host)
+		}
+		a.allowedHostNames[normalizeHostName(host)] = struct{}{}
+	}
+	ownURLs := []string{a.Config.Server.BaseURL}
+	if a.Config.Auth.OIDC != nil {
+		ownURLs = append(ownURLs, a.Config.Auth.OIDC.RedirectURL)
+	}
+	for _, ownURL := range ownURLs {
+		if parsed, err := url.Parse(ownURL); err == nil && parsed.Hostname() != "" {
+			a.allowedHostNames[normalizeHostName(parsed.Hostname())] = struct{}{}
+		}
+	}
+	return nil
+}
+
+func (a *application) hostAllowlistMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := normalizeHostName(r.Host)
+		if a.hostIsAllowed(host) || requestIsFromIngress(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		a.logRejectedHost(host)
+		http.Error(w, fmt.Sprintf(
+			"DynGlance does not answer to the host name %q.\n"+
+				"If this is the address you use for the dashboard, add it to server.allowed-hosts in dynglance.yml:\n\n"+
+				"server:\n  allowed-hosts:\n    - %s",
+			host, host,
+		), http.StatusMisdirectedRequest)
+	})
+}
+
+func (a *application) hostIsAllowed(host string) bool {
+	// An empty Host only comes from HTTP/1.0 clients, never from a browser.
+	if a.allowAnyHost || host == "" || !strings.Contains(host, ".") {
+		return true
+	}
+	if _, err := netip.ParseAddr(host); err == nil {
+		return true
+	}
+	for _, suffix := range localHostSuffixes {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	_, ok := a.allowedHostNames[host]
+	return ok
+}
+
+// Supervisor's Ingress proxy has a fixed address and always sets X-Ingress-Path.
+func requestIsFromIngress(r *http.Request) bool {
+	return remoteAddrWithoutPort(r) == haIngressProxyAddr && r.Header.Get(ingressPathHeader) != ""
+}
+
+// Ports are ignored: a rebinding attacker controls the name, not the port the server listens on.
+func normalizeHostName(host string) string {
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	return strings.TrimSuffix(strings.ToLower(host), ".")
+}
+
+func (a *application) logRejectedHost(host string) {
+	a.rejectedHostsMu.Lock()
+	defer a.rejectedHostsMu.Unlock()
+
+	if _, seen := a.rejectedHosts[host]; seen || len(a.rejectedHosts) >= maxLoggedRejectedHosts {
+		return
+	}
+	if a.rejectedHosts == nil {
+		a.rejectedHosts = make(map[string]struct{})
+	}
+	a.rejectedHosts[host] = struct{}{}
+	slog.Warn("Refused a request for an unknown host name; if this is your address for the dashboard, add it to server.allowed-hosts", "host", host)
+	if len(a.rejectedHosts) == maxLoggedRejectedHosts {
+		slog.Warn("Refused too many different host names; new ones are no longer logged")
+	}
+}
+
 func originHost(origin string) string {
 	parsed, err := url.Parse(origin)
 	if err != nil {
@@ -1044,6 +1152,10 @@ func (a *application) isRequestHTTPS(r *http.Request) bool {
 		return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 	}
 	return false
+}
+
+func (a *application) requestGuards(next http.Handler) http.Handler {
+	return a.securityHeadersMiddleware(a.hostAllowlistMiddleware(a.sameOriginMiddleware(next)))
 }
 
 func (a *application) server() (func() error, func() error) {
@@ -1104,7 +1216,7 @@ func (a *application) server() (func() error, func() error) {
 		// otherwise run scripts on this origin when opened directly.
 		cacheHandler := sandboxedHandler(http.StripPrefix(
 			"/.cache",
-			fileServerWithCache(http.Dir(a.Config.Server.CacheDir), REMOTE_IMAGE_CACHE_DURATION),
+			a.imageCache.trackUse(fileServerWithCache(http.Dir(a.Config.Server.CacheDir), REMOTE_IMAGE_CACHE_DURATION)),
 		))
 
 		if a.RequiresAuth {
@@ -1159,7 +1271,7 @@ func (a *application) server() (func() error, func() error) {
 
 	server := http.Server{
 		Addr:              fmt.Sprintf("%s:%d", a.Config.Server.Host, a.Config.Server.Port),
-		Handler:           a.securityHeadersMiddleware(a.sameOriginMiddleware(mux)),
+		Handler:           a.requestGuards(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		IdleTimeout:       120 * time.Second,

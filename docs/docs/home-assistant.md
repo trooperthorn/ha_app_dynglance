@@ -126,6 +126,11 @@ you. Leaving the passphrase blank (or under 12 characters) keeps it disabled
 even if the toggle is on, so a half-filled-in option can't accidentally
 start the app with a broken config.
 
+Every upload, in either mode, is checked against the same rules the app uses
+at startup before anything is written, and the file it replaces is kept as a
+timestamped `.bak-<unix-timestamp>` copy next to it (the last 5). A rejected
+upload leaves your files as they were.
+
 ## 6. Referencing config files that live in your Home Assistant config folder
 
 The add-on maps Home Assistant's own config directory into the container,
