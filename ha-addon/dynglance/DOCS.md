@@ -156,6 +156,8 @@ the port mapping in the add-on's **Network** tab.
   survives add-on updates/reinstalls.
 - `/data` (always private to the add-on) holds the image cache and the
   to-do widget's SQLite database, so restarting the add-on doesn't lose them.
+  The image cache (`/data/cache`, the starter `cache-dir`) is left out of
+  Home Assistant backups; it is downloaded again as needed after a restore.
 
 ## Known limitations / reliability notes
 

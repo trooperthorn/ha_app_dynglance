@@ -21,7 +21,12 @@ func (widget *htmlWidget) initialize() error {
 
 func (widget *htmlWidget) setProviders(providers *widgetProviders) {
 	widget.widgetBase.setProviders(providers)
-	widget.processedHTML = rewriteImgSrcs(context.Background(), widget.Source, providers)
+	// The source is written by the user, so every image in it is on a configured host.
+	var srcs []string
+	for _, match := range imgSrcPattern.FindAllStringSubmatch(string(widget.Source), -1) {
+		srcs = append(srcs, match[2])
+	}
+	widget.processedHTML = rewriteImgSrcs(withPinnedImages(context.Background()), widget.Source, providers, srcs...)
 }
 
 func (widget *htmlWidget) Render() template.HTML {
