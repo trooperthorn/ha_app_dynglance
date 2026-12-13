@@ -525,7 +525,7 @@ pages:
 ```
 
 #### `slug`
-The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title: the title is lowercased, and spaces and the characters `/ \ ? # %` become dashes. Every page needs a different slug, so two pages whose titles differ only in case or in those characters need a `slug` on at least one of them, otherwise the config is rejected. The same applies to a page other than the first whose title is made only of those characters.
+The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title: the title is lowercased, and spaces and the characters `/ \ ? # %` become dashes. Every page needs a different slug. When two pages end up with the same one, for example titles that differ only in case or in those characters, the later page is served under a numbered slug such as `home-2` and a warning is logged. A page other than the first whose title is made only of those characters is served as `page`. Set `slug` to choose the address yourself.
 
 #### `dynamic-updates`
 Controls whether automatic dynamic updates are enabled for this page. Defaults to `true`.

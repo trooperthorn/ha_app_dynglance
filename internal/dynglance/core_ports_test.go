@@ -102,38 +102,46 @@ func TestSSEStreamOutlivesServerReadTimeout(t *testing.T) {
 	}
 }
 
-// Checked in newConfigFromYAML so that config:validate and the config upload
-// reject the same configs that would stop the app from starting.
-func TestDuplicatePageSlugsAreRejected(t *testing.T) {
+// A clash used to leave one page unreachable. The later page now gets a
+// numbered slug, so both are served and the config still loads.
+func TestDuplicatePageSlugsAreNumbered(t *testing.T) {
 	page := func(fields string) string {
 		return "  - " + fields + "\n    columns:\n      - size: full\n        widgets: []\n"
 	}
 
 	tests := []struct {
-		name    string
-		pages   string
-		wantErr string
+		name  string
+		pages string
+		want  []string
 	}{
-		{"names differ only in case", page("name: Home") + page("name: home"), `"home"`},
-		{"names differ only in separators", page("name: RSS / Feeds") + page("name: RSS Feeds"), `"rss-feeds"`},
-		{"explicit slug matches a name", page("name: Feeds") + page("name: Other\n    slug: feeds"), `"feeds"`},
-		{"later page has an empty slug", page("name: Home") + page(`name: "?"`), "page 2"},
+		{"names differ only in case", page("name: Home") + page("name: home"), []string{"home", "home-2"}},
+		{"names differ only in separators", page("name: RSS / Feeds") + page("name: RSS Feeds"), []string{"rss-feeds", "rss-feeds-2"}},
+		{"explicit slug matches a name", page("name: Feeds") + page("name: Other\n    slug: feeds"), []string{"feeds", "feeds-2"}},
+		{"three of the same", page("name: Home") + page("name: Home") + page("name: Home"), []string{"home", "home-2", "home-3"}},
+		{"numbered slug already taken", page("name: Home") + page("name: Home 2") + page("name: Home"), []string{"home", "home-2", "home-3"}},
+		{"later page has an empty slug", page("name: Home") + page(`name: "?"`), []string{"home", "page"}},
+		{"first page with an empty slug is served at /", page(`name: "?"`) + page("name: Feeds"), []string{"", "feeds"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := newConfigFromYAML([]byte("pages:\n" + tt.pages))
-			if err == nil {
-				t.Fatal("config was accepted; one of its pages would be unreachable")
+			cfg, err := newConfigFromYAML([]byte("pages:\n" + tt.pages))
+			if err != nil {
+				t.Fatalf("config was refused: %v", err)
 			}
-			if !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("error does not contain %s: %v", tt.wantErr, err)
+			app, err := newApplication(cfg)
+			if err != nil {
+				t.Fatalf("application: %v", err)
+			}
+			for i, want := range tt.want {
+				if got := cfg.Pages[i].Slug; got != want {
+					t.Errorf("page %d slug = %q, want %q", i+1, got, want)
+				}
+				if app.slugToPage[want] == nil {
+					t.Errorf("slug %q is not served", want)
+				}
 			}
 		})
-	}
-
-	if _, err := newConfigFromYAML([]byte("pages:\n" + page(`name: "?"`) + page("name: Feeds"))); err != nil {
-		t.Errorf("first page with an empty slug is served at / and should be accepted: %v", err)
 	}
 }
 

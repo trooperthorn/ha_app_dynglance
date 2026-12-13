@@ -594,13 +594,22 @@ func isConfigStateValid(config *config) error {
 			slug = titleToSlug(page.Title)
 		}
 
-		// The first page also answers at "", so an empty slug on a later page would take over /.
-		if slug == "" && i > 0 {
-			return fmt.Errorf("page %d: the name gives an empty slug, set a slug", i+1)
-		}
-
-		if slugs[slug] {
-			return fmt.Errorf("more than one page has the slug \"%s\", give each page a different name or slug", slug)
+		// The first page also answers at "", so a later page must not get an empty slug.
+		// A clash used to leave one page unreachable; number the later page instead of
+		// refusing the config, so an upgrade never stops the app from starting.
+		if (slug == "" && i > 0) || slugs[slug] {
+			base := slug
+			if base == "" {
+				base = "page"
+			}
+			unique := base
+			for n := 2; slugs[unique]; n++ {
+				unique = fmt.Sprintf("%s-%d", base, n)
+			}
+			slog.Warn("Page slug is already used or empty; serving this page under a numbered slug. Set a unique name or slug to choose it",
+				"page", i+1, "slug", slug, "served-as", unique)
+			slug = unique
+			page.Slug = unique
 		}
 
 		slugs[slug] = true
