@@ -760,3 +760,10 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: The config folder is mapped as app_config
+
+`ha-addon/dynglance/config.yaml` (`map`).
+
+- **Change.** `addon_config:rw` becomes `app_config:rw`, the current name in the apps configuration reference; Supervisor accepts the old one with a warning. The folder is the same: `/addon_configs/<slug>` on the host, `/config` inside the app, so nothing moves.
+- **Requirement.** Supervisor 2026.07.1 or later (commit f49b81840, "Add app-based mapping options for app configs"). Supervisor updates itself; an older one would refuse the app's config.
