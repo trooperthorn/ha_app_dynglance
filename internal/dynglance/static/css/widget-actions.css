@@ -62,3 +62,13 @@
 .actions-button.actions-confirming {
     border-color: var(--color-negative);
 }
+
+/* Visitors who aren't signed in see the buttons but can't press them; the server refuses them too. */
+[data-controls-locked] .actions-button {
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
+[data-controls-locked] .actions-button:hover {
+    border-color: var(--color-separator);
+}

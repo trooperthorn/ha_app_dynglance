@@ -151,3 +151,9 @@
     font-size: var(--font-size-h5);
     padding-bottom: 0.2rem;
 }
+
+/* Visitors who aren't signed in see the lists without controls; the server refuses their requests too. */
+[data-controls-locked] .docker-ctrl-icon-btn,
+[data-controls-locked] .docker-ctrl-pull {
+    display: none;
+}

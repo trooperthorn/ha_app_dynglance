@@ -28,8 +28,7 @@ const actionsCooldown = time.Second
 
 // The actions widget calls Home Assistant services from buttons. The page only says which
 // configured button was pressed; the service and its data come from the config, so a request
-// can't call anything else. Config validation keeps it off pages anyone can open
-// (controlWidgetsNeedLogin).
+// can't call anything else. Only signed-in users may press (see canControl).
 type actionsWidget struct {
 	widgetBase    `yaml:",inline"`
 	Frameless     bool                `yaml:"frameless"`

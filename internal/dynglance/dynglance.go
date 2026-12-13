@@ -620,6 +620,9 @@ type templateData struct {
 	AccessiblePages []*page
 	OIDCError       string
 
+	// Signed in, or a Home Assistant user through Ingress; others see control widgets read-only.
+	CanControl bool
+
 	// Set only for HA users on settings_editors, on the Ingress port.
 	SettingsEditor *settingsEditor
 	ConfigStatus   configStatusView
@@ -667,6 +670,7 @@ func (a *application) handlePageRequest(w http.ResponseWriter, r *http.Request) 
 		AccessiblePages: a.getAccessiblePages(user),
 	}
 	a.populateTemplateRequestData(&data.Request, r)
+	data.CanControl = a.canControl(w, r)
 	if data.SettingsEditor = a.settingsEditorFor(r); data.SettingsEditor != nil {
 		data.ConfigStatus = a.configStatus.view()
 	}
@@ -859,10 +863,31 @@ func (a *application) handleWidgetActionRequest(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	if _, controls := widget.(controlWidget); controls && !a.canControl(w, r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write([]byte(`{"ok": false, "error": "Sign in to use this"}`))
+		return
+	}
+
 	page.mu.Lock()
 	defer page.mu.Unlock()
 
 	widget.handleRequest(w, r)
+}
+
+// controlWidget marks widgets whose requests change things (Home Assistant services, Docker
+// containers). Anyone who may open the page sees them; only signed-in users may use them.
+type controlWidget interface {
+	changesThings()
+}
+
+func (*actionsWidget) changesThings()          {}
+func (*dockerControllerWidget) changesThings() {}
+
+// canControl: signed in to DynGlance, or a Home Assistant user coming through the sidebar (Ingress).
+func (a *application) canControl(w http.ResponseWriter, r *http.Request) bool {
+	return a.getAuthenticatedUser(w, r) != nil || ingressUser(r) != nil
 }
 
 // Snapshots are fetched without the page lock, so a slow camera doesn't hold up the page.

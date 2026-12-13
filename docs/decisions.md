@@ -698,13 +698,15 @@ Third of the three Settings PRs.
 `internal/dynglance/widget-actions.go`, `actionsWidgetsNeedAccess` in config validation.
 
 - **Index, not service.** The page posts `.../action/run/<n>`; the service, entity and data come from the config and are encoded once at load. A request can't name another service or add data.
-- **Login required.** The config fails to load if a page anyone can open holds an actions widget (nested in groups and split columns included). A page counts as protected when it has `allowed-users`/`allowed-groups`, or when an auth method is set up and `require-auth` isn't `false`. Rejected: a warning only, because the widget's purpose is to change things in the house. Cross-site posts are already refused by the same-origin check on POST.
+- **Login required** (replaced on 2026-12-13 by "Control widgets are read-only unless signed in" below). The config fails to load if a page anyone can open holds an actions widget (nested in groups and split columns included). A page counts as protected when it has `allowed-users`/`allowed-groups`, or when an auth method is set up and `require-auth` isn't `false`. Rejected: a warning only, because the widget's purpose is to change things in the house. Cross-site posts are already refused by the same-origin check on POST.
 - **Calls.** One second cooldown per button, so a double tap calls once. A 401 stops all calls until reload, as in the other HA widgets. HA's 400 message is shown (truncated), so wrong service data is visible on the button. Every call is logged with the button name.
 - **Confirm.** A second press within 4 seconds rather than a browser dialog, which works on wall panels and touch screens.
 - **Not changed.** `docker-controller` also changes things and has no such check; that is noted for a separate change.
 
-## 2026-12-13: docker-controller needs a login too
+## 2026-12-13: Control widgets are read-only unless signed in
 
-`controlWidgetsNeedLogin` in `internal/dynglance/config.go` (was `actionsWidgetsNeedAccess`).
+`canControl` and `controlWidget` in `internal/dynglance/dynglance.go`, `ingressUser` in `settings.go`. Supersedes the "Login required" point of the actions widget entry above.
 
-The rule from the actions widget now covers `docker-controller`, which can start, stop and remove containers and pull and remove images. It has no read-only mode; the read-only listing is the separate `docker-containers` widget, which stays allowed everywhere. **Behaviour change:** a config with `docker-controller` on a page anyone can open now fails to load, with an error naming the page and pointing to auth, `allowed-users` or `docker-containers`. Accepted because the widget gives anyone who reaches port 8080 control of the host's containers. The error message now names the widget type for both widgets.
+- **Rule.** `actions` and `docker-controller` load on any page. Anyone who may open the page sees them; only a signed-in user may use them. Sean's call: pages stay readable for visitors, every action needs a login. Rejected: refusing the config (the first version of this change), which broke dashboards that show the widget publicly.
+- **Who counts as signed in.** A DynGlance session (password or OIDC), or a Home Assistant user on the Ingress listener: request from the Supervisor proxy with the `X-Remote-User-*` headers, which the Supervisor sets and strips from clients. The same headers on port 8080 count for nothing.
+- **Enforcement.** `handleWidgetActionRequest` answers 401 for control widgets before the widget sees the request, so docker-controller's pull status is gated too. Widget HTML is shared between users, so the page marks itself `data-controls-locked` and CSS hides docker-controller's buttons and pull field and dims action buttons; the server check is what matters.

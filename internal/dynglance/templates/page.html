@@ -19,7 +19,7 @@
 {{ end }}
 
 {{ define "document-body" }}
-<div class="flex flex-column body-content">
+<div class="flex flex-column body-content"{{ if not .CanControl }} data-controls-locked{{ end }}>
     {{ if not .Page.HideDesktopNavigation }}
     <div class="header-container content-bounds{{ if .Page.DesktopNavigationWidth }} content-bounds-{{ .Page.DesktopNavigationWidth }} {{ end }}{{ if .App.Config.Branding.ShowDesktopNavigationOnHover }} header-container-navigation-hover{{ end }}">
         <div class="header flex padding-inline-widget widget-content-frame">
