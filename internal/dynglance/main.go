@@ -151,9 +151,16 @@ func resolveConfigPath(primaryPath string) string {
 }
 
 func serveApp(ctx context.Context, configPath string) error {
+	ingress, err := ingressSettingsFromEnv()
+	if err != nil {
+		return err
+	}
+	status := &configLoadStatus{}
+
 	exitChannel := make(chan struct{})
 	var exitErr error
 	hadValidConfigOnStartup := false
+	inRecovery := false
 
 	// stopServer is set from the server goroutine and read on reload and shutdown.
 	var stopServerMu sync.Mutex
@@ -167,79 +174,46 @@ func serveApp(ctx context.Context, configPath string) error {
 		return stopServer()
 	}
 
-	onChange := func(newContents []byte) {
-		if hadValidConfigOnStartup {
-			slog.Info("Config file changed, reloading")
+	// With Ingress on, a config that can't be loaded at startup is shown on the Ingress
+	// page instead of stopping the app; see "Settings" in docs/docs/home-assistant.md.
+	enterRecovery := func(cause error, canReload bool) bool {
+		status.failed(time.Now(), cause)
+		if ingress.port == 0 {
+			return false
 		}
+		if inRecovery {
+			return true
+		}
+		inRecovery = true
 
-		config, err := newConfigFromYAML(newContents)
-		if err != nil {
-			slog.Error("Config has errors", "error", err)
+		server := recoveryServer(ingress, status, canReload)
+		stopServerMu.Lock()
+		stopServer = server.Close
+		stopServerMu.Unlock()
 
-			if !hadValidConfigOnStartup {
-				close(exitChannel)
+		slog.Error("Config has errors; showing them on the Home Assistant Ingress page until they are fixed", "error", cause)
+		go func() {
+			if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				slog.Error("Recovery server stopped", "port", ingress.port, "error", err)
 			}
+		}()
+		return true
+	}
 
-			return
-		}
-
+	startApp := func(config *config) error {
 		app, err := newApplication(config)
 		if err != nil {
-			slog.Error("Failed to create application", "error", err)
-
-			if !hadValidConfigOnStartup {
-				close(exitChannel)
-			}
-
-			return
+			return err
 		}
 		app.ConfigPath = configPath
-
-		if !hadValidConfigOnStartup {
-			hadValidConfigOnStartup = true
-		}
+		app.ingress = ingress
+		app.configStatus = status
 
 		if err := callStopServer(); err != nil {
 			slog.Error("Error while trying to stop server", "error", err)
 		}
-
-		go func() {
-			startServer, stop := app.server()
-			stopServerMu.Lock()
-			stopServer = stop
-			stopServerMu.Unlock()
-
-			if err := startServer(); err != nil {
-				slog.Error("Failed to start server", "error", err)
-			}
-		}()
-	}
-
-	onErr := func(err error) {
-		slog.Error("Error watching config files", "error", err)
-	}
-
-	configContents, configIncludes, err := parseYAMLIncludes(configPath)
-	if err != nil {
-		return fmt.Errorf("parsing config: %w", err)
-	}
-
-	stopWatching, err := configFilesWatcher(configPath, configContents, configIncludes, onChange, onErr)
-	if err == nil {
-		defer stopWatching()
-	} else {
-		slog.Warn("Error starting file watcher, config file changes will require a manual restart", "error", err)
-
-		config, err := newConfigFromYAML(configContents)
-		if err != nil {
-			return fmt.Errorf("validating config file: %w", err)
-		}
-
-		app, err := newApplication(config)
-		if err != nil {
-			return fmt.Errorf("creating application: %w", err)
-		}
-		app.ConfigPath = configPath
+		inRecovery = false
+		status.loaded(time.Now())
 
 		startServer, stop := app.server()
 		stopServerMu.Lock()
@@ -248,10 +222,88 @@ func serveApp(ctx context.Context, configPath string) error {
 
 		go func() {
 			if err := startServer(); err != nil {
-				exitErr = fmt.Errorf("starting server: %w", err)
-				close(exitChannel)
+				slog.Error("Failed to start server", "error", err)
 			}
 		}()
+		return nil
+	}
+
+	onChange := func(newContents []byte) {
+		if hadValidConfigOnStartup {
+			slog.Info("Config file changed, reloading")
+		}
+
+		config, err := newConfigFromYAML(newContents)
+		if err == nil {
+			err = startApp(config)
+		}
+		if err != nil {
+			if hadValidConfigOnStartup {
+				slog.Error("Config has errors; still serving the previous config", "error", err)
+				status.failed(time.Now(), err)
+				return
+			}
+			if !enterRecovery(err, true) {
+				slog.Error("Config has errors", "error", err)
+				close(exitChannel)
+			}
+			return
+		}
+
+		hadValidConfigOnStartup = true
+	}
+
+	onErr := func(err error) {
+		slog.Error("Error watching config files", "error", err)
+		status.failed(time.Now(), err)
+	}
+
+	configContents, configIncludes, err := parseYAMLIncludes(configPath)
+	if err != nil {
+		err = fmt.Errorf("parsing config: %w", err)
+		if !enterRecovery(err, false) {
+			return err
+		}
+	} else {
+		stopWatching, err := configFilesWatcher(configPath, configContents, configIncludes, onChange, onErr)
+		if err == nil {
+			defer stopWatching()
+		} else {
+			slog.Warn("Error starting file watcher, config file changes will require a manual restart", "error", err)
+
+			config, err := newConfigFromYAML(configContents)
+			if err != nil {
+				err = fmt.Errorf("validating config file: %w", err)
+				if !enterRecovery(err, false) {
+					return err
+				}
+			} else {
+				app, err := newApplication(config)
+				if err != nil {
+					err = fmt.Errorf("creating application: %w", err)
+					if !enterRecovery(err, false) {
+						return err
+					}
+				} else {
+					app.ConfigPath = configPath
+					app.ingress = ingress
+					app.configStatus = status
+					status.loaded(time.Now())
+
+					startServer, stop := app.server()
+					stopServerMu.Lock()
+					stopServer = stop
+					stopServerMu.Unlock()
+
+					go func() {
+						if err := startServer(); err != nil {
+							exitErr = fmt.Errorf("starting server: %w", err)
+							close(exitChannel)
+						}
+					}()
+				}
+			}
+		}
 	}
 
 	select {

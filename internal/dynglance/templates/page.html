@@ -13,6 +13,9 @@
 <a href="{{ $.Request.BaseURL }}/{{ .Slug }}" class="nav-item{{ if eq .Slug $.Page.Slug }} nav-item-current{{ end }}"{{ if eq .Slug $.Page.Slug }} aria-current="page"{{ end }}{{ if .KeyBind }} data-key-bind="{{ .KeyBind }}"{{ end }}>{{ if ne "" .NameIcon.URL }}{{ if .NameIcon.AutoInvert }}<span class="nav-item-icon nav-item-icon-mask" style="--nav-item-icon-url: url('{{ .NameIcon.URL }}')"></span>{{ else }}<img class="nav-item-icon" src="{{ .NameIcon.URL }}" alt="">{{ end }}{{ end }}{{ .Title }}{{ if .KeyBind }}<span class="nav-keybind-hint">{{ .KeyBind }}</span>{{ end }}</a>
 {{ end }}
 {{ end }}
+{{ if .SettingsEditor }}
+<a href="{{ .Request.BaseURL }}/settings" class="nav-item">Settings</a>
+{{ end }}
 {{ end }}
 
 {{ define "document-body" }}
@@ -81,6 +84,12 @@
             </a>
             {{- end }}
         </div>
+    </div>
+    {{ end }}
+
+    {{ if and .SettingsEditor .ConfigStatus.HasFailure }}
+    <div class="content-bounds">
+        {{ template "config-problem" . }}
     </div>
     {{ end }}
 

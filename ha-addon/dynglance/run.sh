@@ -124,5 +124,11 @@ fi
 
 write_secrets "${DATA_DIR}/options.json" /run/secrets
 
+# See "Settings" in docs/docs/home-assistant.md. The port must match
+# ingress_port in config.yaml.
+export DYNGLANCE_INGRESS_PORT=8099
+DYNGLANCE_SETTINGS_EDITORS=$(jq -r '.settings_editors // [] | map(select(type == "string")) | join("\n")' "${DATA_DIR}/options.json")
+export DYNGLANCE_SETTINGS_EDITORS
+
 bashio::log.info "Starting DynGlance..."
 exec /usr/bin/dynglance --config "${CONFIG_FILE}"

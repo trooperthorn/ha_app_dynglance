@@ -25,7 +25,7 @@ import (
 )
 
 var (
-	pageTemplate        = mustParseTemplate("page.html", "document.html", "footer.html")
+	pageTemplate        = mustParseTemplate("page.html", "document.html", "footer.html", "config-problem.html")
 	pageContentTemplate = mustParseTemplate("page-content.html")
 )
 
@@ -84,6 +84,10 @@ type application struct {
 	ConfigPath               string
 	ConfigUploadEnabled      bool
 	configUploadPasswordHash []byte
+
+	// Set by serveApp; see settings.go.
+	ingress      ingressSettings
+	configStatus *configLoadStatus
 }
 
 func newApplication(c *config) (*application, error) {
@@ -613,6 +617,10 @@ type templateData struct {
 	AuthUser        *authenticatedUser
 	AccessiblePages []*page
 	OIDCError       string
+
+	// Set only for HA users on settings_editors, on the Ingress port.
+	SettingsEditor *settingsEditor
+	ConfigStatus   configStatusView
 }
 
 func (a *application) populateTemplateRequestData(data *templateRequestData, r *http.Request) {
@@ -657,6 +665,9 @@ func (a *application) handlePageRequest(w http.ResponseWriter, r *http.Request) 
 		AccessiblePages: a.getAccessiblePages(user),
 	}
 	a.populateTemplateRequestData(&data.Request, r)
+	if data.SettingsEditor = a.settingsEditorFor(r); data.SettingsEditor != nil {
+		data.ConfigStatus = a.configStatus.view()
+	}
 
 	var responseBytes bytes.Buffer
 	err := pageTemplate.Execute(&responseBytes, data)
@@ -1250,7 +1261,21 @@ func (a *application) server() (func() error, func() error) {
 		IdleTimeout:       120 * time.Second,
 	}
 
+	var ingressServer *http.Server
+	if a.ingress.port > 0 {
+		ingressServer = a.ingressServer(mux)
+	}
+
 	start := func() error {
+		if ingressServer != nil {
+			slog.Info("Starting Ingress server", "port", a.ingress.port, "settings_editors", len(a.ingress.editors))
+			go func() {
+				if err := ingressServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+					slog.Error("Ingress server stopped", "port", a.ingress.port, "error", err)
+				}
+			}()
+		}
+
 		slog.Info("Starting server", "host", a.Config.Server.Host, "port", a.Config.Server.Port, "base_url", a.Config.Server.BaseURL, "assets_path", absAssetsPath)
 
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -1269,6 +1294,11 @@ func (a *application) server() (func() error, func() error) {
 
 	stop := func() error {
 		cancelCtx()
+		if ingressServer != nil {
+			if err := ingressServer.Close(); err != nil {
+				slog.Error("Error while stopping the Ingress server", "error", err)
+			}
+		}
 		return server.Close()
 	}
 
