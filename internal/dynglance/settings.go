@@ -258,6 +258,7 @@ func (a *application) ingressServer(dashboardMux http.Handler) *http.Server {
 	mux.HandleFunc("GET /api/settings/builder", a.requireSettingsEditor(a.handleSettingsBuilderGet))
 	mux.HandleFunc("POST /api/settings/builder", a.requireSettingsEditor(a.handleSettingsBuilderSave))
 	mux.HandleFunc("POST /api/settings/builder/check", a.requireSettingsEditor(a.handleSettingsBuilderCheck))
+	mux.HandleFunc("POST /api/settings/builder/test", a.requireSettingsEditor(a.handleSettingsWidgetTest))
 	mux.HandleFunc("POST /api/settings/builder/recipe", a.requireSettingsEditor(a.handleSettingsBuilderRecipe))
 	mux.Handle("/", dashboardMux)
 

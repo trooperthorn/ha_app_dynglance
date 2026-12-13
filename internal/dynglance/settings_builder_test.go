@@ -235,7 +235,7 @@ func TestBuilderReadsOnlyShapesItCanKeep(t *testing.T) {
 	}
 	for name, text := range map[string]string{
 		"anchors":     "pages:\n  - &p\n    name: A\n  - *p\n",
-		"other key":   "theme: {}\n",
+		"other key":   "server: {}\n",
 		"page scalar": "pages:\n  - just text\n",
 		"bad columns": "pages:\n  - name: A\n    columns: 3\n",
 		"bad yaml":    "pages: [\n",

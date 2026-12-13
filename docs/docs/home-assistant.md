@@ -217,7 +217,7 @@ the equivalent is mounting the folder yourself, e.g.
 
 ### The add-on's three mapped directories
 
-- `addon_config` → `/config`, read-write: where `dynglance.yml`, custom
+- `app_config` → `/config`, read-write: where `dynglance.yml`, custom
   CSS/assets and themes live. Editable from the Studio Code Server or File
   editor add-ons. See section 9 for serving files from it.
 - `share` → `/share`, read-only: only useful if a widget needs to read files
@@ -431,17 +431,49 @@ to 8099.
 `ui/pages.yml` next to `dynglance.yml` (`/addon_configs/<slug>/ui/pages.yml`
 in the File editor). It never writes `dynglance.yml` or your included
 files: the pages table marks those pages "read-only here". The file holds
-only a `pages:` list, in the same format as in `dynglance.yml`, and its
-pages come after yours in the navigation. It is read whenever it exists;
-no `$include` line is needed.
+a `pages:` list and, optionally, `theme:` and `branding:`, all in the same
+format as in `dynglance.yml`. Its pages come after yours in the navigation.
+An option that `dynglance.yml` sets under `theme:` or `branding:` wins over
+the same option here, so your hand-written file always has the last word.
+It is read whenever it exists; no `$include` line is needed.
 
 **Page builder.** The builder edits the same file with forms. Pick a page
 from the list (or **Add page**), set its options, then add columns and
-widgets. Each widget has **Edit**, arrows to move it up, down or to the next
-column, and a remove button; columns move left and right. **Edit** opens
+widgets. Drag a widget to move it within its column or to another one; a
+line shows where it will go. Each widget also has **Edit**, arrows to move
+it up, down or to the next column (for keyboards and touch screens, where
+dragging doesn't work), and a remove button; columns move left and right. **Edit** opens
 the widget's options: its own first, then "Options every widget has"
 (title, cache, collapsible and so on). Leave an option empty to use the
 widget's default.
+
+**Test** in the widget's editor runs one update of the widget as it is in
+the form, from the app itself, and shows how long it took and the error if
+it failed, with the HTTP status when the error has one. Nothing is saved.
+It's the way to check that the app can reach a service when you can't open
+a shell in its container. Secrets and passwords from the widget's options,
+user names and passwords in URLs, and query parameters that look like keys
+are replaced with `[redacted]` in the error. "Worked" means the widget
+updated without an error: a widget that shows whatever the service sends
+back, such as `custom-api`, reports a 401 with an empty answer as worked.
+
+**Theme and branding.** Under the pages, **Theme and branding** has the
+theme's colors and options and the branding options (logo, app name,
+footer and so on), saved by the same **Save**. **auto-light** and
+**auto-dark** pick the presets used while the visitor's device is in light
+or dark mode: the presets in your config, plus `default`. Leave both empty
+to keep one theme for everyone. Options your `dynglance.yml` already sets
+are listed above the form; changing them in the form has no effect until
+you remove them from `dynglance.yml`.
+
+**Moving a page you wrote by hand.** **Copy a page from your config**
+puts a copy of one of your hand-written pages into the builder, with its
+options as written, so `${secret:...}` and `${env:...}` stay references.
+Settings never changes your own files, so moving it takes two steps: save
+the copy here, then delete the page from your config. Until you do, both
+show, and the copy is served at a numbered address such as `/home-2`. Pages
+that use YAML anchors or aliases aren't offered, because the builder can't
+keep them as they are.
 
 **Ready-made widgets.** Each column has **Add a ready-made widget**, a list
 of 24 `custom-api` recipes from
