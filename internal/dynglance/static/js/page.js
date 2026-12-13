@@ -244,6 +244,7 @@ function setupSearchBoxes() {
 
             lastQuery = query;
             inputElement.value = "";
+            changeCurrentBang(null);
         };
 
         const handleKeyDown = (event) => {
