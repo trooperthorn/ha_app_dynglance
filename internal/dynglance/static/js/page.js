@@ -1622,6 +1622,44 @@ function initDesktopNavigationAutoshow() {
     }
 }
 
+// Something under the finger that scrolls sideways, or takes text, keeps the swipe for itself.
+function swipeBelongsToElement(target) {
+    if (target.closest('input, textarea, select, [contenteditable], .mobile-navigation, .popover-container')) return true;
+    for (let el = target; el && el !== document.body; el = el.parentElement) {
+        const overflowX = getComputedStyle(el).overflowX;
+        if ((overflowX === 'auto' || overflowX === 'scroll') && el.scrollWidth > el.clientWidth) return true;
+    }
+    return false;
+}
+
+// In the one-column layout, a sideways swipe shows the next or previous column. It stops at the ends.
+function setupColumnSwipe() {
+    const columns = document.querySelectorAll('.mobile-navigation-input');
+    if (columns.length < 2) return;
+
+    let start = null;
+    document.addEventListener('touchstart', event => {
+        const touch = event.touches[0];
+        start = event.touches.length === 1
+            && document.documentElement.classList.contains('mobile-layout')
+            && !swipeBelongsToElement(event.target)
+            ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+    }, { passive: true });
+
+    document.addEventListener('touchend', event => {
+        if (!start) return;
+        const touch = event.changedTouches[0];
+        const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+        const quick = Date.now() - start.time < 800;
+        start = null;
+        if (!quick || Math.abs(dx) < 60 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+
+        const current = Array.from(columns).findIndex(input => input.checked);
+        const next = columns[current + (dx < 0 ? 1 : -1)];
+        if (next) next.click();
+    }, { passive: true });
+}
+
 async function setupPage() {
     initDesktopNavigationAutoshow();
 
@@ -1674,6 +1712,7 @@ async function setupPage() {
         setupQuickLaunch();
         setupCarousels();
         setupKeybinds();
+        setupColumnSwipe();
         setupSearchBoxes();
         setupCollapsibleLists();
         setupCollapsibleGrids();

@@ -729,3 +729,11 @@ Third of the three Settings PRs.
 - **Rejected.** Waiting up to 2 seconds for outdated widgets, then serving the last HTML (the first version of this change): a slow widget still delayed the page by that much, and a widget that had never rendered still held up the first load after a restart, up to 25 seconds. Pushing late results only over live updates: pages without dynamic updates would show old data until their next poll.
 - **Limits.** The page builds up in stages after a restart. A search widget inside a group that arrives as a placeholder isn't wired up until the page reloads, because its setup runs once per page.
 - **Side effects.** Quick launch skips a widget that is busy updating instead of waiting, so its links can be missing for that moment; the list is rebuilt on every open. The live-update loop leaves a busy widget for its next tick.
+
+## 2026-12-13: The one-column layout depends on the page's columns
+
+`config.go` (`MobileLayoutMaxWidth`), `templates/page.html`, `static/css/mobile.css`, `page.js` (`setupColumnSwipe`); how it works is in `docs/design.md` ("One-column (mobile) layout").
+
+- **Problem.** Every page switched to the phone layout at 1190px, whatever its columns. Inside the HA sidebar on a laptop, and on landscape tablets, a page that fits got one column at a time (Glance #645). Columns could only be changed with the bottom bar's dots (Glance #128, #695), and a phone always opened on the first full column.
+- **Change.** The switch happens when a full column would get narrower than 400px, never above 1190px (so no page becomes one-column where it wasn't) and never below 768px (phones in landscape stay one-column). A sideways swipe moves between columns and stops at the ends. The page option `mobile-start-column` picks the column a phone opens on.
+- **Rejected.** One media query per column layout: the whole of `mobile.css` five times. Wrapping around from the last column to the first, as Glance PR #684 does: at the ends a swipe would jump instead of stopping.

@@ -138,10 +138,27 @@ type page struct {
 	} `yaml:"columns"`
 	AllowedUsers       []string `yaml:"allowed-users"`
 	AllowedGroups      []string `yaml:"allowed-groups"`
+	MobileStartColumn  *int     `yaml:"mobile-start-column"`
 	PrimaryColumnIndex int8     `yaml:"-"`
 
 	// ManagedBySettings marks pages that came from ui/pages.yml.
 	ManagedBySettings bool `yaml:"-"`
+}
+
+// MobileLayoutMaxWidth is the widest viewport, in CSS pixels, that shows the page one column at a
+// time: narrower than this, a full column would get less than 400px. It stays within 768px (tablet
+// portrait) and 1190px (the breakpoint every page used before); see docs/design.md.
+func (p *page) MobileLayoutMaxWidth() int {
+	const padding, gap, small, minFull = 15, 23, 300, 400
+	width := 2*padding + gap*(len(p.Columns)-1)
+	for _, column := range p.Columns {
+		if column.Size == "small" {
+			width += small
+		} else {
+			width += minFull
+		}
+	}
+	return min(max(width, 768), 1190)
 }
 
 func (p *page) DynamicUpdatesEnabled() bool {
@@ -990,6 +1007,10 @@ func isConfigStateValid(config *config) error {
 			}
 
 			columnSizesCount[page.Columns[j].Size]++
+		}
+
+		if page.MobileStartColumn != nil && (*page.MobileStartColumn < 1 || *page.MobileStartColumn > len(page.Columns)) {
+			return fmt.Errorf("page %d: mobile-start-column must be a column number from 1 to %d", i+1, len(page.Columns))
 		}
 
 		full := columnSizesCount["full"]

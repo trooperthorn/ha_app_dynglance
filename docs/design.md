@@ -56,6 +56,22 @@ a slow widget holds up only itself.
   outbound connection that never trips its own timeout can't hold its slot,
   and with it that widget's requests, forever.
 
+## One-column (mobile) layout
+
+`templates/page.html`, `static/css/mobile.css`, `page.MobileLayoutMaxWidth`
+in `config.go`. The one-column layout (header hidden, bottom bar, one column
+at a time) applies while `<html>` has the `mobile-layout` class. A small
+inline script in the page head sets that class before paint, and again on
+resize, when the viewport is no wider than the page's own width. Media
+queries can't depend on the page, so the rules that used to sit in
+`@media (max-width: 1190px)` are prefixed with `:where(html.mobile-layout)`;
+`:where` adds no specificity, so the cascade is the same as it was.
+
+The width is two 15px paddings, a 23px gap between columns, 300px for each
+small column and 400px for each full column, clamped to 768 to 1190px.
+Swiping between columns is `setupColumnSwipe` in `page.js`; a swipe that
+starts on something that scrolls sideways, or on a form field, is left to it.
+
 ## Ingress base URL resolution
 
 `internal/dynglance/dynglance.go`, `effectiveBaseURL`: the effective base
