@@ -33,7 +33,7 @@ backup_exclude:
 
 # See "The add-on's three mapped directories" in docs/docs/home-assistant.md.
 map:
-  - addon_config:rw
+  - app_config:rw
   - share:ro
   - homeassistant_config:ro
 
