@@ -7,16 +7,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"golang.org/x/text/language"
-	"golang.org/x/text/message"
 )
-
-var intl = message.NewPrinter(language.English)
 
 var globalTemplateFunctions = template.FuncMap{
 	"formatApproxNumber": formatApproxNumber,
-	"formatNumber":       intl.Sprint,
+	"formatNumber":       formatLocalNumber,
 	"containsStr": func(str, substr string) bool {
 		return strings.Contains(str, substr)
 	},
@@ -50,10 +45,10 @@ var globalTemplateFunctions = template.FuncMap{
 		return int(math.Abs(float64(i)))
 	},
 	"formatPrice": func(price float64) string {
-		return intl.Sprintf("%.2f", price)
+		return formatLocalNumberf("%.2f", price)
 	},
 	"formatPriceWithPrecision": func(precision int, price float64) string {
-		return intl.Sprintf("%."+strconv.Itoa(precision)+"f", price)
+		return formatLocalNumberf("%."+strconv.Itoa(precision)+"f", price)
 	},
 	"dynamicRelativeTimeAttrs": dynamicRelativeTimeAttrs,
 	"formatServerMegabytes": func(mb uint64) template.HTML {

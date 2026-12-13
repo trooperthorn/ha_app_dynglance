@@ -217,7 +217,7 @@ the equivalent is mounting the folder yourself, e.g.
 
 ### The add-on's three mapped directories
 
-- `addon_config` → `/config`, read-write: where `dynglance.yml`, custom
+- `app_config` → `/config`, read-write: where `dynglance.yml`, custom
   CSS/assets and themes live. Editable from the Studio Code Server or File
   editor add-ons. See section 9 for serving files from it.
 - `share` → `/share`, read-only: only useful if a widget needs to read files

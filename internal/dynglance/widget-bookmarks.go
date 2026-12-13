@@ -1,19 +1,26 @@
 package dynglance
 
 import (
+	"errors"
 	"html/template"
 )
 
-var bookmarksWidgetTemplate = mustParseTemplate("bookmarks.html", "widget-base.html")
+var (
+	bookmarksWidgetTemplate     = mustParseTemplate("bookmarks.html", "widget-base.html")
+	bookmarksGridWidgetTemplate = mustParseTemplate("bookmarks-grid.html", "widget-base.html")
+)
 
 type bookmarksWidget struct {
-	widgetBase `yaml:",inline"`
-	cachedHTML template.HTML `yaml:"-"`
-	Frameless  bool          `yaml:"frameless"`
-	Groups     []struct {
+	widgetBase    `yaml:",inline"`
+	cachedHTML    template.HTML `yaml:"-"`
+	Frameless     bool          `yaml:"frameless"`
+	Style         string        `yaml:"style"`
+	AutoIcons     bool          `yaml:"auto-icons"`
+	defaultTarget string
+	Groups        []struct {
 		Title     string         `yaml:"title"`
 		Color     *hslColorField `yaml:"color"`
-		SameTab   bool           `yaml:"same-tab"`
+		SameTab   *bool          `yaml:"same-tab"`
 		HideArrow bool           `yaml:"hide-arrow"`
 		Target    string         `yaml:"target"`
 		Links     []struct {
@@ -31,18 +38,32 @@ type bookmarksWidget struct {
 	} `yaml:"groups"`
 }
 
+func (widget *bookmarksWidget) setDefaultLinkTarget(target string) {
+	widget.defaultTarget = target
+}
+
 func (widget *bookmarksWidget) initialize() error {
 	widget.withTitle("Bookmarks").withError(nil)
+
+	switch widget.Style {
+	case "":
+	case "grid":
+		if len(widget.Groups) != 1 {
+			return errors.New("grid style can only be used with exactly one group")
+		}
+	default:
+		return errors.New("style must be grid or left out")
+	}
 
 	for g := range widget.Groups {
 		group := &widget.Groups[g]
 		for l := range group.Links {
 			link := &group.Links[l]
-			if link.SameTabRaw == nil {
-				link.SameTab = group.SameTab
-			} else {
-				link.SameTab = *link.SameTabRaw
+			sameTab := link.SameTabRaw
+			if sameTab == nil {
+				sameTab = group.SameTab
 			}
+			link.SameTab = sameTab != nil && *sameTab
 
 			if link.HideArrowRaw == nil {
 				link.HideArrow = group.HideArrow
@@ -54,11 +75,7 @@ func (widget *bookmarksWidget) initialize() error {
 				if group.Target != "" {
 					link.Target = group.Target
 				} else {
-					if link.SameTab {
-						link.Target = ""
-					} else {
-						link.Target = "_blank"
-					}
+					link.Target = linkTargetFor(sameTab, widget.defaultTarget)
 				}
 			}
 		}
@@ -70,12 +87,20 @@ func (widget *bookmarksWidget) initialize() error {
 func (widget *bookmarksWidget) setProviders(providers *widgetProviders) {
 	widget.widgetBase.setProviders(providers)
 	widget.cacheIcons()
-	widget.cachedHTML = widget.renderTemplate(widget, bookmarksWidgetTemplate)
+	widget.cacheAutoIcons(providers.imageCache)
+	widget.cachedHTML = widget.renderTemplate(widget, widget.template())
+}
+
+func (widget *bookmarksWidget) template() *template.Template {
+	if widget.Style == "grid" {
+		return bookmarksGridWidgetTemplate
+	}
+	return bookmarksWidgetTemplate
 }
 
 func (widget *bookmarksWidget) Render() template.HTML {
 	if widget.cachedHTML == "" {
-		widget.cachedHTML = widget.renderTemplate(widget, bookmarksWidgetTemplate)
+		widget.cachedHTML = widget.renderTemplate(widget, widget.template())
 	}
 
 	return widget.cachedHTML
