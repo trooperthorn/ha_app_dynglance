@@ -283,13 +283,38 @@ function renderEditor() {
     editor.hidden = false;
     const type = scalarOf(target.fields, "type");
     const schema = state.schemas.widgets[type];
+    const result = el("pre", { class: "settings-result", role: "status", "aria-live": "polite" });
     editor.append(el("div", { class: "builder-column-header" },
         el("strong", {}, `Column ${state.editing.column + 1}, widget ${state.editing.widget + 1}: ${type}`),
+        el("button", { type: "button", title: "Run one update of this widget as it is in the form, without saving", onclick: () => testWidget(target, result) }, "Test"),
         el("button", { type: "button", onclick: () => { state.editing = null; render(); } }, "Close")));
+    editor.append(result);
     if (!schema) {
         editor.append(el("p", { class: "settings-result-error" }, `Unknown widget type "${type}". Its options are shown as they are.`));
     }
     renderFields(editor, target.fields, schema || [], ["type"]);
+}
+
+// Runs one update of the widget on the server and shows the outcome; nothing is saved.
+async function testWidget(widget, result) {
+    result.classList.remove("settings-result-error");
+    result.textContent = "Testing...";
+    try {
+        const data = await request("builder/test", { widget });
+        const took = data.latencyMs >= 1000 ? `${(data.latencyMs / 1000).toFixed(1)} s` : data.latencyMs < 1 ? "under 1 ms" : `${data.latencyMs} ms`;
+        if (data.ok) {
+            result.textContent = `Worked, in ${took}.`;
+        } else {
+            const status = data.status ? ` (HTTP ${data.status})` : "";
+            result.textContent = data.latencyMs !== undefined && data.latencyMs > 0
+                ? `Failed after ${took}${status}:\n${data.error}`
+                : `Failed${status}:\n${data.error}`;
+            result.classList.add("settings-result-error");
+        }
+    } catch (e) {
+        result.textContent = `Could not reach the app: ${e.message}`;
+        result.classList.add("settings-result-error");
+    }
 }
 
 async function request(path, body) {

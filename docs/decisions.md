@@ -760,3 +760,13 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: A Test button for widgets in the page builder
+
+`internal/dynglance/settings_widget_check.go`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, page builder).
+
+- **Change.** `POST /api/settings/builder/test` (Settings editors only, like the rest of `/api/settings/`) takes the widget from the form, builds a one-widget config the way Save would (so `${secret:...}` resolves), runs one `update` with a 20 second limit, and returns OK or the error, the time taken and an HTTP status parsed from the error text.
+- **Why from the server.** HAOS users can't `docker exec` into the app to test reachability, and the browser's view of the network isn't the app's.
+- **Status from the error.** Widgets use many HTTP clients and several ignore the update's context, so there's no single place to record the response status. The two wordings the code uses (`status code 401`, `401 Unauthorized`) are parsed instead. Some widgets, such as `custom-api`, don't treat every non-2xx answer as an error, so those report "worked".
+- **Redaction.** On top of the existing secret query parameter redaction: the resolved values of every `${...}` in the widget's options and URL user info. Response bodies quoted in errors can echo a token, which the first rule catches when the token came from a reference.
+- **Scope.** Nothing is saved or registered; the widget gets fresh providers and is dropped after the request. Each test is logged with the editor's name, type, result and time.

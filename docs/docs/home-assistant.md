@@ -443,6 +443,16 @@ the widget's options: its own first, then "Options every widget has"
 (title, cache, collapsible and so on). Leave an option empty to use the
 widget's default.
 
+**Test** in the widget's editor runs one update of the widget as it is in
+the form, from the app itself, and shows how long it took and the error if
+it failed, with the HTTP status when the error has one. Nothing is saved.
+It's the way to check that the app can reach a service when you can't open
+a shell in its container. Secrets and passwords from the widget's options,
+user names and passwords in URLs, and query parameters that look like keys
+are replaced with `[redacted]` in the error. "Worked" means the widget
+updated without an error: a widget that shows whatever the service sends
+back, such as `custom-api`, reports a 401 with an empty answer as worked.
+
 **Ready-made pages.** **Add a ready-made page** inserts a page to start
 from. Like **Add page**, nothing is written until you save, and **Check**
 and **Save** test it like any other page.
