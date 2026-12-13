@@ -34,11 +34,39 @@ func fetchTestFeed(t *testing.T, channelLink string, request rssFeedRequest) (rs
 	return items[0], srv.URL
 }
 
+func TestRSSRelativeURLsWithRootChannelLink(t *testing.T) {
+	item, origin := fetchTestFeed(t, "<link>/</link>", rssFeedRequest{})
+
+	if item.Link != origin+"/post/1" {
+		t.Errorf("Link = %q, want %q", item.Link, origin+"/post/1")
+	}
+	if item.ChannelURL != origin {
+		t.Errorf("ChannelURL = %q, want %q", item.ChannelURL, origin)
+	}
+	if item.ImageURL != origin+"/img/1.png" {
+		t.Errorf("ImageURL = %q, want %q", item.ImageURL, origin+"/img/1.png")
+	}
+}
+
+func TestRSSChannelURLFallsBackToFeedOrigin(t *testing.T) {
+	item, origin := fetchTestFeed(t, "", rssFeedRequest{})
+
+	if item.ChannelURL != origin {
+		t.Errorf("ChannelURL = %q, want %q", item.ChannelURL, origin)
+	}
+	if item.ImageURL != origin+"/img/1.png" {
+		t.Errorf("ImageURL = %q, want %q", item.ImageURL, origin+"/img/1.png")
+	}
+}
+
 func TestRSSRelativeThumbnailUsesChannelLink(t *testing.T) {
 	item, _ := fetchTestFeed(t, "<link>https://example.com/</link>", rssFeedRequest{})
 
 	if item.ImageURL != "https://example.com/img/1.png" {
 		t.Errorf("ImageURL = %q, want %q", item.ImageURL, "https://example.com/img/1.png")
+	}
+	if item.ChannelURL != "https://example.com" {
+		t.Errorf("ChannelURL = %q, want %q", item.ChannelURL, "https://example.com")
 	}
 }
 
