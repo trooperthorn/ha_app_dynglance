@@ -1,0 +1,27 @@
+.settings-bounds {
+    max-width: 760px;
+    width: 100%;
+    padding: 0 2rem;
+}
+
+.settings-section + .settings-section {
+    margin-top: 3rem;
+}
+
+.settings-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.settings-table th,
+.settings-table td {
+    text-align: left;
+    padding: 0.6rem 1rem 0.6rem 0;
+    border-bottom: 1px solid var(--color-separator);
+    vertical-align: top;
+}
+
+.settings-table th {
+    color: var(--color-text-subdue);
+    font-weight: normal;
+}

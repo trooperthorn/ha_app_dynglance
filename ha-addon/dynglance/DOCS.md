@@ -133,6 +133,17 @@ secrets:
 See [docs/docs/home-assistant.md](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#8-secrets-from-the-configuration-tab)
 for more.
 
+### Settings
+
+**Settings editors** is a list of Home Assistant usernames (login names, not
+display names). Those users get a **Settings** page when they open DynGlance
+from the sidebar; it shows the configuration's state, and a banner on the
+dashboard when a change to `dynglance.yml` failed to load. Empty, the
+default, turns Settings off. A configuration that is broken at startup no
+longer stops the add-on: the sidebar says it can't load, and shows the
+error to editors, until the file is fixed. See
+[docs/docs/home-assistant.md](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#10-settings-for-chosen-home-assistant-users).
+
 ### Authentication
 
 If you add an `auth:` section to `dynglance.yml`, you need a secret key. Since
@@ -182,11 +193,11 @@ host-wide disk stats too.
 
 ### Networking / Ingress
 
-The add-on listens on port 8080 and is exposed both through Home Assistant
-Ingress (no extra port needed) and, optionally, directly on port 8080 if you
-want to reach it without going through Home Assistant (e.g. from another
-service on your network). If you don't need direct access, you can disable
-the port mapping in the add-on's **Network** tab.
+Home Assistant Ingress (the sidebar) reaches the add-on on port 8099 inside
+the container, which only accepts the Supervisor and needs no setup. Port
+8080 is for direct access without going through Home Assistant (e.g. from
+another service on your network). If you don't need direct access, you can
+disable the port mapping in the add-on's **Network** tab.
 
 Out of the box, the direct port only answers to IP addresses, names without a
 dot (such as `homeassistant`) and names ending in `.local`, `.lan`,

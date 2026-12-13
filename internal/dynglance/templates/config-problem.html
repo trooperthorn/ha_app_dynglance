@@ -1,0 +1,11 @@
+{{- define "config-problem" }}
+{{- if .ConfigStatus.HasFailure }}
+<div class="config-problem-banner" role="alert">
+    <strong class="color-highlight">The configuration change at {{ .ConfigStatus.FailedAtText }} wasn't applied.</strong>
+    <pre>{{ .ConfigStatus.Failure }}</pre>
+    {{- if .ConfigStatus.LoadedAtText }}
+    <span class="color-subdue">Still showing the configuration loaded at {{ .ConfigStatus.LoadedAtText }}.</span>
+    {{- end }}
+</div>
+{{- end }}
+{{- end }}

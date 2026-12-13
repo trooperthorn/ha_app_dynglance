@@ -24,3 +24,6 @@ configuration:
       value:
         name: "Value"
         description: "A single line."
+  settings_editors:
+    name: "Settings editors"
+    description: "Home Assistant usernames (the login name, not the display name) that see Settings when they open DynGlance from the sidebar. Leave empty to turn Settings off. Changes apply when the app restarts."

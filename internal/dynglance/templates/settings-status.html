@@ -1,0 +1,48 @@
+{{- template "document.html" . }}
+
+{{- define "document-title" }}Settings{{ end }}
+
+{{- define "document-head-after" }}
+<link rel="stylesheet" href='{{ .App.StaticAssetPath .Request.BaseURL "css/settings.css" }}'>
+{{- end }}
+
+{{- define "document-body" }}
+<div class="flex flex-column body-content">
+    <div class="flex grow justify-center" style="padding: 3rem 1rem">
+        <main class="grow settings-bounds">
+            <h1 class="size-h2 color-highlight">Settings</h1>
+            <p class="color-paragraph margin-top-10">
+                Signed in through Home Assistant as {{ if .SettingsEditor.DisplayName }}{{ .SettingsEditor.DisplayName }} ({{ .SettingsEditor.Name }}){{ else }}{{ .SettingsEditor.Name }}{{ end }}.
+                <a class="color-primary" href="{{ .Request.BaseURL }}/">Back to the dashboard</a>
+            </p>
+
+            {{ template "config-problem" . }}
+
+            <section class="settings-section margin-top-20">
+                <h2 class="size-h3 color-highlight margin-bottom-10">Configuration</h2>
+                <table class="settings-table">
+                    <tr><th scope="row">File</th><td><code>{{ .App.ConfigPath }}</code></td></tr>
+                    <tr><th scope="row">Loaded</th><td>{{ .ConfigStatus.LoadedAtText }}</td></tr>
+                    <tr><th scope="row">Version</th><td>{{ .App.Version }}</td></tr>
+                </table>
+                <p class="color-subdue margin-top-10">The app reloads the configuration by itself when you save the file, for example with the File editor app.</p>
+            </section>
+
+            <section class="settings-section">
+                <h2 class="size-h3 color-highlight margin-bottom-10">Pages</h2>
+                <table class="settings-table">
+                    <tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Columns</th></tr>
+                    {{- range .App.Config.Pages }}
+                    <tr>
+                        <td>{{ .Title }}</td>
+                        <td><a class="color-primary" href="{{ $.Request.BaseURL }}/{{ .Slug }}">/{{ .Slug }}</a></td>
+                        <td>{{ len .Columns }}</td>
+                    </tr>
+                    {{- end }}
+                </table>
+            </section>
+        </main>
+    </div>
+    {{ template "footer.html" . }}
+</div>
+{{- end }}
