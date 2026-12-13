@@ -466,6 +466,15 @@ to keep one theme for everyone. Options your `dynglance.yml` already sets
 are listed above the form; changing them in the form has no effect until
 you remove them from `dynglance.yml`.
 
+**Moving a page you wrote by hand.** **Copy a page from your config**
+puts a copy of one of your hand-written pages into the builder, with its
+options as written, so `${secret:...}` and `${env:...}` stay references.
+Settings never changes your own files, so moving it takes two steps: save
+the copy here, then delete the page from your config. Until you do, both
+show, and the copy is served at a numbered address such as `/home-2`. Pages
+that use YAML anchors or aliases aren't offered, because the builder can't
+keep them as they are.
+
 **Ready-made pages.** **Add a ready-made page** inserts a page to start
 from. Like **Add page**, nothing is written until you save, and **Check**
 and **Save** test it like any other page.

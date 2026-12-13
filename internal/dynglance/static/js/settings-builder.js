@@ -12,6 +12,7 @@ const state = {
     schemas: null,
     secrets: [],
     readyPages: [],
+    copyablePages: [],
     page: 0,
     editing: null, // {column, widget}
     dirty: false,
@@ -416,6 +417,10 @@ async function load() {
     state.schemas = data.schemas;
     state.secrets = data.secrets;
     state.readyPages = data.readyPages || [];
+    state.copyablePages = data.copyablePages || [];
+    $("builder-copy-add").replaceChildren(el("option", { value: "" }, "Copy a page from your config..."),
+        ...state.copyablePages.map((page, i) => el("option", { value: i }, scalarOf(page.fields, "name") || `Page ${i + 1}`)));
+    $("builder-copy-add").hidden = state.copyablePages.length === 0;
     $("builder-ready-add").replaceChildren(el("option", { value: "" }, "Add a ready-made page..."),
         ...state.readyPages.map((ready, i) => el("option", { value: i, title: ready.description }, ready.name)));
     state.version = data.version;
@@ -491,6 +496,21 @@ $("builder-ready-add").addEventListener("change", (event) => {
     markDirty();
     render();
     show(`Added the ${name} page. ${ready.description} Then Check and Save.`);
+});
+
+// Copying keeps the page's name, since the point is to move it: Settings never edits the
+// hand-written config, so the user deletes the original there.
+$("builder-copy-add").addEventListener("change", (event) => {
+    const source = state.copyablePages[Number(event.target.value)];
+    event.target.value = "";
+    if (!source) return;
+    state.pages.push(structuredClone(source));
+    state.page = state.pages.length - 1;
+    state.editing = null;
+    markDirty();
+    render();
+    const name = scalarOf(source.fields, "name") || "the page";
+    show(`Copied ${name} from your config. To move it here, delete it from your config and Save here. Until you delete it, both show, and this copy gets a numbered address.`);
 });
 
 $("builder-page-up").addEventListener("click", () => { move(state.pages, state.page, state.page - 1); state.page = Math.max(0, state.page - 1); render(); });

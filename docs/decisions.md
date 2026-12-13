@@ -839,3 +839,11 @@ Third of the three Settings PRs.
 - **Status from the error.** Widgets use many HTTP clients and several ignore the update's context, so there's no single place to record the response status. The two wordings the code uses (`status code 401`, `401 Unauthorized`) are parsed instead. Some widgets, such as `custom-api`, don't treat every non-2xx answer as an error, so those report "worked".
 - **Redaction.** On top of the existing secret query parameter redaction: the resolved values of every `${...}` in the widget's options and URL user info. Response bodies quoted in errors can echo a token, which the first rule catches when the token came from a reference.
 - **Scope.** Nothing is saved or registered; the widget gets fresh providers and is dropped after the request. Each test is logged with the editor's name, type, result and time.
+
+## 2026-12-13: Moving hand-written pages into the page builder by copying
+
+`internal/dynglance/settings_builder.go` (`handWrittenPagesToBuilder`), `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, page builder).
+
+- **Change.** The builder response lists the hand-written config's pages (`copyablePages`), read from the raw text after includes so references stay unresolved. **Copy a page from your config** adds one to the builder; the user saves, then deletes the original.
+- **Why copy, not move.** Settings never writes the hand-written config (an earlier decision), so it can't remove the original. The duplicate slug that shows until then is already handled by the numbered-slug fallback, and the message after copying says so.
+- **Left out.** Pages using anchors or aliases, since the builder rejects those shapes, and pages whose shape the builder can't read. They stay hand-written.

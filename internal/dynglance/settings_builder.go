@@ -285,32 +285,67 @@ func uiFileToBuilder(raw []byte) (builderUIFile, error) {
 	}
 
 	for _, pageNode := range pagesNode.Content {
-		if pageNode.Kind != yaml.MappingNode {
-			return file, errBuilderShape
-		}
-		var page builderPage
-		page.Columns = []builderColumn{}
-		for i := 0; i+1 < len(pageNode.Content); i += 2 {
-			key, value := pageNode.Content[i], pageNode.Content[i+1]
-			if key.Value != "columns" {
-				page.Fields = append(page.Fields, builderField{K: key.Value, V: nodeToBuilderValue(value)})
-				continue
-			}
-			if value.Kind != yaml.SequenceNode {
-				return file, errBuilderShape
-			}
-			for _, columnNode := range value.Content {
-				column, err := columnToBuilder(columnNode)
-				if err != nil {
-					return file, err
-				}
-				page.Columns = append(page.Columns, column)
-			}
+		page, err := pageToBuilder(pageNode)
+		if err != nil {
+			return file, err
 		}
 		pages = append(pages, page)
 	}
 	file.Pages = pages
 	return file, nil
+}
+
+func pageToBuilder(pageNode *yaml.Node) (builderPage, error) {
+	page := builderPage{Columns: []builderColumn{}}
+	if pageNode.Kind != yaml.MappingNode {
+		return page, errBuilderShape
+	}
+	for i := 0; i+1 < len(pageNode.Content); i += 2 {
+		key, value := pageNode.Content[i], pageNode.Content[i+1]
+		if key.Value != "columns" {
+			page.Fields = append(page.Fields, builderField{K: key.Value, V: nodeToBuilderValue(value)})
+			continue
+		}
+		if value.Kind != yaml.SequenceNode {
+			return page, errBuilderShape
+		}
+		for _, columnNode := range value.Content {
+			column, err := columnToBuilder(columnNode)
+			if err != nil {
+				return page, err
+			}
+			page.Columns = append(page.Columns, column)
+		}
+	}
+	return page, nil
+}
+
+// handWrittenPagesToBuilder lists the pages of the hand-written config as the builder edits
+// them, from the raw text, so ${...} references stay references. Pages it can't keep as they
+// are, such as ones using YAML anchors, are left out.
+func handWrittenPagesToBuilder(mainPath string) ([]builderPage, error) {
+	pages := []builderPage{}
+	contents, _, _, err := recursiveParseYAMLIncludes(mainPath, nil, 0, os.ReadFile)
+	if err != nil {
+		return pages, err
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal(contents, &root); err != nil || root.Kind == 0 || root.Content[0].Kind != yaml.MappingNode {
+		return pages, err
+	}
+	pagesNode := yamlMappingValue(root.Content[0], "pages")
+	if pagesNode == nil || pagesNode.Kind != yaml.SequenceNode {
+		return pages, nil
+	}
+	for _, pageNode := range pagesNode.Content {
+		if usesAnchors(pageNode) {
+			continue
+		}
+		if page, err := pageToBuilder(pageNode); err == nil {
+			pages = append(pages, page)
+		}
+	}
+	return pages, nil
 }
 
 func columnToBuilder(n *yaml.Node) (builderColumn, error) {
@@ -591,6 +626,8 @@ type builderResponse struct {
 	Secrets  []string       `json:"secrets"`
 	// Pages the builder can insert; see settings_ready_pages.go.
 	ReadyPages []readyPage `json:"readyPages"`
+	// Pages of the hand-written config, for copying into ui/pages.yml.
+	CopyablePages []builderPage `json:"copyablePages"`
 
 	Theme    []builderField `json:"theme"`
 	Branding []builderField `json:"branding"`
@@ -686,6 +723,11 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 		MainTheme:    mainKeys["theme"],
 		MainBranding: mainKeys["branding"],
 		ThemePresets: a.themePresetNames(),
+	}
+	if copyable, err := handWrittenPagesToBuilder(a.ConfigPath); err != nil {
+		slog.Warn("Reading the hand-written pages for copying failed", "error", err)
+	} else {
+		response.CopyablePages = copyable
 	}
 	if file, err := uiFileToBuilder(raw); err != nil {
 		response.Problem = err.Error()
