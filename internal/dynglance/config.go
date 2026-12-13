@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -32,6 +33,9 @@ const (
 )
 
 type config struct {
+	// LinkTarget is the default for pages without their own `link-target`.
+	LinkTarget string `yaml:"link-target"`
+
 	Locale localeConfig `yaml:"locale"`
 	Server struct {
 		Host              string       `yaml:"host"`
@@ -132,15 +136,22 @@ type page struct {
 	CenterVertically       bool            `yaml:"center-vertically"`
 	HideFromNavigation     bool            `yaml:"hide-from-navigation"`
 	KeyBind                string          `yaml:"key-bind"`
+	PageBackground         string          `yaml:"page-background"`
+	GlobalBackground       *bool           `yaml:"global-background"`
+	PageBackgroundBlur     int             `yaml:"page-background-blur"`
+	PageBackgroundOpacity  *int            `yaml:"page-background-opacity"`
 	HeadWidgets            widgets         `yaml:"head-widgets"`
 	Columns                []struct {
 		Size    string  `yaml:"size"`
 		Widgets widgets `yaml:"widgets"`
 	} `yaml:"columns"`
-	AllowedUsers       []string `yaml:"allowed-users"`
-	AllowedGroups      []string `yaml:"allowed-groups"`
-	MobileStartColumn  *int     `yaml:"mobile-start-column"`
-	PrimaryColumnIndex int8     `yaml:"-"`
+	AllowedUsers      []string `yaml:"allowed-users"`
+	AllowedGroups     []string `yaml:"allowed-groups"`
+	MobileStartColumn *int     `yaml:"mobile-start-column"`
+	// LinkTarget is where bookmarks, monitor and docker-containers links open when they don't set
+	// same-tab or target themselves.
+	LinkTarget         string `yaml:"link-target"`
+	PrimaryColumnIndex int8   `yaml:"-"`
 
 	// ManagedBySettings marks pages that came from ui/pages.yml.
 	ManagedBySettings bool `yaml:"-"`
@@ -160,6 +171,23 @@ func (p *page) MobileLayoutMaxWidth() int {
 		}
 	}
 	return min(max(width, 768), 1190)
+}
+
+func (p *page) GlobalBackgroundEnabled() bool {
+	return p.GlobalBackground == nil || *p.GlobalBackground
+}
+
+// BackgroundOpacity is the page-background-opacity in percent, 100 when it isn't set.
+func (p *page) BackgroundOpacity() int {
+	if p.PageBackgroundOpacity == nil {
+		return 100
+	}
+	return *p.PageBackgroundOpacity
+}
+
+// BackgroundInset pulls a blurred background past the window's edges, so they don't fade in.
+func (p *page) BackgroundInset() int {
+	return -2 * p.PageBackgroundBlur
 }
 
 func (p *page) DynamicUpdatesEnabled() bool {
@@ -187,6 +215,15 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 		config.Pages[i].ManagedBySettings = true
 	}
 
+	// The Home Assistant app's Config Upload options, exported by run.sh. A config-upload:
+	// section in the file that sets anything takes precedence; see docs/docs/authentication.md.
+	if upload := &config.ConfigUpload; !upload.Enabled && upload.Password == "" && upload.PasswordHashString == "" {
+		upload.Enabled = os.Getenv("CONFIG_UPLOAD_ENABLED") == "true"
+		if upload.Enabled {
+			upload.Password = os.Getenv("CONFIG_UPLOAD_PASSWORD")
+		}
+	}
+
 	if err := isConfigStateValid(config); err != nil {
 		return nil, err
 	}
@@ -196,6 +233,16 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 	dynawidgetsCacheDir = config.Server.CacheDir
 
 	for p := range config.Pages {
+		linkTarget := cmp.Or(config.Pages[p].LinkTarget, config.LinkTarget)
+		for _, w := range config.Pages[p].HeadWidgets {
+			applyDefaultLinkTarget(w, linkTarget)
+		}
+		for _, column := range config.Pages[p].Columns {
+			for _, w := range column.Widgets {
+				applyDefaultLinkTarget(w, linkTarget)
+			}
+		}
+
 		for w := range config.Pages[p].HeadWidgets {
 			applyLocaleDefaults(config.Pages[p].HeadWidgets[w], config.Locale)
 			if err := config.Pages[p].HeadWidgets[w].initialize(); err != nil {
@@ -871,6 +918,14 @@ var reservedPageSlugs = []string{"login", "logout", "callback"}
 var warnPageSlugs = []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
 
 func isConfigStateValid(config *config) error {
+	if !validLinkTarget(config.LinkTarget) {
+		return fmt.Errorf("link-target must be one of _blank, _self, _top or _parent, got %q", config.LinkTarget)
+	}
+	for _, page := range config.Pages {
+		if !validLinkTarget(page.LinkTarget) {
+			return fmt.Errorf("page %q: link-target must be one of _blank, _self, _top or _parent, got %q", page.Title, page.LinkTarget)
+		}
+	}
 	if err := config.Locale.validate(); err != nil {
 		return err
 	}
@@ -1018,6 +1073,13 @@ func isConfigStateValid(config *config) error {
 
 		if page.MobileStartColumn != nil && (*page.MobileStartColumn < 1 || *page.MobileStartColumn > len(page.Columns)) {
 			return fmt.Errorf("page %d: mobile-start-column must be a column number from 1 to %d", i+1, len(page.Columns))
+		}
+
+		if page.PageBackgroundBlur < 0 || page.PageBackgroundBlur > 50 {
+			return fmt.Errorf("page %d: page-background-blur must be from 0 to 50, got %d", i+1, page.PageBackgroundBlur)
+		}
+		if o := page.PageBackgroundOpacity; o != nil && (*o < 0 || *o > 100) {
+			return fmt.Errorf("page %d: page-background-opacity must be from 0 to 100, got %d", i+1, *o)
 		}
 
 		full := columnSizesCount["full"]

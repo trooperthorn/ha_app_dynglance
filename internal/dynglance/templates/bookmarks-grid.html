@@ -1,0 +1,25 @@
+{{ template "widget-base.html" . }}
+
+{{ define "widget-content-classes" }}{{ if .Frameless }}widget-content-frameless{{ end }}{{ end }}
+
+{{ define "widget-content" }}
+{{- with index .Groups 0 }}
+<ul class="bookmarks-grid"{{ if .Color }} style="--bookmarks-group-color: {{ .Color.String | safeCSS }}"{{ end }}>
+{{- range .Links }}
+<li class="bookmarks-grid-item">
+    <a href="{{ .URL | safeURL }}" class="block" {{ if .Target }}target="{{ .Target }}"{{ end }} rel="noreferrer">
+        {{- if ne "" .Icon.URL }}
+        <div class="bookmarks-grid-icon">
+            <img class="{{ if .Icon.AutoInvert }}flat-icon{{ end }}" src="{{ .Icon.URL }}" alt="" loading="lazy">
+        </div>
+        {{- end }}
+        <p class="bookmarks-grid-title text-truncate color-highlight size-h4">{{ .Title }}</p>
+    </a>
+    {{- if .Description }}
+    <div class="margin-top-5 text-truncate-2-lines text-compact">{{ .Description }}</div>
+    {{- end }}
+</li>
+{{- end }}
+</ul>
+{{- end }}
+{{ end }}
