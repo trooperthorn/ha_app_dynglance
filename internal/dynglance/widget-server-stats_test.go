@@ -1,0 +1,45 @@
+package dynglance
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+func TestFetchRemoteServerInfoRejectsInvalidURL(t *testing.T) {
+	_, err := fetchRemoteServerInfo(&serverStatsRequest{
+		URL:     "http://bad host",
+		Token:   "secret",
+		Timeout: durationField(time.Second),
+	})
+	if err == nil {
+		t.Fatal("invalid server url was accepted")
+	}
+}
+
+func TestFetchRemoteServerInfoSendsHeaders(t *testing.T) {
+	var gotAccess, gotAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAccess = r.Header.Get("CF-Access-Client-Id")
+		gotAuth = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{"hostname":"remote"}`))
+	}))
+	defer server.Close()
+
+	info, err := fetchRemoteServerInfo(&serverStatsRequest{
+		URL:     server.URL,
+		Token:   "token",
+		Headers: map[string]string{"CF-Access-Client-Id": "id", "Authorization": "ignored"},
+		Timeout: durationField(time.Second),
+	})
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if info.Hostname != "remote" {
+		t.Fatalf("got hostname %q", info.Hostname)
+	}
+	if gotAccess != "id" || gotAuth != "Bearer token" {
+		t.Fatalf("got CF-Access-Client-Id %q Authorization %q", gotAccess, gotAuth)
+	}
+}

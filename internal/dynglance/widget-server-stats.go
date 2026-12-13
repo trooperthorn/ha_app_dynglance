@@ -102,6 +102,7 @@ type serverStatsRequest struct {
 	Type                       string              `yaml:"type"`
 	URL                        string              `yaml:"url"`
 	Token                      string              `yaml:"token"`
+	Headers                    map[string]string   `yaml:"headers"`
 	Timeout                    durationField       `yaml:"timeout"`
 	// Support for other agents
 	// Provider                   string              `yaml:"provider"`
@@ -132,7 +133,12 @@ func fetchRemoteServerInfo(infoReq *serverStatsRequest) (*sysinfo.SystemInfo, er
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(infoReq.Timeout))
 	defer cancel()
 
-	request, _ := http.NewRequestWithContext(ctx, "GET", infoReq.URL+"/api/sysinfo/all", nil)
+	request, err := http.NewRequestWithContext(ctx, "GET", infoReq.URL+"/api/sysinfo/all", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	setRequestHeaders(request, infoReq.Headers)
 	if infoReq.Token != "" {
 		request.Header.Set("Authorization", "Bearer "+infoReq.Token)
 	}

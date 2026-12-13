@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,6 +61,11 @@ func (widget *monitorWidget) initialize() error {
 		if req == nil || req.statusURL() == "" {
 			return fmt.Errorf("site %q: url is required", widget.Sites[i].Title)
 		}
+		if isTCPURL(req.statusURL()) {
+			if _, err := tcpCheckAddress(req.statusURL()); err != nil {
+				return fmt.Errorf("site %q: %w", widget.Sites[i].Title, err)
+			}
+		}
 		if req.Method == "" {
 			continue
 		}
@@ -110,8 +117,22 @@ func (widget *monitorWidget) update(ctx context.Context) {
 
 		if status.Error != nil && site.ErrorURL != "" {
 			site.URL = site.ErrorURL
+		} else if isTCPURL(site.DefaultURL) {
+			site.URL = ""
 		} else {
 			site.URL = site.DefaultURL
+		}
+
+		if isTCPURL(site.statusURL()) {
+			site.StatusStyle = "ok"
+			site.StatusLabel = "Open"
+			if status.Error != nil {
+				widget.HasFailing = true
+				site.StatusStyle = "error"
+				site.StatusLabel = monitorStatusLabel(status, "", nil)
+			}
+			site.StatusText = site.StatusLabel
+			continue
 		}
 
 		site.StatusText = statusCodeToText(status.Code, site.AltStatusCodes)
@@ -176,11 +197,12 @@ func monitorStatusLabel(status *siteStatus, statusText string, altStatusCodes []
 }
 
 type SiteStatusRequest struct {
-	DefaultURL    string        `yaml:"url"`
-	CheckURL      string        `yaml:"check-url"`
-	Method        string        `yaml:"method"`
-	AllowInsecure bool          `yaml:"allow-insecure"`
-	Timeout       durationField `yaml:"timeout"`
+	DefaultURL    string            `yaml:"url"`
+	CheckURL      string            `yaml:"check-url"`
+	Method        string            `yaml:"method"`
+	AllowInsecure bool              `yaml:"allow-insecure"`
+	Timeout       durationField     `yaml:"timeout"`
+	Headers       map[string]string `yaml:"headers"`
 	BasicAuth     struct {
 		Username string `yaml:"username"`
 		Password string `yaml:"password"`
@@ -202,6 +224,56 @@ func (statusRequest *SiteStatusRequest) statusURL() string {
 	return statusRequest.DefaultURL
 }
 
+func isTCPURL(rawURL string) bool {
+	return len(rawURL) >= 6 && strings.EqualFold(rawURL[:6], "tcp://")
+}
+
+func tcpCheckAddress(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", err
+	}
+
+	port, _ := strconv.Atoi(u.Port())
+	if u.Hostname() == "" || port < 1 || port > 65535 {
+		return "", fmt.Errorf("tcp url %q must be tcp://host:port", rawURL)
+	}
+
+	return u.Host, nil
+}
+
+func fetchTCPStatus(ctx context.Context, rawURL string) siteStatus {
+	address, err := tcpCheckAddress(rawURL)
+	if err != nil {
+		return siteStatus{Error: err}
+	}
+
+	var dialer net.Dialer
+	dialedAt := time.Now()
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	status := siteStatus{ResponseTime: time.Since(dialedAt)}
+
+	if err != nil {
+		status.TimedOut = errors.Is(err, context.DeadlineExceeded)
+		status.Error = err
+		return status
+	}
+
+	_ = conn.Close()
+	return status
+}
+
+// Go sends request.Host, not a Host entry in request.Header.
+func setRequestHeaders(request *http.Request, headers map[string]string) {
+	for key, value := range headers {
+		if strings.EqualFold(key, "Host") {
+			request.Host = value
+		} else {
+			request.Header.Set(key, value)
+		}
+	}
+}
+
 func fetchSiteStatusTask(statusRequest *SiteStatusRequest) (siteStatus, error) {
 	var url string
 	if statusRequest.CheckURL != "" {
@@ -214,6 +286,10 @@ func fetchSiteStatusTask(statusRequest *SiteStatusRequest) (siteStatus, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
+	if isTCPURL(url) {
+		return fetchTCPStatus(ctx, url), nil
+	}
+
 	method := statusRequest.Method
 	if method == "" {
 		method = http.MethodGet
@@ -225,6 +301,8 @@ func fetchSiteStatusTask(statusRequest *SiteStatusRequest) (siteStatus, error) {
 			Error: err,
 		}, nil
 	}
+
+	setRequestHeaders(request, statusRequest.Headers)
 
 	if statusRequest.BasicAuth.Username != "" || statusRequest.BasicAuth.Password != "" {
 		request.SetBasicAuth(statusRequest.BasicAuth.Username, statusRequest.BasicAuth.Password)
