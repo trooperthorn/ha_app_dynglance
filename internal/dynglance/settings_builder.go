@@ -481,6 +481,8 @@ type builderResponse struct {
 	Secrets  []string       `json:"secrets"`
 	// Pages the builder can insert; see settings_ready_pages.go.
 	ReadyPages []readyPage `json:"readyPages"`
+	// Widgets the builder can insert; see settings_recipes.go.
+	Recipes []widgetRecipe `json:"recipes"`
 }
 
 var formSchemas = sync.OnceValues(buildFormSchemas)
@@ -496,6 +498,12 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 	if err != nil {
 		slog.Error("Loading the ready-made pages failed", "error", err)
 		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not load the ready-made pages"})
+		return
+	}
+	recipes, err := widgetRecipes()
+	if err != nil {
+		slog.Error("Loading the widget recipes failed", "error", err)
+		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not load the widget recipes"})
 		return
 	}
 	path, _, err := a.uiPagesFiles()
@@ -516,6 +524,7 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 		Schemas:    schemas,
 		Secrets:    settingsSecretNames(),
 		ReadyPages: ready,
+		Recipes:    recipes,
 	}
 	if pages, err := uiPagesToBuilder(raw); err != nil {
 		response.Problem = err.Error()

@@ -10,6 +10,8 @@ const state = {
     schemas: null,
     secrets: [],
     readyPages: [],
+    recipes: [],
+    recipeForm: null, // {column, recipe} while a ready-made widget is being filled in
     page: 0,
     editing: null, // {column, widget}
     dirty: false,
@@ -240,7 +242,15 @@ function render() {
                     column.widgets.push({ fields: [{ k: "type", v: { s: typeSelect.value, t: "str" } }] });
                     state.editing = { column: c, widget: column.widgets.length - 1 };
                     markDirty(); render();
-                } }, "Add widget"))));
+                } }, "Add widget"),
+                state.recipes.length ? el("select", { "aria-label": "Add a ready-made widget", onchange: (event) => {
+                    const recipe = state.recipes[Number(event.target.value)];
+                    if (!recipe) return;
+                    state.editing = null;
+                    state.recipeForm = { column: c, recipe };
+                    render();
+                } }, el("option", { value: "" }, "Add a ready-made widget..."),
+                    ...state.recipes.map((recipe, i) => el("option", { value: i, title: recipe.description }, recipe.title))) : null)));
     });
 
     columns.append(el("button", { type: "button", class: "builder-add-column", onclick: () => {
@@ -271,10 +281,65 @@ function refreshLabels() {
     if (option) option.textContent = scalarOf(page.fields, "name") || `Page ${state.page + 1}`;
 }
 
+function renderRecipeForm(editor) {
+    const { column, recipe } = state.recipeForm;
+    const values = {};
+    editor.append(el("div", { class: "builder-column-header" },
+        el("strong", {}, `Column ${column + 1}: add ${recipe.title}`),
+        el("button", { type: "button", onclick: () => { state.recipeForm = null; render(); } }, "Cancel")));
+    editor.append(el("p", {}, recipe.description, " By ", recipe.author || "unknown", ", from ",
+        el("a", { href: recipe.source, target: "_blank", rel: "noreferrer" }, "glanceapp/community-widgets"),
+        ` (${recipe.license}). Fill in the values; the widget is then added to the column for you to check and edit.`));
+    for (const variable of recipe.variables) {
+        const id = `recipe-${variable.name}`;
+        const input = el("input", { id, type: "text", spellcheck: "false",
+            value: variable.secret ? "${secret:" + variable.name.toLowerCase() + "}" : "" });
+        values[variable.name] = () => input.value;
+        const row = el("div", { class: "builder-field" }, el("label", { for: id }, variable.name), input);
+        if (variable.secret) {
+            const picker = el("select", { "aria-label": `Use a secret for ${variable.name}` },
+                el("option", { value: "" }, state.secrets.length ? "Use a secret..." : "No secrets set"),
+                ...state.secrets.map((name) => el("option", { value: name }, name)));
+            picker.addEventListener("change", () => {
+                if (picker.value) input.value = "${secret:" + picker.value + "}";
+                picker.value = "";
+            });
+            row.append(picker);
+        }
+        editor.append(row);
+        if (variable.description) editor.append(el("p", { class: "builder-help" }, variable.description));
+    }
+    const add = el("button", { type: "button" }, "Add to column");
+    add.addEventListener("click", async () => {
+        add.disabled = true;
+        const filled = Object.fromEntries(Object.entries(values).map(([name, get]) => [name, get()]));
+        const data = await request("builder/recipe", { slug: recipe.slug, values: filled });
+        add.disabled = false;
+        if (data.error) {
+            show(data.error, true);
+            return;
+        }
+        const widgets = currentPage().columns[column].widgets;
+        widgets.push(data.widget);
+        state.recipeForm = null;
+        state.editing = { column, widget: widgets.length - 1 };
+        markDirty();
+        render();
+        show(`Added ${recipe.title}. Check it, then Save.`);
+    });
+    editor.append(add);
+}
+
 function renderEditor() {
     const editor = $("builder-widget-editor");
     editor.replaceChildren();
     const page = currentPage();
+    if (state.recipeForm && !state.editing && page && page.columns[state.recipeForm.column]) {
+        editor.hidden = false;
+        renderRecipeForm(editor);
+        return;
+    }
+    state.recipeForm = null;
     const target = state.editing && page && page.columns[state.editing.column]?.widgets[state.editing.widget];
     if (!target) {
         editor.hidden = true;
@@ -313,6 +378,7 @@ async function load() {
     state.schemas = data.schemas;
     state.secrets = data.secrets;
     state.readyPages = data.readyPages || [];
+    state.recipes = data.recipes || [];
     $("builder-ready-add").replaceChildren(el("option", { value: "" }, "Add a ready-made page..."),
         ...state.readyPages.map((ready, i) => el("option", { value: i, title: ready.description }, ready.name)));
     state.version = data.version;

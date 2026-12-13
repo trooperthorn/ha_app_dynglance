@@ -216,3 +216,9 @@
         grid-template-columns: 1fr;
     }
 }
+
+.builder-help {
+    margin: -0.25rem 0 0.75rem;
+    font-size: var(--font-size-h6);
+    color: var(--color-text-subdue);
+}
