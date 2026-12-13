@@ -187,6 +187,14 @@ want to reach it without going through Home Assistant (e.g. from another
 service on your network). If you don't need direct access, you can disable
 the port mapping in the add-on's **Network** tab.
 
+Out of the box, the direct port only answers to IP addresses, names without a
+dot (such as `homeassistant`) and names ending in `.local`, `.lan`,
+`.home.arpa` or `.internal`. If you use another name, such as a public
+domain through a reverse proxy, add it to `server.allowed-hosts` in
+`dynglance.yml`; otherwise the browser gets `421 Misdirected Request`, which
+names the host to add. Ingress is not affected. See
+[`allowed-hosts`](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/configuration.md#allowed-hosts).
+
 ## Persistent data
 
 - `/config` (mapped to the add-on's `addon_config` share) holds `dynglance.yml`
@@ -194,6 +202,8 @@ the port mapping in the add-on's **Network** tab.
   survives add-on updates/reinstalls.
 - `/data` (always private to the add-on) holds the image cache and the
   to-do widget's SQLite database, so restarting the add-on doesn't lose them.
+  The image cache (`/data/cache`, the starter `cache-dir`) is left out of
+  Home Assistant backups; it is downloaded again as needed after a restore.
 
 ## Known limitations / reliability notes
 
