@@ -47,7 +47,7 @@ const (
 var imageCacheUsage = struct {
 	sync.Mutex
 	lastUsed map[string]time.Time
-	// Icons are fetched once when the config loads, so idle time says nothing about whether they are shown.
+	// See withPinnedImages.
 	pinned    map[string]bool
 	lastSweep map[string]time.Time
 }{
@@ -93,16 +93,15 @@ func newImageCache(baseURL string, dir string) *imageCache {
 
 // For icons, whose URLs the user wrote in the config or in a Docker label.
 func (c *imageCache) CacheURL(ctx context.Context, rawURL string) (string, error) {
-	filename, err := c.cacheFile(ctx, rawURL, false, true)
-	if filename == "" {
-		return "", err
-	}
+	return c.CacheURLWithClient(withPinnedImages(ctx), rawURL, false, true)
+}
 
-	imageCacheUsage.Lock()
-	imageCacheUsage.pinned[filepath.Join(c.dir, filename)] = true
-	imageCacheUsage.Unlock()
+type pinnedImagesKey struct{}
 
-	return c.publicURL(filename), nil
+// For images fetched only when the config loads, like icons and html widget images: idle time
+// says nothing about whether they are still shown.
+func withPinnedImages(ctx context.Context) context.Context {
+	return context.WithValue(ctx, pinnedImagesKey{}, true)
 }
 
 // Only pass allowPrivate for a URL on a host the user configured, see onConfiguredHost.
@@ -110,6 +109,12 @@ func (c *imageCache) CacheURLWithClient(ctx context.Context, rawURL string, allo
 	filename, err := c.cacheFile(ctx, rawURL, allowInsecure, allowPrivate)
 	if filename == "" {
 		return "", err
+	}
+
+	if ctx.Value(pinnedImagesKey{}) != nil {
+		imageCacheUsage.Lock()
+		imageCacheUsage.pinned[filepath.Join(c.dir, filename)] = true
+		imageCacheUsage.Unlock()
 	}
 
 	return c.publicURL(filename), nil

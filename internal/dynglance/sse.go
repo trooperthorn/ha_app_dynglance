@@ -22,6 +22,9 @@ type sseClient struct {
 // Dropped once full, widgets re-register their images on the next update.
 const imageProxyMaxEntries = 10000
 
+// Replaced in tests, whose servers are on loopback.
+var imageProxyFetch = fetchImage
+
 func (a *application) registerImageProxy(hash string, url string, allowInsecure bool, allowPrivate bool) {
 	a.imageProxyMu.Lock()
 	defer a.imageProxyMu.Unlock()
@@ -57,7 +60,7 @@ func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	resp, err := fetchImage(r.Context(), info.URL, info.AllowInsecure, info.AllowPrivate)
+	resp, err := imageProxyFetch(r.Context(), info.URL, info.AllowInsecure, info.AllowPrivate)
 	if errors.Is(err, errDisallowedAddress) {
 		http.Error(w, "Forbidden URL", http.StatusForbidden)
 		return

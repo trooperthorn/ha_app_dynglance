@@ -26,7 +26,7 @@ func (widget *htmlWidget) setProviders(providers *widgetProviders) {
 	for _, match := range imgSrcPattern.FindAllStringSubmatch(string(widget.Source), -1) {
 		srcs = append(srcs, match[2])
 	}
-	widget.processedHTML = rewriteImgSrcs(context.Background(), widget.Source, providers, srcs...)
+	widget.processedHTML = rewriteImgSrcs(withPinnedImages(context.Background()), widget.Source, providers, srcs...)
 }
 
 func (widget *htmlWidget) Render() template.HTML {

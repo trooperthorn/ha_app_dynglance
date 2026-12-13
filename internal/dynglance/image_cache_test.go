@@ -3,12 +3,14 @@ package dynglance
 import (
 	"context"
 	"errors"
+	"html/template"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -328,5 +330,82 @@ func TestImageCacheServingCountsAsUse(t *testing.T) {
 	}
 	if _, ok := imageCacheUsage.lastUsed[filepath.Join(dir, strings.Repeat("c", 64)+".png")]; ok {
 		t.Error("missing file was marked as used")
+	}
+}
+
+func TestImageCacheKeepsHTMLWidgetImages(t *testing.T) {
+	body := testPNG
+	srv := serveBytes(t, "image/png", &body)
+	c, dir := newUnguardedImageCache(t)
+
+	// The html widget rewrites its images once per config load, so only a browser request marks them as used.
+	widget := &htmlWidget{Source: `<img src="` + template.HTML(srv.URL) + `/floorplan.png">`}
+	widget.setProviders(&widgetProviders{imageCache: c})
+	name := regexp.MustCompile(`\./\.cache/([0-9a-f]{64}\.png)`).FindStringSubmatch(string(widget.Render()))
+	if name == nil {
+		t.Fatalf("image was not cached: %s", widget.Render())
+	}
+	path := filepath.Join(dir, name[1])
+
+	old := time.Now().Add(-imageCacheMaxIdle - time.Hour)
+	os.Chtimes(path, old, old)
+	imageCacheUsage.Lock()
+	delete(imageCacheUsage.lastUsed, path)
+	delete(imageCacheUsage.lastSweep, dir)
+	imageCacheUsage.Unlock()
+
+	if _, err := c.CacheURLWithClient(context.Background(), srv.URL+"/new.png", false, false); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if !fileExists(path) {
+		t.Error("html widget image was removed while the widget still shows it")
+	}
+}
+
+func TestImageProxyServesOnlyImages(t *testing.T) {
+	cases := []struct {
+		name, contentType, body, wantType string
+		wantCode                          int
+	}{
+		{"html labelled png", "image/png", "<html><script>alert(1)</script></html>", "", http.StatusUnsupportedMediaType},
+		{"png labelled jpeg", "image/jpeg", string(testPNG), "image/png", http.StatusOK},
+		{"svg", "image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg"></svg>`, "image/svg+xml", http.StatusOK},
+		{"png labelled html", "text/html", string(testPNG), "", http.StatusUnsupportedMediaType},
+	}
+
+	defer func(original func(context.Context, string, bool, bool) (*http.Response, error)) {
+		imageProxyFetch = original
+	}(imageProxyFetch)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(tc.body)
+			srv := serveBytes(t, tc.contentType, &body)
+			c, _ := newUnguardedImageCache(t)
+			imageProxyFetch = c.fetch
+
+			app := &application{imageProxyURLs: make(map[string]imageProxyInfo)}
+			app.registerImageProxy("h", srv.URL+"/a", false, false)
+			req := httptest.NewRequest(http.MethodGet, "/api/image-proxy/h", nil)
+			req.SetPathValue("hash", "h")
+			rec := httptest.NewRecorder()
+			app.handleImageProxyRequest(rec, req)
+
+			if rec.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d", rec.Code, tc.wantCode)
+			}
+			if tc.wantCode != http.StatusOK {
+				return
+			}
+			if got := rec.Header().Get("Content-Type"); got != tc.wantType {
+				t.Errorf("Content-Type = %q, want %q", got, tc.wantType)
+			}
+			if got := rec.Header().Get("Content-Security-Policy"); got != "sandbox" {
+				t.Errorf("Content-Security-Policy = %q, want sandbox", got)
+			}
+			if rec.Body.String() != tc.body {
+				t.Error("body was not passed through unchanged")
+			}
+		})
 	}
 }
