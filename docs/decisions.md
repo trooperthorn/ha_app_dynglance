@@ -857,3 +857,12 @@ Third of the three Settings PRs.
 - **States.** Jobs map onto four shared states (downloading, queued, paused, processing), so icons and sorting need no case per client. NZBGet's par, unpack, move and script stages are all "processing"; such a job never counts as completed, because it is still in the queue.
 - **Sizes.** NZBGet sizes use the `Hi`/`Lo` byte fields, not the rounded MB fields. SABnzbd only gives MB as strings.
 - **Time left.** SABnzbd's estimate is shown for downloading and queued jobs; paused jobs show none. NZBGet has none per job.
+
+## 2026-12-13: Portainer as a source for docker-containers
+
+`internal/dynglance/widget-docker-portainer.go`; described in `docs/docs/configuration.md` (Docker Containers).
+
+- **Change.** A `portainer:` block (`url`, `api-key`, `environment`) next to `sock-path`. The widget then reads `GET <url>/api/endpoints/<environment>/docker/containers/json` with the `X-API-Key` header. Portainer's docs say the answer is identical to Docker's `ContainerList`, so parsing, labels and grouping are shared.
+- **Why.** The app ships with `docker_api: false`, so the Docker socket isn't mounted, and many users already run Portainer. It shows containers without turning that back on.
+- **Environment required.** No default, because the right ID depends on the order environments were added.
+- **Only docker-containers.** `docker-controller` starts and stops containers; giving it a Portainer token is a separate decision.
