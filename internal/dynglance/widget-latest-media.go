@@ -614,14 +614,14 @@ func (widget *latestMediaWidget) cacheImageURLs() {
 					item.CoverURL = cachedURL
 				} else {
 					// Failed to cache, use a proxy URL that doesn't expose the API key
-					item.CoverURL = fmt.Sprintf("/api/image-proxy/%s", hash)
+					item.CoverURL = widget.imageProxyURL(hash)
 					if err != nil {
 						slog.Debug("failed to cache cover image, using proxy", "hash", hash, "error", redactedError(err))
 					}
 				}
 			} else {
 				// No cache available, use proxy URL
-				item.CoverURL = fmt.Sprintf("/api/image-proxy/%s", hash)
+				item.CoverURL = widget.imageProxyURL(hash)
 			}
 		}
 
@@ -643,17 +643,25 @@ func (widget *latestMediaWidget) cacheImageURLs() {
 					item.ThumbnailURL = cachedURL
 				} else {
 					// Failed to cache, use a proxy URL that doesn't expose the API key
-					item.ThumbnailURL = fmt.Sprintf("/api/image-proxy/%s", hash)
+					item.ThumbnailURL = widget.imageProxyURL(hash)
 					if err != nil {
 						slog.Debug("failed to cache thumbnail image, using proxy", "hash", hash, "error", redactedError(err))
 					}
 				}
 			} else {
 				// No cache available, use proxy URL
-				item.ThumbnailURL = fmt.Sprintf("/api/image-proxy/%s", hash)
+				item.ThumbnailURL = widget.imageProxyURL(hash)
 			}
 		}
 	}
+}
+
+func (widget *latestMediaWidget) imageProxyURL(hash string) string {
+	baseURL := ""
+	if widget.Providers != nil {
+		baseURL = widget.Providers.baseURL
+	}
+	return appLocalURL(baseURL, "/api/image-proxy/"+hash)
 }
 
 func (widget *latestMediaWidget) Render() template.HTML {

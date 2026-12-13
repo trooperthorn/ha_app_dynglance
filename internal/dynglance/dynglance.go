@@ -304,9 +304,9 @@ func newApplication(c *config) (*application, error) {
 	app.imageCache = newImageCache(config.Server.BaseURL, config.Server.CacheDir)
 
 	providers := &widgetProviders{
-		// Not Ingress-path aware (resolved once per refresh, no request in scope); see docs/design.md.
+		// Resolved once per refresh with no request in scope, so it uses appLocalURL; see docs/design.md.
 		assetResolver: func(asset string) string {
-			return app.StaticAssetPath(config.Server.BaseURL, asset)
+			return appLocalURL(config.Server.BaseURL, app.StaticAssetPath("", asset))
 		},
 		imageCache:           app.imageCache,
 		baseURL:              config.Server.BaseURL,
@@ -396,7 +396,7 @@ func newApplication(c *config) (*application, error) {
 
 	config.Branding.FaviconURL = ternary(
 		config.Branding.FaviconURL == "",
-		app.StaticAssetPath(config.Server.BaseURL, "favicon.svg"),
+		appLocalURL(config.Server.BaseURL, app.StaticAssetPath("", "favicon.svg")),
 		app.resolveUserDefinedAssetPath(config.Branding.FaviconURL),
 	)
 
@@ -411,7 +411,9 @@ func newApplication(c *config) (*application, error) {
 	}
 
 	if config.Branding.AppIconURL == "" {
-		config.Branding.AppIconURL = app.StaticAssetPath(config.Server.BaseURL, "app-icon.svg")
+		config.Branding.AppIconURL = appLocalURL(config.Server.BaseURL, app.StaticAssetPath("", "app-icon.svg"))
+	} else {
+		config.Branding.AppIconURL = app.resolveUserDefinedAssetPath(config.Branding.AppIconURL)
 	}
 
 	if config.Branding.AppBackgroundColor == "" {
@@ -576,7 +578,7 @@ func getMinUpdateIntervalForWidgets(ws widgets) (time.Duration, bool) {
 
 func (a *application) resolveUserDefinedAssetPath(path string) string {
 	if strings.HasPrefix(path, "/assets/") {
-		return a.Config.Server.BaseURL + path
+		return appLocalURL(a.Config.Server.BaseURL, path)
 	}
 
 	return path
@@ -602,6 +604,17 @@ func (a *application) effectiveBaseURL(r *http.Request) string {
 		return ingressPath
 	}
 	return a.Config.Server.BaseURL
+}
+
+// appLocalURL links to one of the app's own routes from code that runs outside a request
+// (widget refreshes, startup), where the Ingress path is unknown. Without a base-url the
+// link is relative: every HTML page is served one level below the base, so "./" resolves
+// to the app root under Ingress as well as on the direct port.
+func appLocalURL(baseURL, path string) string {
+	if baseURL == "" {
+		return "." + path
+	}
+	return baseURL + path
 }
 
 type templateData struct {
@@ -871,7 +884,7 @@ func (a *application) StaticAssetPath(baseURL, asset string) string {
 // routes (e.g. manifest.json) that are cache-busted with a query string
 // instead of a content hash in the path.
 func (a *application) VersionedAssetPath(baseURL, asset string) string {
-	return baseURL + asset +
+	return baseURL + "/" + asset +
 		"?v=" + strconv.FormatInt(a.CreatedAt.Unix(), 10)
 }
 

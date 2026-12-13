@@ -53,12 +53,12 @@ function saveToLocalStorage(id, data) {
 }
 
 async function loadFromServer(id) {
-    const res = await fetch(`/api/todo/${encodeURIComponent(id)}`);
+    const res = await fetch(`${pageData.baseURL}/api/todo/${encodeURIComponent(id)}`);
     return res.ok ? res.json() : [];
 }
 
 async function saveToServer(id, data) {
-    await fetch(`/api/todo/${encodeURIComponent(id)}`, {
+    await fetch(`${pageData.baseURL}/api/todo/${encodeURIComponent(id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
