@@ -1,0 +1,33 @@
+.camera-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--camera-columns, 1), minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.camera {
+    margin: 0;
+    min-width: 0;
+}
+
+.camera-snapshot {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: var(--border-radius);
+    background: var(--color-widget-background-highlight);
+}
+
+.camera-snapshot.camera-unavailable {
+    opacity: 0.3;
+}
+
+.camera figcaption {
+    margin-top: 0.4rem;
+}
+
+@container widget (max-width: 500px) {
+    .camera-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -1312,6 +1312,47 @@ async function setupStopwatches() {
         stopwatch.default(elems[i]);
 }
 
+// One ticker for every camera snapshot, so widgets replaced by live updates are picked up.
+// A new snapshot is loaded off-screen and swapped in, so the image never flashes empty.
+let cameraTickerStarted = false;
+function setupCameras() {
+    if (cameraTickerStarted || !document.querySelector("img[data-camera-refresh]")) return;
+    cameraTickerStarted = true;
+
+    const refresh = (img) => {
+        if (img.dataset.cameraLoading) return;
+        img.dataset.cameraLoading = "1";
+        const url = new URL(img.getAttribute("src"), location.href);
+        url.searchParams.set("t", Date.now());
+        const next = new Image();
+        next.onload = () => {
+            img.src = next.src;
+            img.classList.remove("camera-unavailable");
+            delete img.dataset.cameraLoading;
+        };
+        next.onerror = () => {
+            img.classList.add("camera-unavailable");
+            delete img.dataset.cameraLoading;
+        };
+        next.src = url.toString();
+    };
+
+    setInterval(() => {
+        if (document.hidden) return;
+        const now = Date.now();
+        for (const img of document.querySelectorAll("img[data-camera-refresh]")) {
+            const due = Number(img.dataset.cameraNext || 0);
+            if (now < due) continue;
+            if (due !== 0) refresh(img);
+            img.dataset.cameraNext = now + Number(img.dataset.cameraRefresh);
+        }
+    }, 1000);
+
+    document.addEventListener("error", (event) => {
+        if (event.target.matches?.("img[data-camera-refresh]")) event.target.classList.add("camera-unavailable");
+    }, true);
+}
+
 function setupTruncatedElementTitles() {
     const elements = document.querySelectorAll(".text-truncate, .single-line-titles .title, .text-truncate-2-lines, .text-truncate-3-lines");
 
@@ -1537,6 +1578,7 @@ async function setupPage() {
         await setupCalendars();
         await setupTodos();
         await setupStopwatches();
+        setupCameras();
         setupCarousels();
         setupKeybinds();
         setupSearchBoxes();

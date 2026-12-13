@@ -865,6 +865,33 @@ func (a *application) handleWidgetActionRequest(w http.ResponseWriter, r *http.R
 	widget.handleRequest(w, r)
 }
 
+// Snapshots are fetched without the page lock, so a slow camera doesn't hold up the page.
+func (a *application) handleWidgetCameraRequest(w http.ResponseWriter, r *http.Request) {
+	if a.handleUnauthorizedResponse(w, r, showUnauthorizedJSON) {
+		return
+	}
+
+	widgetID, err := strconv.ParseUint(r.PathValue("widget"), 10, 64)
+	if err != nil {
+		a.handleNotFound(w, r)
+		return
+	}
+
+	widget, exists := a.widgetByID[widgetID]
+	server, isCamera := widget.(cameraSnapshotServer)
+	page, onPage := a.widgetToPage[widgetID]
+	if !exists || !isCamera || !onPage {
+		a.handleNotFound(w, r)
+		return
+	}
+
+	if a.handleAccessControl(w, r, page, showUnauthorizedJSON) {
+		return
+	}
+
+	server.serveSnapshot(w, r, r.PathValue("index"))
+}
+
 // StaticAssetPath: baseURL must be the page's effective base URL (.Request.BaseURL), not server.base-url; see docs/design.md.
 func (a *application) StaticAssetPath(baseURL, asset string) string {
 	return baseURL + "/static/" + getStaticFSHash() + "/" + asset
@@ -1158,6 +1185,7 @@ func (a *application) server() (func() error, func() error) {
 
 	mux.HandleFunc("GET /api/widgets/{widget}/content/{$}", a.handleWidgetContentRequest)
 	mux.HandleFunc("POST /api/widgets/{widget}/action/{action...}", a.handleWidgetActionRequest)
+	mux.HandleFunc("GET /api/widgets/{widget}/camera/{index}", a.handleWidgetCameraRequest)
 	mux.HandleFunc("GET /api/sse/updates", a.handleSSEUpdates)
 	mux.HandleFunc("GET /api/image-proxy/{hash}", a.handleImageProxyRequest)
 	mux.HandleFunc("GET /api/search/autocomplete", a.handleSearchAutocompleteRequest)

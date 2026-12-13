@@ -1077,6 +1077,53 @@ By default all of the configured watches will be shown. Optionally, you can spec
       - 705ed3e4-ea86-4d25-a064-822a6425be2c
 ```
 
+### Camera
+Show snapshots from Home Assistant cameras, refreshed every few seconds. The browser asks DynGlance for each snapshot, and DynGlance fetches it from Home Assistant's camera proxy (`GET /api/camera_proxy/<entity_id>`) with a long-lived access token, so the token never reaches the browser. Snapshots follow the same page access as the rest of the page: anyone who can open the page can see the cameras, so put it behind [login or per-page access](authentication.md) if it is reachable without signing in.
+
+Example:
+
+```yaml
+- type: camera
+  url: http://homeassistant:8123
+  columns: 2
+  cameras:
+    - entity: camera.front_door
+      name: Front door
+    - entity: camera.driveway
+```
+
+As with the [Home Assistant](#home-assistant) widget, `token` comes from the `HA_TOKEN` environment variable when it is not set, so in the Home Assistant app the example needs no `token` line.
+
+#### Properties
+
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| url | string | yes | |
+| token | string | no | the `HA_TOKEN` environment variable |
+| cameras | array | yes | |
+| refresh | string | no | 10s |
+| columns | integer | no | 1 |
+| allow-insecure | boolean | no | false |
+| frameless | boolean | no | false |
+
+##### `url` and `token`
+The same as for the [Home Assistant](#home-assistant) widget. If Home Assistant answers `401`, the widget stops asking for snapshots until the config is reloaded or the app restarts, because Home Assistant counts each rejected request as a failed login.
+
+##### `cameras`
+The cameras to show, in order. `entity` is the camera's entity ID and must start with `camera.`. `name` is shown under the image and used as its description; without it the entity ID is shown.
+
+##### `refresh`
+How often the page asks for a new snapshot, from `2s` up, written like `cache` (for example `10s` or `1m`). Pages in a background tab don't ask. A snapshot fetched less than 2 seconds earlier is reused, so several open dashboards cost Home Assistant about one request per camera every 2 seconds at most. A camera that can't be reached shows its last image faded until a snapshot works again.
+
+##### `columns`
+How many cameras sit side by side, 1 to 4. On a narrow widget they are stacked.
+
+##### `allow-insecure`
+Accept an invalid TLS certificate from Home Assistant.
+
+##### `frameless`
+When set to `true`, removes the border and padding around the widget.
+
 ### Clock
 Display a clock showing the current time and date. Optionally, also display the the time in other timezones.
 

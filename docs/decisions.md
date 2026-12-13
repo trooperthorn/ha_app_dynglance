@@ -683,3 +683,12 @@ Third of the three Settings PRs.
 - **Secrets.** The page gets the names in the secrets folder, never the
   values. `config.go` now reads secrets through the same `settingsSecretsDir`
   variable so the list and the resolver can't disagree.
+
+## 2026-12-13: The camera widget serves snapshots through the app
+
+`internal/dynglance/widget-camera.go`, route `GET /api/widgets/{widget}/camera/{index}`.
+
+- **Through the app.** The browser loads `/api/widgets/<id>/camera/<n>` and the server fetches HA's `camera_proxy` with the token. Rejected: the state's `entity_picture`, which carries an access token into the page, and which the browser often can't reach anyway (Ingress, `homeassistant:8123`).
+- **Its own GET route.** The action route is POST and widgets' `handleRequest` doesn't check the method, so opening it to GET could turn links into actions. The camera route checks page access like the content route but doesn't take the page lock, so a slow camera doesn't block the page.
+- **What is passed through.** Only JPEG, PNG, WebP and GIF, with `nosniff` and a sandboxing CSP, so an upstream can't serve HTML or SVG on the app's origin. At most 10 MB.
+- **Load on HA.** A snapshot under 2 seconds old is reused, and background tabs don't refresh. A 401 stops all requests until the config reloads, as in the entity widget.
