@@ -1312,6 +1312,31 @@ async function setupStopwatches() {
         stopwatch.default(elems[i]);
 }
 
+// Ctrl+K or Cmd+K, "/" outside text fields, or a quick launch button opens the launcher.
+// "/" is left alone when a page uses it as its key-bind.
+let quickLaunchStarted = false;
+function setupQuickLaunch() {
+    if (quickLaunchStarted) return;
+    quickLaunchStarted = true;
+
+    const open = async () => (await import("./quick-launch.js")).default();
+
+    document.addEventListener("keydown", (event) => {
+        const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName) || document.activeElement.isContentEditable;
+        const ctrlK = (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k";
+        const slash = event.key === "/" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey
+            && !document.querySelector('a[data-key-bind="/"]');
+        if (!ctrlK && !slash) return;
+        event.preventDefault();
+        event.stopPropagation();
+        open();
+    }, true);
+
+    document.addEventListener("click", (event) => {
+        if (event.target.closest(".quick-launch-open")) open();
+    });
+}
+
 // One click handler for every actions widget, so widgets replaced by live updates keep working.
 // Buttons with data-action-confirm need a second press within 4 seconds, which also works on touch panels.
 let actionsHandlerStarted = false;
@@ -1625,6 +1650,7 @@ async function setupPage() {
         await setupStopwatches();
         setupCameras();
         setupActions();
+        setupQuickLaunch();
         setupCarousels();
         setupKeybinds();
         setupSearchBoxes();
