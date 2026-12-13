@@ -365,7 +365,7 @@ Hides the footer when set to `true`.
 Hides the logo in the navigation when set to `true`.
 
 #### `custom-footer`
-Specify custom HTML to use for the footer.
+Specify custom HTML to use for the footer. The login and config upload pages, which can be opened before signing in, keep the default footer.
 
 #### `logo-text`
 Specify custom text to use instead of the "G" found in the navigation.
@@ -558,7 +558,7 @@ pages:
 ```
 
 #### `slug`
-The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title.
+The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title: the title is lowercased, and spaces and the characters `/ \ ? # %` become dashes. Every page needs a different slug. When two pages end up with the same one, for example titles that differ only in case or in those characters, the later page is served under a numbered slug such as `home-2` and a warning is logged. A page other than the first whose title is made only of those characters is served as `page`. Set `slug` to choose the address yourself.
 
 A page whose slug, set here or generated from the title, is `login`, `logout` or `callback` is rejected. `config-upload`, `settings`, `api`, `static`, `assets`, `.cache` and `manifest.json` collide with built-in routes too: such a page logs a warning and may be unreachable now or in a later release. Give a page titled "Settings" its own slug, for example `slug: my-settings`.
 
