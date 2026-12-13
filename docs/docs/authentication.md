@@ -82,12 +82,13 @@ config-upload:
 
 **Running as the Home Assistant add-on:** you don't need to write this
 section by hand at all - turn on **Config Upload** and set a **Config
-Upload passphrase** on the add-on's Configuration tab instead, and the
-add-on manages this section of `dynglance.yml` for you on every restart. If
-`dynglance.yml` already has its own hand-written `config-upload:` section
-(e.g. from before you used the option, or a manual override), that's left
-alone and the option is ignored instead of overwriting it - remove your
-manual section to let the add-on manage it.
+Upload passphrase** on the add-on's Configuration tab instead. The add-on
+passes them to the app at start, without writing to `dynglance.yml`. If
+`dynglance.yml` has its own `config-upload:` section that sets `enabled`,
+`password` or `password-hash`, that section is used and the option is
+ignored - remove it to use the option. Versions before 2026.12.13 wrote a
+managed block between `# BEGIN-DYNGLANCE-CONFIG-UPLOAD` and
+`# END-DYNGLANCE-CONFIG-UPLOAD` into the file; the add-on removes it once.
 
 Like `auth.users[].password`, you can supply a bcrypt hash instead with
 `password-hash` (generate one with `./dynglance password:hash <passphrase>`),
