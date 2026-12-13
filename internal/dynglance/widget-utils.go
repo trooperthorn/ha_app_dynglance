@@ -21,6 +21,10 @@ import (
 
 var imgSrcPattern = regexp.MustCompile(`(?i)<img([^>]*)\ssrc="([^"]*)"([^>]*)>`)
 
+// Only semicolon-terminated references are decoded. Browsers leave a bare "&timestamp=" alone
+// inside attributes, while html.UnescapeString would turn its "&times" into a multiplication sign.
+var charRefPattern = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
+
 func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetProviders) template.HTML {
 	if providers == nil {
 		return html
@@ -30,7 +34,7 @@ func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetPr
 		if len(parts) < 4 {
 			return match
 		}
-		originalSrc := stdhtml.UnescapeString(parts[2])
+		originalSrc := charRefPattern.ReplaceAllStringFunc(parts[2], stdhtml.UnescapeString)
 		newSrc := providers.SecureImageURL(ctx, originalSrc, false)
 		if newSrc == originalSrc {
 			return match

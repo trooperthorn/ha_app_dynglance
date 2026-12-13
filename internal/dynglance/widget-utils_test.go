@@ -22,3 +22,19 @@ func TestRewriteImgSrcsUnescapesURL(t *testing.T) {
 		t.Fatalf("want %s in %s", want, got)
 	}
 }
+
+// Raw user HTML may carry a bare & before a parameter whose name starts with a legacy entity
+// name (&times, &reg, &para); browsers leave those alone in attributes, so must we.
+func TestRewriteImgSrcsKeepsBareAmpersands(t *testing.T) {
+	const rawURL = "http://cam.local/snap.jpg?a=1&timestamp=123&region=eu"
+	in := template.HTML(`<img src="` + rawURL + `">`)
+
+	got := string(rewriteImgSrcs(context.Background(), in, &widgetProviders{}))
+
+	if want := `src="./api/image-proxy/` + hashString(rawURL) + `"`; !strings.Contains(got, want) {
+		t.Fatalf("want %s in %s", want, got)
+	}
+	if want := `data-fallback-src="http://cam.local/snap.jpg?a=1&amp;timestamp=123&amp;region=eu"`; !strings.Contains(got, want) {
+		t.Fatalf("want %s in %s", want, got)
+	}
+}
