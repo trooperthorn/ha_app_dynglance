@@ -1,6 +1,40 @@
 
 import { clamp } from "./utils.js";
 
+function collectItems(container) {
+    const columns = [];
+    const loose = [];
+
+    for (const child of container.children) {
+        (child.classList.contains("masonry-column") ? columns : loose).push(child);
+    }
+
+    // Traverse columns row by row to restore the original round-robin item order.
+    const items = [];
+    const rows = Math.max(0, ...columns.map(c => c.children.length));
+
+    for (let row = 0; row < rows; row++) {
+        for (const column of columns) {
+            if (row < column.children.length) {
+                items.push(column.children[row]);
+            }
+        }
+    }
+
+    return {
+        items: items.concat(loose),
+        hasColumns: columns.length > 0,
+        hasLoose: loose.length > 0,
+    };
+}
+
+// The server sends the items without columns, and Idiomorph pairs nodes by position, so a morph needs them in server order.
+export function unwrapMasonries(element) {
+    for (const container of element.querySelectorAll(".masonry")) {
+        container.replaceChildren(...collectItems(container).items);
+    }
+}
+
 export function setupMasonries() {
     const masonryContainers = document.getElementsByClassName("masonry");
 
@@ -18,32 +52,7 @@ export function setupMasonries() {
         let previousColumnsCount = 0;
 
         // Re-read items on each render since live updates replace the masonry children.
-        const collectState = () => {
-            const columns = [];
-            const loose = [];
-
-            for (const child of container.children) {
-                (child.classList.contains("masonry-column") ? columns : loose).push(child);
-            }
-
-            // Traverse columns row by row to restore the original round-robin item order.
-            const items = [];
-            const rows = Math.max(0, ...columns.map(c => c.children.length));
-
-            for (let row = 0; row < rows; row++) {
-                for (const column of columns) {
-                    if (row < column.children.length) {
-                        items.push(column.children[row]);
-                    }
-                }
-            }
-
-            return {
-                items: items.concat(loose),
-                hasColumns: columns.length > 0,
-                hasLoose: loose.length > 0,
-            };
-        };
+        const collectState = () => collectItems(container);
 
         const render = function() {
             const { items, hasColumns, hasLoose } = collectState();

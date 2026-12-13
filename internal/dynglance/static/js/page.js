@@ -1,5 +1,5 @@
 import { setupPopovers } from './popover.js';
-import { setupMasonries } from './masonry.js';
+import { setupMasonries, unwrapMasonries } from './masonry.js';
 import { throttledDebounce, isElementVisible, openURLInNewTab } from './utils.js';
 import { elem, find, findAll } from './templating.js';
 
@@ -726,6 +726,11 @@ function setupGroups() {
                 // Live updates switch the entrance animation off; only a click should replay it.
                 tabs[t].style.animation = '';
                 setCurrentTab(t);
+
+                // A #tab link would otherwise win over this choice on the next reload.
+                if (groupTabIndexFromHash(titles) >= 0) {
+                    history.replaceState(null, "", "#" + groupTabSlug(title.textContent));
+                }
             });
         }
 
@@ -2247,10 +2252,14 @@ function _applyWidgetUpdate(widgetId, html) {
 
     try {
         target.querySelectorAll('.calendar').forEach(c => c.component?.suspend?.());
+        unwrapMasonries(target);
         // The server sends an empty to-do shell that the browser fills in, so a morph would blank the list.
         Idiomorph.morph(target, html, {
             morphStyle: 'outerHTML',
-            callbacks: { beforeNodeMorphed: (oldNode) => !oldNode.classList?.contains('widget-type-to-do') },
+            callbacks: {
+                beforeNodeMorphed: (oldNode, newNode) => !(oldNode.classList?.contains('widget-type-to-do')
+                    && oldNode.dataset.widgetId === newNode.dataset?.widgetId),
+            },
         });
 
         const liveTarget = document.querySelector(`.widget[data-widget-id="${widgetId}"]`);
