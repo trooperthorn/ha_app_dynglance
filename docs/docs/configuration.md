@@ -207,6 +207,7 @@ server:
 | cache-dir | string | no | .cache |
 | db-path | string | no | /app/assets/dynglance.db |
 | allowed-embed-hosts | array of strings | no | |
+| allowed-hosts | array of strings | no | |
 
 #### `host`
 The address which the server will listen on. Setting it to `localhost` means that only the machine that the server is running on will be able to access the dashboard. By default it will listen on all interfaces.
@@ -286,6 +287,28 @@ server:
 ```
 
 This sets the `Content-Security-Policy: frame-ancestors` directive to include the listed origins in addition to `'self'`.
+
+#### `allowed-hosts`
+Host names, besides the ones DynGlance allows on its own, that the dashboard may be reached by. DynGlance checks the `Host` header of every request and answers any other name with `421 Misdirected Request`. This blocks DNS rebinding, where a website you visit points its own name at your server so your browser talks to DynGlance on the attacker's behalf.
+
+These are always allowed, so most home setups need nothing here:
+
+- IP addresses (IPv4 and IPv6)
+- `localhost` and other names without a dot, such as `homeassistant`
+- names ending in `.local`, `.lan`, `.home.arpa` or `.internal`
+- the host of `base-url`, if it is a full URL
+- the host of `auth.oidc.redirect-url`
+- requests from Home Assistant Ingress
+
+If you reach DynGlance by any other name, such as a public domain through a reverse proxy, add it. Ports are ignored, and so is letter case. To turn the check off, use a list with `*` as its only item: `allowed-hosts: ["*"]`. A bare `allowed-hosts: "*"` is not a list and is rejected as a config error.
+
+```yaml
+server:
+  allowed-hosts:
+    - dash.example.com
+```
+
+A refused request names the host to add, in the response and once in the log.
 
 ## Document
 If you want to insert custom HTML into the `<head>` of the document for all pages, you can do so by using the `document` property. Example:

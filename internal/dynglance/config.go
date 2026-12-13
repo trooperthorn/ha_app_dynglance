@@ -40,6 +40,7 @@ type config struct {
 		BaseURL           string       `yaml:"base-url"`
 		DBPath            string       `yaml:"db-path"`
 		AllowedEmbedHosts []string     `yaml:"allowed-embed-hosts"`
+		AllowedHosts      []string     `yaml:"allowed-hosts"`
 		trustedProxyNets  []*net.IPNet `yaml:"-"`
 	} `yaml:"server"`
 
