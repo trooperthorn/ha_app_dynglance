@@ -479,6 +479,8 @@ type builderResponse struct {
 	Comments bool           `json:"comments"`
 	Schemas  builderSchemas `json:"schemas"`
 	Secrets  []string       `json:"secrets"`
+	// Pages the builder can insert; see settings_ready_pages.go.
+	ReadyPages []readyPage `json:"readyPages"`
 }
 
 var formSchemas = sync.OnceValues(buildFormSchemas)
@@ -488,6 +490,12 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 	if err != nil {
 		slog.Error("Building the Settings forms failed", "error", err)
 		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not build the forms"})
+		return
+	}
+	ready, err := readyPages()
+	if err != nil {
+		slog.Error("Loading the ready-made pages failed", "error", err)
+		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not load the ready-made pages"})
 		return
 	}
 	path, _, err := a.uiPagesFiles()
@@ -502,11 +510,12 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 	}
 
 	response := builderResponse{
-		Version:  contentVersion(raw, exists),
-		Pages:    []builderPage{},
-		Comments: bytes.Contains(raw, []byte("#")),
-		Schemas:  schemas,
-		Secrets:  settingsSecretNames(),
+		Version:    contentVersion(raw, exists),
+		Pages:      []builderPage{},
+		Comments:   bytes.Contains(raw, []byte("#")),
+		Schemas:    schemas,
+		Secrets:    settingsSecretNames(),
+		ReadyPages: ready,
 	}
 	if pages, err := uiPagesToBuilder(raw); err != nil {
 		response.Problem = err.Error()
