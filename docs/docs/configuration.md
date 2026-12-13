@@ -432,6 +432,7 @@ If you don't want to spend time configuring your own theme, there are [several a
 | contrast-multiplier | number | no | 1 |
 | text-saturation-multiplier | number | no | 1 |
 | custom-css-file | string | no | |
+| auto | object | no | |
 | disable-picker | bool | false | |
 | presets | object | no | |
 
@@ -477,6 +478,16 @@ theme:
 > ```
 >
 > In addition, you can also use the `css-class` property which is available on every widget to set custom class names for individual widgets.
+
+#### `auto`
+Switches between a light and a dark preset with the light or dark mode of the visitor's device. `light` and `dark` each name a preset, or `default` for the top-level theme. See [Follow the device's light or dark mode](themes.md#follow-the-devices-light-or-dark-mode).
+
+```yaml
+theme:
+  auto:
+    light: default-light
+    dark: default
+```
 
 #### `disable-picker`
 When set to `true` hides the theme picker and disables the abiltity to switch between themes. All users who previously picked a non-default theme will be switched over to the default theme.
