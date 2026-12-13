@@ -702,3 +702,12 @@ Third of the three Settings PRs.
 - **Calls.** One second cooldown per button, so a double tap calls once. A 401 stops all calls until reload, as in the other HA widgets. HA's 400 message is shown (truncated), so wrong service data is visible on the button. Every call is logged with the button name.
 - **Confirm.** A second press within 4 seconds rather than a browser dialog, which works on wall panels and touch screens.
 - **Not changed.** `docker-controller` also changes things and has no such check; that is noted for a separate change.
+
+## 2026-12-13: Quick launch opens on Ctrl+K and /, with the list built per request
+
+`internal/dynglance/quick-launch.go`, `static/js/quick-launch.js`.
+
+- **Keys.** Ctrl+K or Cmd+K, and `/` outside text fields, plus a button in the header and the mobile bar. Rejected for now: opening on any typed letter (the plan's "type anywhere"), because page `key-bind`s use single letters and would clash. `/` is skipped when a page uses it as its key-bind.
+- **Access.** `GET /api/quick-launch` walks the pages the user may open (`canUserAccessPage`) at request time, so the list follows login and per-page access without a cache to invalidate. Containers come from the widget's last update, read under the page lock.
+- **What is listed.** Visible pages, bookmarks, monitor sites with an http(s) address (not `tcp:`), and containers with a link, including nested groups and split columns. Links of hidden pages are listed. Only http(s) and relative links pass.
+- **Matching** is client-side: every word must appear in the title, detail or page; titles starting with the query rank first. 50 results at most.
