@@ -1878,6 +1878,74 @@ Can be used to specify an additional sort which will be applied on top of the al
 
 The `engagement` sort tries to place the posts with the most points and comments on top, also prioritizing recent over old posts.
 
+### Home Assistant
+Display the state of Home Assistant entities. The server reads each entity from Home Assistant's REST API (`GET /api/states/<entity_id>`) with a long-lived access token, so the token never reaches the browser. The widget is read-only: it does not toggle entities or call services.
+
+Example:
+
+```yaml
+- type: home-assistant
+  url: http://homeassistant:8123
+  entities:
+    - entity: sensor.living_room_temperature
+    - entity: sensor.living_room_humidity
+      name: Humidity
+    - entity: climate.hallway
+      attribute: current_temperature
+      unit: °C
+      precision: 1
+    - entity: person.alex
+      icon: mdi:account
+```
+
+The token comes from the `HA_TOKEN` environment variable when `token` is not set. In the Home Assistant app that variable is filled from the **Home Assistant long-lived token** option, so the example above needs no `token` line there. See [Home Assistant integration](home-assistant.md) for creating the token.
+
+#### Properties
+
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| url | string | yes | |
+| token | string | no | the `HA_TOKEN` environment variable |
+| entities | array | yes | |
+| style | string | no | list |
+| allow-insecure | boolean | no | false |
+| frameless | boolean | no | false |
+
+The default `cache` is `30s` and the default `update-interval` is `30s`. Each entity is one request per update.
+
+##### `url`
+The base address of Home Assistant, without `/api`; an address ending in `/api` is rejected. Inside the Home Assistant app use `http://homeassistant:8123`, the Core container's name on the internal network. If you turned on SSL in Home Assistant's `http:` settings, use `https://` and set `allow-insecure: true` if the certificate is not valid for that name. Standalone, use the address you open Home Assistant with, for example `http://homeassistant.local:8123`.
+
+##### `token`
+A long-lived access token. Leave it out to use the `HA_TOKEN` environment variable. Don't paste a token into `dynglance.yml`; use `${env:...}` or `${secret:...}` if you need a different one per widget. If Home Assistant answers `401`, the widget shows an error, keeps the last values it read and stops sending requests until the config is reloaded or the app restarts. Home Assistant logs every rejected request as a failed login and shows a **Login attempt failed** notification; if you set `login_attempts_threshold` in its `http:` settings, repeated failures ban the app's address. To limit this, the widget reads the first entity alone and only reads the rest when the token is accepted.
+
+##### `entities`
+The entities to show, in order. Each one has these properties:
+
+| Name | Type | Required | Description |
+| ---- | ---- | -------- | ----------- |
+| entity | string | yes | The entity ID, e.g. `sensor.outside_temperature` |
+| name | string | no | Shown instead of the entity's friendly name |
+| icon | string | no | Same format as other icons, e.g. `mdi:thermometer`. See [Icons](#icons) |
+| unit | string | no | Shown after the value instead of the entity's `unit_of_measurement` |
+| precision | integer | no | Number of decimals, 0 to 10 |
+| attribute | string | no | Show this attribute instead of the state |
+
+Home Assistant's API returns raw numbers such as `25.3888888888889`. Numbers with more than two decimals are rounded to two and trailing zeros are dropped, so that shows as `25.39`. Numbers with two decimals or fewer are shown as reported. Set `precision` to choose the number of decimals.
+
+`unavailable` and `unknown` states are shown as **Unavailable** and **Unknown**, in a different colour from normal values. An entity ID Home Assistant doesn't know shows **Not found**. Other text states are shown with underscores as spaces and a capital first letter, so `not_home` shows as `Not home`.
+
+With `attribute`, the attribute's value is shown and the entity's `unit_of_measurement` is not added, because it belongs to the state. Set `unit` if the attribute needs one. A missing attribute shows as **Unknown**.
+
+##### `style`
+`list` shows one entity per row, name above value. `grid` places the entities side by side, value above name, up to five per row depending on the widget's width.
+
+##### `allow-insecure`
+Accept an invalid TLS certificate from Home Assistant.
+
+##### `frameless`
+When set to `true`, removes the border and padding around the widget.
+
 ### HTML
 Embed any HTML.
 
