@@ -42,6 +42,7 @@ type config struct {
 		BaseURL           string       `yaml:"base-url"`
 		DBPath            string       `yaml:"db-path"`
 		AllowedEmbedHosts []string     `yaml:"allowed-embed-hosts"`
+		AllowedHosts      []string     `yaml:"allowed-hosts"`
 		trustedProxyNets  []*net.IPNet `yaml:"-"`
 	} `yaml:"server"`
 
@@ -159,6 +160,10 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 	if err := isConfigStateValid(config); err != nil {
 		return nil, err
 	}
+
+	dynawidgetsCacheDirMu.Lock()
+	defer dynawidgetsCacheDirMu.Unlock()
+	dynawidgetsCacheDir = config.Server.CacheDir
 
 	for p := range config.Pages {
 		for w := range config.Pages[p].HeadWidgets {
