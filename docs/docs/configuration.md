@@ -2028,6 +2028,8 @@ When set to `true`, inverts the color coding so that a price decrease is shown i
 ### Monitor
 Display a list of sites and whether they are reachable (online) or not. This is determined by sending a GET request to the specified URL, if the response is 200 then the site is OK. The time it took to receive a response is also shown in milliseconds.
 
+For services that don't speak HTTP, such as a database or an SSH server, use a `tcp://host:port` URL. The site is OK when a TCP connection to that port opens within the `timeout`, and the time shown is how long the connection took. Ping (ICMP) is not supported.
+
 Example:
 
 ```yaml
@@ -2051,6 +2053,11 @@ Example:
     - title: Vaultwarden
       url: https://vault.yourdomain.com
       icon: /assets/vaultwarden-logo.png
+    - title: PostgreSQL
+      url: tcp://192.168.1.20:5432
+    - title: NAS
+      url: https://nas.yourdomain.com
+      check-url: tcp://192.168.1.10:22
 ```
 
 Preview:
@@ -2096,6 +2103,7 @@ Properties for each site:
 | same-tab | boolean | no | false |
 | alt-status-codes | array | no | |
 | basic-auth | object | no | |
+| headers | map | no | |
 
 `title`
 
@@ -2103,11 +2111,11 @@ The title used to indicate the site.
 
 `url`
 
-The URL of the monitored service, which must be reachable by DynGlance, and will be used as the link to go to when clicking on the title. If `check-url` is not specified, this is used as the status check.
+The URL of the monitored service, which must be reachable by DynGlance, and will be used as the link to go to when clicking on the title. If `check-url` is not specified, this is used as the status check. A `tcp://host:port` URL is checked by opening a TCP connection, and the title is then shown without a link.
 
 `check-url`
 
-The URL which will be requested and its response will determine the status of the site. If not specified, the `url` property is used.
+The URL which will be requested and its response will determine the status of the site. If not specified, the `url` property is used. Use `tcp://host:port` to check that a port is open while `url` stays the link you open.
 
 `error-url`
 
@@ -2151,6 +2159,18 @@ basic-auth:
   username: your-username
   password: your-password
 ```
+
+`headers`
+
+Headers sent with the status check, for example for a service behind Cloudflare Access or one that needs an API token. A `Host` header sets the host name the request is sent with. `basic-auth`, when set, replaces any `Authorization` header given here. If the check is redirected to a different host, these headers are not sent there.
+
+```yaml
+headers:
+  CF-Access-Client-Id: ${secret:cf_access_client_id}
+  CF-Access-Client-Secret: ${secret:cf_access_client_secret}
+```
+
+`method`, `allow-insecure`, `alt-status-codes`, `basic-auth` and `headers` apply to HTTP checks only and are ignored for `tcp://` checks.
 
 ### Reddit
 Display a list of posts from a specific subreddit.
@@ -2806,6 +2826,7 @@ Whether to hide this mountpoint from the widget.
 | ---- | ---- | -------- | ------- |
 | url | string | yes |  |
 | token | string | no |  |
+| headers | map | no |  |
 | timeout | string | no | 3s |
 
 ###### `url`
@@ -2813,6 +2834,15 @@ The URL and port of the server to fetch the statistics from.
 
 ###### `token`
 The authentication token to use when fetching the statistics.
+
+###### `headers`
+Headers sent with the request, for example when the agent is behind a reverse proxy that needs its own credentials. `token`, when set, replaces any `Authorization` header given here. If the request is redirected to a different host, these headers are not sent there.
+
+```yaml
+headers:
+  CF-Access-Client-Id: ${secret:cf_access_client_id}
+  CF-Access-Client-Secret: ${secret:cf_access_client_secret}
+```
 
 ###### `timeout`
 The maximum time to wait for a response from the server. The value is a string and must be a number followed by one of s, m, h, d. Example: `10s` for 10 seconds, `1m` for 1 minute, etc
