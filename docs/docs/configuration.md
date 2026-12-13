@@ -525,7 +525,7 @@ pages:
 ```
 
 #### `slug`
-The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title.
+The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title: the title is lowercased, and spaces and the characters `/ \ ? # %` become dashes. Every page needs a different slug, so two pages with the same title need a `slug` on at least one of them, otherwise the config is rejected.
 
 #### `dynamic-updates`
 Controls whether automatic dynamic updates are enabled for this page. Defaults to `true`.

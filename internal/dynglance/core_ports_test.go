@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -96,5 +97,30 @@ func TestSSEStreamOutlivesServerReadTimeout(t *testing.T) {
 	case err := <-closed:
 		t.Fatalf("stream closed after the read timeout (err %v)", err)
 	case <-time.After(time.Second):
+	}
+}
+
+func TestDuplicatePageSlugsAreRejected(t *testing.T) {
+	cfg, err := newConfigFromYAML([]byte(`
+pages:
+  - name: Home
+    columns:
+      - size: full
+        widgets: []
+  - name: home
+    columns:
+      - size: full
+        widgets: []
+`))
+	if err != nil {
+		t.Fatalf("config: %v", err)
+	}
+
+	_, err = newApplication(cfg)
+	if err == nil {
+		t.Fatal("two pages with the slug \"home\" were accepted; the first one would be unreachable")
+	}
+	if !strings.Contains(err.Error(), `"home"`) {
+		t.Errorf("error does not name the slug: %v", err)
 	}
 }
