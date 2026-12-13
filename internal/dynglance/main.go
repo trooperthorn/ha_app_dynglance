@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -156,6 +157,15 @@ func serveApp(ctx context.Context, configPath string) error {
 		return err
 	}
 	status := &configLoadStatus{}
+	// Set once the watcher runs; Settings calls it after writing ui/pages.yml.
+	var reloadFn atomic.Pointer[func()]
+	reloadConfig := func() bool {
+		if reload := reloadFn.Load(); reload != nil {
+			(*reload)()
+			return true
+		}
+		return false
+	}
 
 	exitChannel := make(chan struct{})
 	var exitErr error
@@ -208,6 +218,7 @@ func serveApp(ctx context.Context, configPath string) error {
 		app.ConfigPath = configPath
 		app.ingress = ingress
 		app.configStatus = status
+		app.reloadConfig = reloadConfig
 
 		if err := callStopServer(); err != nil {
 			slog.Error("Error while trying to stop server", "error", err)
@@ -265,8 +276,9 @@ func serveApp(ctx context.Context, configPath string) error {
 			return err
 		}
 	} else {
-		stopWatching, err := configFilesWatcher(configPath, configContents, configIncludes, onChange, onErr)
+		stopWatching, reload, err := configFilesWatcher(configPath, configContents, configIncludes, onChange, onErr)
 		if err == nil {
+			reloadFn.Store(&reload)
 			defer stopWatching()
 		} else {
 			slog.Warn("Error starting file watcher, config file changes will require a manual restart", "error", err)

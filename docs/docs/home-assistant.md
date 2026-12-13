@@ -377,8 +377,8 @@ copy from `/.cache/`, so the browser doesn't contact the icon host.
 ## 10. Settings for chosen Home Assistant users
 
 Settings is a page for the people you name in the app's **Settings editors**
-option. It is off until you add someone. For now it shows the state of the
-configuration; editing pages from it comes in later releases.
+option. It is off until you add someone. Editors see the state of the
+configuration and edit pages that Settings keeps in its own file.
 
 **Who sees it.** Add Home Assistant usernames to **Settings editors** on the
 app's **Configuration** tab and restart the app. Use the login name (on
@@ -407,8 +407,40 @@ change where the direct port's traffic has to go, so keep it at 8080 unless
 you also change the mapping on the **Network** tab. Don't set `server.port`
 to 8099.
 
+**Pages managed in Settings.** Settings keeps its pages in its own file,
+`ui/pages.yml` next to `dynglance.yml` (`/addon_configs/<slug>/ui/pages.yml`
+in the File editor). It never writes `dynglance.yml` or your included
+files: the pages table marks those pages "read-only here". The file holds
+only a `pages:` list, in the same format as in `dynglance.yml`, and its
+pages come after yours in the navigation. It is read whenever it exists;
+no `$include` line is needed.
+
+For now the page editor is the file's text, with three buttons:
+
+- **Check** loads the whole configuration as it would be with your text
+  and shows the first error, with the line in `ui/pages.yml`.
+- **Save** runs the same check, then writes the file (to a temporary file
+  that is renamed into place), records it in the history and reloads the
+  dashboard. The result line says when the new pages are showing, or shows
+  the error if the reload failed. If someone else saved since you opened
+  Settings, the save is refused; reload the page to see their version.
+- **Import a file** puts a `.yml` file from your computer into the editor,
+  for example pages you used elsewhere. Nothing is saved until you Save.
+
+Text is saved exactly as you typed it. `${secret:name}` and `${env:NAME}`
+stay references in the file and its history; the app resolves them only
+when it loads the configuration. Every save is logged with the Home
+Assistant user who made it.
+
+**History and Restore.** The last 30 saves are kept in `ui/.history/`, named
+by time and user. The first save also keeps the file as it was before, if
+there was one. **Compare** shows what restoring an entry would change, and
+**Restore** saves that entry through the same check, so it is itself added
+to the history. The files are part of the app's configuration folder, so
+they are in Home Assistant backups.
+
 **What it shows.** The configuration file, when it was loaded, the app
-version and the list of pages. When a change to `dynglance.yml` (or a file
+version and the list of pages, with the file each page comes from. When a change to `dynglance.yml` (or a file
 it includes) fails to load, the app keeps serving the previous
 configuration, as before, and editors also see a banner on the dashboard
 and on Settings:

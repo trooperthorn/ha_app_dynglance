@@ -622,3 +622,34 @@ history and Restore, then the page builder.
   setups keep their restart behaviour.
 - Not verified on a device: the user headers and Ingress on 8099 under
   Core 2026.12.2.
+
+## 2026-12-13: Settings writes only ui/pages.yml, merged after the hand-written pages
+
+`internal/dynglance/config.go` (`expandConfigFiles`, `decodeConfigText`),
+`settings_pages.go`. Second of the three Settings PRs.
+
+- **Merge point.** `ui/pages.yml` next to the main config is appended to the
+  merged text after a marker comment line, and its `pages:` items are
+  appended to the main `pages:` node after parsing. Rejected: splicing it
+  in as text, which can't find the right place in `pages:`, and an implicit
+  `$include`, which would also expand includes inside a file only Settings
+  writes. The ui part is padded with blank lines when parsed alone, so its
+  errors keep line numbers in the merged text and map back to
+  `ui/pages.yml`. Only `pages:` is allowed in the file.
+- **Text as written.** The file and its history hold the submitted text, so
+  `${...}` references are never resolved into them. The editor is raw YAML
+  for now; the form-based page builder (third PR) will write through the
+  same save path.
+- **Save rules.** Validation is the Config Upload check on the whole config
+  with the new text in place. The client sends the SHA-256 of the version
+  it loaded and a mismatch is refused with 409. Writes are temp file plus
+  rename. Saves are serialized across reloads by a package lock.
+- **Reload.** The watcher now returns a trigger, because a newly created
+  `ui/pages.yml` is not watched yet. The response is sent before the reload
+  replaces the listeners; the page then polls `/api/settings/status`.
+- **History.** One file per save in `ui/.history/` named
+  `<UTC time>-<user>.yml`, 30 kept; the first save also keeps the file it
+  replaced. Restore is a save of that text. Compare is a line diff
+  (longest common subsequence, skipped above 4 million line pairs).
+- **Config Upload unchanged.** It keeps its own `.bak-*` backups and include
+  flow; moving it onto this save path is left for a later change.

@@ -140,6 +140,9 @@ type page struct {
 	AllowedGroups      []string   `yaml:"allowed-groups"`
 	PrimaryColumnIndex int8       `yaml:"-"`
 	mu                 sync.Mutex `yaml:"-"`
+
+	// ManagedBySettings marks pages that came from ui/pages.yml.
+	ManagedBySettings bool `yaml:"-"`
 }
 
 func (p *page) DynamicUpdatesEnabled() bool {
@@ -159,8 +162,12 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 	config := &config{}
 	config.Server.Port = 8080
 
-	if err := parseConfigVariables(contents, config); err != nil {
+	uiPages, err := decodeConfigText(contents, config)
+	if err != nil {
 		return nil, mapConfigErrorLines(err, lookupConfigSourceLines(contents))
+	}
+	for i := len(config.Pages) - uiPages; i >= 0 && i < len(config.Pages); i++ {
+		config.Pages[i].ManagedBySettings = true
 	}
 
 	if err := isConfigStateValid(config); err != nil {
@@ -214,8 +221,16 @@ var deniedConfigEnvVariables = map[string]bool{
 // the parsed scalar, so ${...} in a comment is never read and a value cannot change the
 // structure of the YAML around it.
 func parseConfigVariables(contents []byte, out any) error {
+	_, err := decodeConfigText(contents, out)
+	return err
+}
+
+// decodeConfigText is parseConfigVariables plus the ui/pages.yml part that
+// parseYAMLIncludes appends after uiPagesSeparator. It returns how many pages
+// came from that part; they are appended after the hand-written ones.
+func decodeConfigText(contents []byte, out any) (int, error) {
 	if bytes.ContainsRune(contents, configVariableMark) {
-		return errors.New("config contains the reserved character U+FDD0")
+		return 0, errors.New("config contains the reserved character U+FDD0")
 	}
 
 	var variables [][]byte
@@ -224,19 +239,96 @@ func parseConfigVariables(contents []byte, out any) error {
 		return fmt.Appendf(nil, "%c%d%c", configVariableMark, len(variables)-1, configVariableMark)
 	})
 
+	mainText, uiText, hasUI := bytes.Cut(contents, []byte("\n"+uiPagesSeparator+"\n"))
+
 	var root yaml.Node
-	if err := yaml.Unmarshal(contents, &root); err != nil {
-		return err
+	if err := yaml.Unmarshal(mainText, &root); err != nil {
+		return 0, err
 	}
+	if root.Kind != 0 {
+		if err := resolveConfigVariables(&root, variables); err != nil {
+			return 0, fmt.Errorf("parsing variable: %w", err)
+		}
+	}
+
+	uiPages := 0
+	if hasUI {
+		// Blank lines in front keep the ui file's line numbers counted from the start of
+		// the merged text, which is what mapConfigErrorLines expects.
+		padding := bytes.Repeat([]byte("\n"), bytes.Count(mainText, []byte("\n"))+2) // main lines, then the separator
+		var uiRoot yaml.Node
+		if err := yaml.Unmarshal(append(padding, uiText...), &uiRoot); err != nil {
+			return 0, err
+		}
+		pages, err := uiPagesNode(&uiRoot)
+		if err != nil {
+			return 0, err
+		}
+		if pages != nil {
+			if err := resolveConfigVariables(pages, variables); err != nil {
+				return 0, fmt.Errorf("parsing variable: %w", err)
+			}
+			if err := appendUIPages(&root, pages); err != nil {
+				return 0, err
+			}
+			uiPages = len(pages.Content)
+		}
+	}
+
 	if root.Kind == 0 {
-		return nil
+		return 0, nil
 	}
+	return uiPages, root.Decode(out)
+}
 
-	if err := resolveConfigVariables(&root, variables); err != nil {
-		return fmt.Errorf("parsing variable: %w", err)
+// uiPagesNode returns the pages sequence of ui/pages.yml, or nil when the file is empty.
+func uiPagesNode(uiRoot *yaml.Node) (*yaml.Node, error) {
+	if uiRoot.Kind == 0 || len(uiRoot.Content) == 0 {
+		return nil, nil
 	}
+	doc := uiRoot.Content[0]
+	if doc.Kind == yaml.ScalarNode && doc.Tag == "!!null" {
+		return nil, nil
+	}
+	if doc.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("line %d: ui/pages.yml must be a mapping with a pages: list", doc.Line)
+	}
+	var pages *yaml.Node
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		key := doc.Content[i]
+		if key.Value != "pages" {
+			return nil, fmt.Errorf("line %d: ui/pages.yml may only contain pages:, found %q", key.Line, key.Value)
+		}
+		pages = doc.Content[i+1]
+	}
+	if pages == nil || (pages.Kind == yaml.ScalarNode && pages.Tag == "!!null") {
+		return nil, nil
+	}
+	if pages.Kind != yaml.SequenceNode {
+		return nil, fmt.Errorf("line %d: pages: in ui/pages.yml must be a list", pages.Line)
+	}
+	return pages, nil
+}
 
-	return root.Decode(out)
+func appendUIPages(root *yaml.Node, uiPages *yaml.Node) error {
+	if root.Kind == 0 {
+		root.Kind = yaml.DocumentNode
+		root.Content = []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}
+	}
+	doc := root.Content[0]
+	if doc.Kind != yaml.MappingNode {
+		return nil // root.Decode reports the type error
+	}
+	pages := yamlMappingValue(doc, "pages")
+	if pages == nil || (pages.Kind == yaml.ScalarNode && pages.Tag == "!!null") {
+		pages = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+		doc.Content = append(doc.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pages"}, pages)
+	}
+	if pages.Kind != yaml.SequenceNode {
+		return nil // root.Decode reports the type error
+	}
+	pages.Content = append(pages.Content, uiPages.Content...)
+	return nil
 }
 
 func resolveConfigVariables(root *yaml.Node, variables [][]byte) error {
@@ -489,13 +581,54 @@ func rememberConfigSourceLines(contents []byte, sources []configSourceLine) {
 }
 
 func parseYAMLIncludes(mainFilePath string) ([]byte, map[string]struct{}, error) {
-	contents, sources, includes, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0, os.ReadFile)
+	contents, sources, includes, err := expandConfigFiles(mainFilePath, os.ReadFile)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	rememberConfigSourceLines(contents, sources)
 	return contents, includes, nil
+}
+
+// uiPagesSeparator divides the hand-written config from ui/pages.yml in the merged text.
+const uiPagesSeparator = "# ---- dynglance: pages from ui/pages.yml below ----"
+
+// uiPagesPath is the file Settings writes, next to the main config. It is merged without
+// an $include line; see "Settings" in docs/docs/home-assistant.md.
+func uiPagesPath(mainFilePath string) (string, error) {
+	abs, err := filepath.Abs(mainFilePath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(abs), "ui", "pages.yml"), nil
+}
+
+func expandConfigFiles(mainFilePath string, readFile func(string) ([]byte, error)) ([]byte, []configSourceLine, map[string]struct{}, error) {
+	contents, sources, includes, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0, readFile)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+
+	uiPath, err := uiPagesPath(mainFilePath)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	uiContents, err := readFile(uiPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return contents, sources, includes, nil
+	}
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("reading %s: %w", uiPath, err)
+	}
+	includes[uiPath] = struct{}{}
+
+	uiLines := strings.Split(string(uiContents), "\n")
+	merged := string(contents) + "\n" + uiPagesSeparator + "\n" + strings.Join(uiLines, "\n")
+	sources = append(sources, configSourceLine{uiPath, 0})
+	for i := range uiLines {
+		sources = append(sources, configSourceLine{uiPath, i + 1})
+	}
+	return []byte(merged), sources, includes, nil
 }
 
 // parseYAMLIncludesWithOverride resolves the config as if overridePath held contents, so an upload can be
@@ -506,7 +639,7 @@ func parseYAMLIncludesWithOverride(mainFilePath, overridePath string, contents [
 		return nil, err
 	}
 
-	expanded, sources, _, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0, func(path string) ([]byte, error) {
+	expanded, sources, _, err := expandConfigFiles(mainFilePath, func(path string) ([]byte, error) {
 		if abs, err := filepath.Abs(path); err == nil && abs == overridePath {
 			return contents, nil
 		}
@@ -585,17 +718,17 @@ func configFilesWatcher(
 	lastIncludes map[string]struct{},
 	onChange func(newContents []byte),
 	onErr func(error),
-) (func() error, error) {
+) (func() error, func(), error) {
 	mainFileAbsPath, err := filepath.Abs(mainFilePath)
 	if err != nil {
-		return nil, fmt.Errorf("getting absolute path of main file: %w", err)
+		return nil, nil, fmt.Errorf("getting absolute path of main file: %w", err)
 	}
 
 	lastIncludes[mainFileAbsPath] = struct{}{}
 
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
-		return nil, fmt.Errorf("creating watcher: %w", err)
+		return nil, nil, fmt.Errorf("creating watcher: %w", err)
 	}
 
 	updateWatchedFiles := func(previousWatched map[string]struct{}, newWatched map[string]struct{}) {
@@ -698,13 +831,19 @@ func configFilesWatcher(
 
 	onChange(lastContents)
 
-	return func() error {
+	stop := func() error {
 		if debounceTimer != nil {
 			debounceTimer.Stop()
 		}
 
 		return watcher.Close()
-	}, nil
+	}
+	// reload rereads the files now, for a file that was not watched yet, such as a newly
+	// created ui/pages.yml. It reloads only when the merged text changed.
+	reload := func() {
+		time.AfterFunc(debounceDuration, parseAndCompareBeforeCallback)
+	}
+	return stop, reload, nil
 }
 
 // reservedPageSlugs were refused before 2026.12.13. warnPageSlugs collide

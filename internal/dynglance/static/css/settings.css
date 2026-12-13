@@ -25,3 +25,48 @@
     color: var(--color-text-subdue);
     font-weight: normal;
 }
+
+.settings-editor {
+    width: 100%;
+    min-height: 30rem;
+    padding: 1rem;
+    font: inherit;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--color-text-highlight);
+    background: var(--color-widget-background);
+    border: 1px solid var(--color-separator);
+    border-radius: var(--border-radius);
+    resize: vertical;
+}
+
+.settings-actions button,
+.settings-file-button,
+.settings-table button {
+    padding: 0.5rem 1.2rem;
+    font: inherit;
+    color: var(--color-text-highlight);
+    background: none;
+    border: 1px solid var(--color-text-subdue);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+}
+
+.settings-actions button:hover,
+.settings-file-button:hover,
+.settings-table button:hover {
+    border-color: var(--color-primary);
+}
+
+.settings-result {
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin-top: 1rem;
+}
+
+.settings-result:empty {
+    display: none;
+}
+
+.settings-result-error {
+    color: var(--color-negative);
+}

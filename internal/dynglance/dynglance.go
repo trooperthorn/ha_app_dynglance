@@ -88,6 +88,8 @@ type application struct {
 	// Set by serveApp; see settings.go.
 	ingress      ingressSettings
 	configStatus *configLoadStatus
+	// reloadConfig asks the file watcher to reread the config; false when there is no watcher.
+	reloadConfig func() bool
 }
 
 func newApplication(c *config) (*application, error) {
