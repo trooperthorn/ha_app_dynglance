@@ -372,7 +372,7 @@ func (widget *rssWidget) fetchItemsFromFeedTask(request rssFeedRequest) ([]rssFe
 
 		// For some reason gofeed sometimes converts absolute URLs to relative ones, so we need to fix
 		// that here and provide the user with an option to override the prefix in case we get it wrong
-		if strings.HasPrefix(rssItem.ImageURL, "/") {
+		if strings.HasPrefix(rssItem.ImageURL, "/") && !strings.HasPrefix(rssItem.ImageURL, "//") {
 			prefix := strings.TrimPrefix(feed.Link, "/")
 			if request.ThumbnailLinkPrefix != "" {
 				prefix = strings.TrimPrefix(request.ThumbnailLinkPrefix, "/")

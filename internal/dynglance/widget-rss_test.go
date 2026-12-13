@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-func fetchTestFeed(t *testing.T, channelLink string, request rssFeedRequest) (rssFeedItem, string) {
+func fetchTestFeed(t *testing.T, channelLink, thumbnail string, request rssFeedRequest) (rssFeedItem, string) {
 	t.Helper()
 
 	feed := `<?xml version="1.0"?>
 <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel>
 <title>Test</title>` + channelLink + `
-<item><title>One</title><link>/post/1</link><media:thumbnail url="/img/1.png"/></item>
+<item><title>One</title><link>/post/1</link><media:thumbnail url="` + thumbnail + `"/></item>
 </channel></rss>`
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -35,7 +35,7 @@ func fetchTestFeed(t *testing.T, channelLink string, request rssFeedRequest) (rs
 }
 
 func TestRSSRelativeURLsWithRootChannelLink(t *testing.T) {
-	item, origin := fetchTestFeed(t, "<link>/</link>", rssFeedRequest{})
+	item, origin := fetchTestFeed(t, "<link>/</link>", "/img/1.png", rssFeedRequest{})
 
 	if item.Link != origin+"/post/1" {
 		t.Errorf("Link = %q, want %q", item.Link, origin+"/post/1")
@@ -49,7 +49,7 @@ func TestRSSRelativeURLsWithRootChannelLink(t *testing.T) {
 }
 
 func TestRSSChannelURLFallsBackToFeedOrigin(t *testing.T) {
-	item, origin := fetchTestFeed(t, "", rssFeedRequest{})
+	item, origin := fetchTestFeed(t, "", "/img/1.png", rssFeedRequest{})
 
 	if item.ChannelURL != origin {
 		t.Errorf("ChannelURL = %q, want %q", item.ChannelURL, origin)
@@ -60,7 +60,7 @@ func TestRSSChannelURLFallsBackToFeedOrigin(t *testing.T) {
 }
 
 func TestRSSRelativeThumbnailUsesChannelLink(t *testing.T) {
-	item, _ := fetchTestFeed(t, "<link>https://example.com/</link>", rssFeedRequest{})
+	item, _ := fetchTestFeed(t, "<link>https://example.com/</link>", "/img/1.png", rssFeedRequest{})
 
 	if item.ImageURL != "https://example.com/img/1.png" {
 		t.Errorf("ImageURL = %q, want %q", item.ImageURL, "https://example.com/img/1.png")
@@ -71,9 +71,17 @@ func TestRSSRelativeThumbnailUsesChannelLink(t *testing.T) {
 }
 
 func TestRSSThumbnailLinkPrefix(t *testing.T) {
-	item, _ := fetchTestFeed(t, "<link>https://example.com</link>", rssFeedRequest{ThumbnailLinkPrefix: "https://cdn.example.com/"})
+	item, _ := fetchTestFeed(t, "<link>https://example.com</link>", "/img/1.png", rssFeedRequest{ThumbnailLinkPrefix: "https://cdn.example.com/"})
 
 	if item.ImageURL != "https://cdn.example.com/img/1.png" {
 		t.Errorf("ImageURL = %q, want %q", item.ImageURL, "https://cdn.example.com/img/1.png")
+	}
+}
+
+func TestRSSProtocolRelativeThumbnailIsNotPrefixed(t *testing.T) {
+	item, _ := fetchTestFeed(t, "<link>https://example.com/</link>", "//cdn.example.net/img/1.png", rssFeedRequest{})
+
+	if item.ImageURL != "//cdn.example.net/img/1.png" {
+		t.Errorf("ImageURL = %q, want %q", item.ImageURL, "//cdn.example.net/img/1.png")
 	}
 }
