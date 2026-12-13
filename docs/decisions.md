@@ -760,3 +760,13 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: SABnzbd and NZBGet in the torrenting widget
+
+`internal/dynglance/widget-torrenting-usenet.go`; described in `docs/docs/configuration.md` (Torrenting).
+
+- **Change.** `client: sabnzbd` reads `api?mode=queue&output=json` with the API key in `password`. `client: nzbget` calls `listgroups` (parameter `0`) on `/jsonrpc` with basic auth. Field names come from the SABnzbd 4.5 API page and NZBGet's listgroups page; SABnzbd 5.x was not checked.
+- **Why in this widget.** The review listed them as new sources for an existing widget rather than new widget types. A download list with progress and time left is the same view.
+- **States.** Jobs map onto four shared states (downloading, queued, paused, processing), so icons and sorting need no case per client. NZBGet's par, unpack, move and script stages are all "processing"; such a job never counts as completed, because it is still in the queue.
+- **Sizes.** NZBGet sizes use the `Hi`/`Lo` byte fields, not the rounded MB fields. SABnzbd only gives MB as strings.
+- **Time left.** SABnzbd's estimate is shown for downloading and queued jobs; paused jobs show none. NZBGet has none per job.
