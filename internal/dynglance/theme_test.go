@@ -166,6 +166,11 @@ theme:
 		if strings.Contains(body, "</style>\\u003c") || strings.Contains(body, `css: :root`) {
 			t.Errorf("cookie %q: preset CSS is not a quoted JS string", cookie)
 		}
+		// The auto swatch has no colour dots to give it width, so it needs one of its own.
+		end := strings.Index(body, `data-key="auto"`)
+		if end < 0 || !strings.Contains(body[strings.LastIndex(body[:end], "<button"):end], "min-width:") {
+			t.Errorf("cookie %q: auto swatch has no min-width", cookie)
+		}
 	}
 
 	// A manual pick overrides the device setting.
@@ -214,6 +219,11 @@ theme:
 
 	if rec := post(app, "default-light"); rec.Code != http.StatusOK || rec.Header().Get("X-Scheme") != "light" {
 		t.Errorf("set-theme default-light = %d, scheme %q", rec.Code, rec.Header().Get("X-Scheme"))
+	}
+
+	// The page sets the theme-color meta from this, so browser chrome follows a manual pick.
+	if rec := post(app, "default-light"); rec.Header().Get("X-Color") != app.Config.Theme.Auto.Light.BackgroundColorAsHex {
+		t.Errorf("set-theme default-light X-Color = %q, want %q", rec.Header().Get("X-Color"), app.Config.Theme.Auto.Light.BackgroundColorAsHex)
 	}
 
 	if rec := post(newIngressTestApp(t, ""), "auto"); rec.Code != http.StatusNotFound {

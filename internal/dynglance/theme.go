@@ -48,6 +48,7 @@ func (a *application) handleThemeChangeRequest(w http.ResponseWriter, r *http.Re
 
 	w.Header().Set("Content-Type", "text/css")
 	w.Header().Set("X-Scheme", ternary(properties.Light, "light", "dark"))
+	w.Header().Set("X-Color", properties.BackgroundColorAsHex)
 	w.Write([]byte(properties.CSS))
 }
 

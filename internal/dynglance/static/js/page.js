@@ -1175,9 +1175,9 @@ const THEME_STORAGE_KEY = "dynglance-theme";
 
 // Mirror the active theme to localStorage so reloads survive a lost cookie and
 // other tabs can pick the change up via the storage event.
-function persistTheme(key, css, scheme) {
+function persistTheme(key, css, scheme, color) {
     try {
-        localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ key: key, css: css, scheme: scheme }));
+        localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ key: key, css: css, scheme: scheme, color: color }));
     } catch (e) {}
 }
 
@@ -1198,14 +1198,15 @@ async function changeTheme(key, onChanged) {
     const auto = isAutoTheme(key);
     const newThemeStyle = auto ? undefined : await response.text();
     const scheme = response.headers.get("X-Scheme");
+    const color = response.headers.get("X-Color");
 
     const tempStyle = elem("style")
         .html("* { transition: none !important; }")
         .appendTo(document.head);
 
     if (auto) pageData.applyAutoTheme();
-    else pageData.applyTheme(key, newThemeStyle, scheme);
-    persistTheme(key, newThemeStyle, scheme);
+    else pageData.applyTheme(key, newThemeStyle, scheme, color);
+    persistTheme(key, newThemeStyle, scheme, color);
     typeof onChanged == "function" && onChanged();
     setTimeout(() => { tempStyle.remove(); }, 10);
 }
@@ -1279,7 +1280,7 @@ function initThemePicker() {
         if (!stored || !stored.key || stored.key == pageData.theme) return;
 
         if (isAutoTheme(stored.key)) pageData.applyAutoTheme();
-        else pageData.applyTheme(stored.key, stored.css, stored.scheme);
+        else pageData.applyTheme(stored.key, stored.css, stored.scheme, stored.color);
         pageData.theme = stored.key;
         markCurrentPreset(stored.key);
     });

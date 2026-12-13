@@ -161,5 +161,5 @@
 {{ end }}
 
 {{ define "auto-theme-preview" -}}
-<button class="theme-preset" style="background: linear-gradient(135deg, {{ .Light.BackgroundColorAsHex | safeCSS }} 50%, {{ .Dark.BackgroundColorAsHex | safeCSS }} 50%)" data-key="auto" aria-label="auto theme" title="Auto: follow the device's light or dark mode"></button>
+<button class="theme-preset" style="min-width: 4.7rem; background: linear-gradient(135deg, {{ .Light.BackgroundColorAsHex | safeCSS }} 50%, {{ .Dark.BackgroundColorAsHex | safeCSS }} 50%)" data-key="auto" aria-label="auto theme" title="Auto: follow the device's light or dark mode"></button>
 {{- end }}

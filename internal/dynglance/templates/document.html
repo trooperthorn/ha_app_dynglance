@@ -35,10 +35,11 @@
     (function() {
         var root = document.documentElement;
         pageData.serverTheme = pageData.theme;
-        pageData.applyTheme = function(key, css, scheme) {
+        pageData.applyTheme = function(key, css, scheme, color) {
             var styleElem = document.getElementById("theme-style");
             if (styleElem && typeof css === "string") styleElem.textContent = css;
             root.setAttribute("data-theme", key);
+            if (color) document.querySelector('meta[name="theme-color"]').setAttribute("content", color);
             if (!scheme) return;
             root.setAttribute("data-scheme", scheme);
             document.querySelector('meta[name="color-scheme"]').setAttribute("content", scheme);
@@ -51,8 +52,7 @@
         var prefersDark = window.matchMedia("(prefers-color-scheme: dark)");
         pageData.applyAutoTheme = function() {
             var preset = prefersDark.matches ? autoPresets.dark : autoPresets.light;
-            pageData.applyTheme(preset.key, preset.css, preset.scheme);
-            document.querySelector('meta[name="theme-color"]').setAttribute("content", preset.color);
+            pageData.applyTheme(preset.key, preset.css, preset.scheme, preset.color);
         };
         prefersDark.addEventListener("change", function() {
             if (pageData.theme === "auto") pageData.applyAutoTheme();
@@ -66,7 +66,7 @@
                 if (stored.key === "auto" && pageData.applyAutoTheme) {
                     pageData.theme = "auto";
                 } else if (typeof stored.css === "string") {
-                    pageData.applyTheme(stored.key, stored.css, stored.scheme);
+                    pageData.applyTheme(stored.key, stored.css, stored.scheme, stored.color);
                     pageData.theme = stored.key;
                 }
             }
