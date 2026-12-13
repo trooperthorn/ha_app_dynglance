@@ -206,9 +206,20 @@ function render() {
     page.columns.forEach((column, c) => {
         const size = controlFor(state.schemas.column[0], getValue(column.fields, "size"), (v) => setValue(column.fields, "size", v));
         const list = el("ol", { class: "builder-widgets" });
+        dropTarget(list, () => [c, column.widgets.length]);
         column.widgets.forEach((widget, w) => {
             const isEditing = state.editing && state.editing.column === c && state.editing.widget === w;
-            list.append(el("li", { class: isEditing ? "builder-widget-current" : "" },
+            const item = el("li", { class: isEditing ? "builder-widget-current" : "", draggable: "true" });
+            item.addEventListener("dragstart", (event) => {
+                dragging = { column: c, widget: w };
+                event.dataTransfer.effectAllowed = "move";
+                event.dataTransfer.setData("text/plain", widgetLabel(widget));
+                item.classList.add("builder-dragging");
+            });
+            item.addEventListener("dragend", () => { dragging = null; clearDropMarks(); });
+            dropTarget(item, (event) => [c, isLowerHalf(item, event) ? w + 1 : w], (event) =>
+                item.classList.add(isLowerHalf(item, event) ? "builder-drop-after" : "builder-drop-before"));
+            item.append(
                 el("span", { class: "builder-widget-label", "data-column": c, "data-widget": w }, widgetLabel(widget)),
                 el("span", { class: "builder-buttons" },
                     el("button", { type: "button", title: "Edit", onclick: () => { state.editing = { column: c, widget: w }; render(); } }, "Edit"),
@@ -219,7 +230,8 @@ function render() {
                     el("button", { type: "button", title: "Remove", "aria-label": "Remove", onclick: () => {
                         if (!confirm(`Remove ${widgetLabel(widget)}?`)) return;
                         column.widgets.splice(w, 1); state.editing = null; markDirty(); render();
-                    } }, "×"))));
+                    } }, "×")));
+            list.append(item);
         });
 
         const typeSelect = el("select", { "aria-label": "Widget type" }, ...state.schemas.types.map((t) => el("option", { value: t }, t)));
@@ -249,6 +261,52 @@ function render() {
     } }, "Add column"));
 
     renderEditor();
+}
+
+// Drag and drop moves a widget within a column or to another one; the arrow buttons do the
+// same for keyboards and touch screens, where HTML drag and drop doesn't work.
+let dragging = null; // {column, widget} being dragged
+
+function isLowerHalf(element, event) {
+    const box = element.getBoundingClientRect();
+    return event.clientY > box.top + box.height / 2;
+}
+
+function clearDropMarks() {
+    for (const marked of document.querySelectorAll(".builder-drop-before, .builder-drop-after, .builder-drop-end, .builder-dragging")) {
+        marked.classList.remove("builder-drop-before", "builder-drop-after", "builder-drop-end", "builder-dragging");
+    }
+}
+
+// dropTarget makes element accept a dragged widget; position(event) gives [column, index] to put it at.
+function dropTarget(element, position, mark = () => element.classList.add("builder-drop-end")) {
+    element.addEventListener("dragover", (event) => {
+        if (!dragging) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        clearDropMarks();
+        mark(event);
+    });
+    element.addEventListener("dragleave", () => element.classList.remove("builder-drop-before", "builder-drop-after", "builder-drop-end"));
+    element.addEventListener("drop", (event) => {
+        if (!dragging) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const [column, index] = position(event);
+        moveWidget(dragging.column, dragging.widget, column, index);
+        dragging = null;
+    });
+}
+
+function moveWidget(fromColumn, fromIndex, toColumn, toIndex) {
+    const columns = currentPage().columns;
+    const [widget] = columns[fromColumn].widgets.splice(fromIndex, 1);
+    if (fromColumn === toColumn && fromIndex < toIndex) toIndex--;
+    columns[toColumn].widgets.splice(toIndex, 0, widget);
+    state.editing = null;
+    if (fromColumn !== toColumn || fromIndex !== toIndex) markDirty();
+    render();
 }
 
 function moveWidgetToColumn(c, w, target) {

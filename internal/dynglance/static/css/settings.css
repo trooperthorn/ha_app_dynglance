@@ -216,3 +216,27 @@
         grid-template-columns: 1fr;
     }
 }
+
+.builder-widgets {
+    min-height: 2.5rem;
+}
+
+.builder-widgets li[draggable="true"] {
+    cursor: grab;
+}
+
+.builder-dragging {
+    opacity: 0.4;
+}
+
+.builder-drop-before {
+    box-shadow: inset 0 2px 0 var(--color-primary);
+}
+
+.builder-drop-after {
+    box-shadow: inset 0 -2px 0 var(--color-primary);
+}
+
+.builder-drop-end {
+    outline: 1px dashed var(--color-primary);
+}
