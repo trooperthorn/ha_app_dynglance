@@ -27,7 +27,6 @@ import (
 var (
 	pageTemplate        = mustParseTemplate("page.html", "document.html", "footer.html")
 	pageContentTemplate = mustParseTemplate("page-content.html")
-	manifestTemplate    = mustParseTemplate("manifest.json")
 )
 
 const STATIC_ASSETS_CACHE_DURATION = 24 * time.Hour
@@ -420,8 +419,10 @@ func newApplication(c *config) (*application, error) {
 		config.Branding.AppName = "DynGlance"
 	}
 
-	if config.Branding.AppIconURL == "" {
-		config.Branding.AppIconURL = appLocalURL(config.Server.BaseURL, app.StaticAssetPath("", "app-icon.svg"))
+	customAppIcon := config.Branding.AppIconURL != ""
+	if !customAppIcon {
+		// iOS ignores SVG touch icons; the manifest also lists the SVG.
+		config.Branding.AppIconURL = appLocalURL(config.Server.BaseURL, app.StaticAssetPath("", "app-icon-512.png"))
 	} else {
 		config.Branding.AppIconURL = app.resolveUserDefinedAssetPath(config.Branding.AppIconURL)
 	}
@@ -430,11 +431,11 @@ func newApplication(c *config) (*application, error) {
 		config.Branding.AppBackgroundColor = config.Theme.BackgroundColorAsHex
 	}
 
-	manifest, err := executeTemplateToString(manifestTemplate, templateData{App: app})
+	manifest, err := app.buildManifest(customAppIcon)
 	if err != nil {
-		return nil, fmt.Errorf("parsing manifest.json: %v", err)
+		return nil, fmt.Errorf("building manifest.json: %v", err)
 	}
-	app.parsedManifest = []byte(manifest)
+	app.parsedManifest = manifest
 
 	//
 	// Init todo storage
