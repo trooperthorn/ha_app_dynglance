@@ -1,4 +1,4 @@
-// Page builder for ui/pages.yml. Pages, columns and widgets are ordered lists of
+// Page builder for ui/pages.yml. Pages, columns, widgets, theme and branding are ordered lists of
 // {k, v} options; v is {s, t} for one value, {l} for a list of text, or {y} for YAML text.
 // Options without a form are kept as they are.
 const api = (path) => `${pageData.baseURL}/api/settings/${path}`;
@@ -6,6 +6,8 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
     pages: [],
+    theme: [],
+    branding: [],
     version: "",
     schemas: null,
     secrets: [],
@@ -181,6 +183,24 @@ function currentPage() {
     return state.pages[state.page];
 }
 
+// The theme and branding forms don't depend on the selected page, so they are drawn only on load.
+function renderSiteForms(data) {
+    const theme = $("builder-theme-form");
+    const branding = $("builder-branding-form");
+    theme.replaceChildren();
+    branding.replaceChildren();
+    renderFields(theme, state.theme, state.schemas.theme);
+    renderFields(branding, state.branding, state.schemas.branding);
+
+    const main = [
+        ...(data.mainTheme || []).map((key) => `theme: ${key}`),
+        ...(data.mainBranding || []).map((key) => `branding: ${key}`),
+    ];
+    $("builder-site-main").textContent = main.length
+        ? `Set in your hand-written config, which wins over these forms: ${main.join(", ")}.`
+        : "";
+}
+
 function render() {
     const hasPages = state.pages.length > 0;
     const select = $("builder-page-select");
@@ -341,13 +361,38 @@ function renderEditor() {
     editor.hidden = false;
     const type = scalarOf(target.fields, "type");
     const schema = state.schemas.widgets[type];
+    const result = el("pre", { class: "settings-result", role: "status", "aria-live": "polite" });
     editor.append(el("div", { class: "builder-column-header" },
         el("strong", {}, `Column ${state.editing.column + 1}, widget ${state.editing.widget + 1}: ${type}`),
+        el("button", { type: "button", title: "Run one update of this widget as it is in the form, without saving", onclick: () => testWidget(target, result) }, "Test"),
         el("button", { type: "button", onclick: () => { state.editing = null; render(); } }, "Close")));
+    editor.append(result);
     if (!schema) {
         editor.append(el("p", { class: "settings-result-error" }, `Unknown widget type "${type}". Its options are shown as they are.`));
     }
     renderFields(editor, target.fields, schema || [], ["type"]);
+}
+
+// Runs one update of the widget on the server and shows the outcome; nothing is saved.
+async function testWidget(widget, result) {
+    result.classList.remove("settings-result-error");
+    result.textContent = "Testing...";
+    try {
+        const data = await request("builder/test", { widget });
+        const took = data.latencyMs >= 1000 ? `${(data.latencyMs / 1000).toFixed(1)} s` : data.latencyMs < 1 ? "under 1 ms" : `${data.latencyMs} ms`;
+        if (data.ok) {
+            result.textContent = `Worked, in ${took}.`;
+        } else {
+            const status = data.status ? ` (HTTP ${data.status})` : "";
+            result.textContent = data.latencyMs !== undefined && data.latencyMs > 0
+                ? `Failed after ${took}${status}:\n${data.error}`
+                : `Failed${status}:\n${data.error}`;
+            result.classList.add("settings-result-error");
+        }
+    } catch (e) {
+        result.textContent = `Could not reach the app: ${e.message}`;
+        result.classList.add("settings-result-error");
+    }
 }
 
 async function request(path, body) {
@@ -375,6 +420,8 @@ async function load() {
         ...state.readyPages.map((ready, i) => el("option", { value: i, title: ready.description }, ready.name)));
     state.version = data.version;
     state.pages = data.pages;
+    state.theme = data.theme || [];
+    state.branding = data.branding || [];
     state.page = Math.min(state.page, Math.max(0, state.pages.length - 1));
     state.editing = null;
     state.dirty = false;
@@ -384,6 +431,7 @@ async function load() {
     $("builder-body").hidden = Boolean(data.problem);
     problem.textContent = data.problem || (data.comments ? "Saving from the page builder rewrites ui/pages.yml, so comments in it are not kept." : "");
     problem.classList.toggle("settings-result-error", Boolean(data.problem));
+    renderSiteForms(data);
     render();
 }
 
@@ -460,7 +508,7 @@ $("builder-page-remove").addEventListener("click", () => {
 $("builder-check").addEventListener("click", async () => {
     show("Checking...");
     try {
-        const data = await request("builder/check", { pages: state.pages, baseVersion: state.version });
+        const data = await request("builder/check", { pages: state.pages, theme: state.theme, branding: state.branding, baseVersion: state.version });
         show(data.ok ? data.message : data.error, !data.ok);
         $("builder-yaml").textContent = data.yaml || "";
     } catch (e) {
@@ -471,7 +519,7 @@ $("builder-check").addEventListener("click", async () => {
 $("builder-save").addEventListener("click", async () => {
     show("Saving...");
     try {
-        const data = await request("builder", { pages: state.pages, baseVersion: state.version });
+        const data = await request("builder", { pages: state.pages, theme: state.theme, branding: state.branding, baseVersion: state.version });
         if (!data.ok) {
             show(data.error, true);
             return;

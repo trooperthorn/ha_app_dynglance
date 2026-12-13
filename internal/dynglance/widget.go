@@ -410,6 +410,10 @@ func (w *widgetBase) withNotice(err error) *widgetBase {
 	return w
 }
 
+func (w *widgetBase) updateError() error {
+	return w.Error
+}
+
 func (w *widgetBase) withError(err error) *widgetBase {
 	if err == nil && !w.ContentAvailable {
 		w.ContentAvailable = true

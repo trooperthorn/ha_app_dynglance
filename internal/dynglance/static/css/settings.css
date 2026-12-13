@@ -217,6 +217,11 @@
     }
 }
 
+.builder-site summary {
+    cursor: pointer;
+    font-size: var(--font-size-h3);
+}
+
 .builder-widgets {
     min-height: 2.5rem;
 }

@@ -1121,8 +1121,13 @@ function afterContentReady(callback) {
     contentReadyCallbacks.push(callback);
 }
 
-const weekDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// The page's lang is the config's locale language. Plain "en" keeps the "13 December" order.
+const pageLanguage = document.documentElement.lang || 'en';
+const weekdayFormat = new Intl.DateTimeFormat(pageLanguage, { weekday: 'long' });
+const monthFormat = new Intl.DateTimeFormat('en', { month: 'long' });
+const dayAndMonthFormat = pageLanguage === 'en'
+    ? { format: (date) => date.getDate() + ' ' + monthFormat.format(date) }
+    : new Intl.DateTimeFormat(pageLanguage, { day: 'numeric', month: 'long' });
 
 function makeSettableTimeElement(element, hourFormat) {
     const fragment = document.createDocumentFragment();
@@ -1240,8 +1245,8 @@ function setupClocks() {
 
         updateCallbacks.push((now) => {
             setLocalTime(now);
-            localDateElement.textContent = now.getDate() + ' ' + monthNames[now.getMonth()];
-            localWeekdayElement.textContent = weekDayNames[now.getDay()];
+            localDateElement.textContent = dayAndMonthFormat.format(now);
+            localWeekdayElement.textContent = weekdayFormat.format(now);
             localYearElement.textContent = now.getFullYear();
         });
 
