@@ -4,8 +4,8 @@ This page covers running DynGlance as the Home Assistant app and showing
 Home Assistant data on a dashboard. If something doesn't work, see
 [Troubleshooting](troubleshooting.md).
 
-Open the dashboard from the Home Assistant sidebar (Ingress) or directly on
-port 8080. Under Ingress, DynGlance reads the `X-Ingress-Path` header that
+Open the dashboard from the Home Assistant sidebar (Ingress, served on port
+8099 inside the app) or directly on port 8080. Under Ingress, DynGlance reads the `X-Ingress-Path` header that
 Supervisor sends and builds its links under that path, so Ingress needs no
 configuration. Leave `server.base-url` unset in the app: it is meant for a
 reverse proxy that serves DynGlance under a fixed sub-path, and links built
@@ -373,6 +373,62 @@ copy from `/.cache/`, so the browser doesn't contact the icon host.
 - `logo-url`, `favicon-url` and `app-icon-url` don't go through the cache.
   A remote URL there is loaded by the browser directly, so prefer a file in
   `/assets/` for them.
+
+## 10. Settings for chosen Home Assistant users
+
+Settings is a page for the people you name in the app's **Settings editors**
+option. It is off until you add someone. For now it shows the state of the
+configuration; editing pages from it comes in later releases.
+
+**Who sees it.** Add Home Assistant usernames to **Settings editors** on the
+app's **Configuration** tab and restart the app. Use the login name (on
+**Settings > People**, open the user and look at **Username**), not the
+display name; case doesn't matter. Those users get a **Settings** link in
+the dashboard's navigation when they open DynGlance from the Home Assistant
+sidebar. Everyone else, Home Assistant administrators included, sees the
+dashboard without it, and `/settings` answers `404 Page not found`. Each
+refused user is logged once, with their username and user ID:
+
+```
+WARN Refused Settings: this Home Assistant user is not on settings_editors user=alex user_id=...
+```
+
+**Only through the sidebar.** Ingress, the sidebar, is served on its own
+port, 8099 inside the app, which only accepts the Supervisor's Ingress
+proxy (`172.30.32.2`). The Supervisor tells the app who is signed in with
+the `X-Remote-User-Id` and `X-Remote-User-Name` headers and removes any copy
+a browser sends, so the app trusts them only on that port. Port 8080 never
+serves Settings. 8099 is fixed by `ingress_port` in the app's
+`config.yaml`; it is not on your network, so it can't clash with anything.
+Port 8080 stays the direct port: change it or turn it off on the app's
+**Network** tab. Because Ingress no longer uses `server.port`, changing
+`server.port` in `dynglance.yml` no longer breaks the sidebar; it does
+change where the direct port's traffic has to go, so keep it at 8080 unless
+you also change the mapping on the **Network** tab. Don't set `server.port`
+to 8099.
+
+**What it shows.** The configuration file, when it was loaded, the app
+version and the list of pages. When a change to `dynglance.yml` (or a file
+it includes) fails to load, the app keeps serving the previous
+configuration, as before, and editors also see a banner on the dashboard
+and on Settings:
+
+```
+The configuration change at 14:02:11 wasn't applied.
+dynglance.yml line 12: ...
+Still showing the configuration loaded at 13:40:05.
+```
+
+The banner goes away when a fixed file loads.
+
+**When the configuration is broken at startup.** Before, the app stopped,
+and the error was only in the log. Now the app keeps running and the
+sidebar shows "DynGlance can't load its configuration". Editors see the
+error on that page; other users are pointed to the log. Port 8080 doesn't
+answer until the file is fixed. Save a fixed file and the dashboard starts
+by itself (if the app couldn't even read the file list, for example because
+an `$include` file is missing, restart the app after fixing it). Outside
+Home Assistant, the standalone image still stops on a broken configuration.
 
 ## Security rating
 

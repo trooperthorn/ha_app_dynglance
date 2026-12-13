@@ -120,7 +120,13 @@ need it.
 
 - **Port 8080 doesn't answer.** Check that the port is set on the app's
   **Network** tab, and use `http://`, not `https://`: the app serves plain
-  HTTP on that port.
+  HTTP on that port. If the sidebar shows "DynGlance can't load its
+  configuration", the configuration has errors and port 8080 stays off
+  until they are fixed; see
+  [Settings](home-assistant.md#10-settings-for-chosen-home-assistant-users).
+- **No Settings link.** Settings appears only in the sidebar, and only for
+  users on the app's **Settings editors** option, after a restart. The log
+  names each refused user, with the username to add.
 - **Icons, images or custom CSS missing only in the sidebar.** Update to
   2026.12.13.1 or later, and leave `server.base-url` unset. See
   [Using your own icons, images and CSS](home-assistant.md#9-using-your-own-icons-images-and-css).

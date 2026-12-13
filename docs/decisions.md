@@ -585,3 +585,40 @@ otherwise, none of this has been run on a device; tests and CI passed.
   position. Setup order: live-update state, URL hash, sessionStorage, first
   tab. A tab click updates the hash only when the hash already names a tab
   in that group.
+
+## 2026-12-13: Settings starts with the gate, the status page and recovery mode
+
+`internal/dynglance/settings.go`, `main.go` (`serveApp`), the app's
+`config.yaml` and `run.sh`. The Settings MVP is split into three PRs that
+land in turn: this one (Ingress listener, editor gate, status page, config
+errors in the UI, recovery mode), then the `ui/pages.yml` save path with
+history and Restore, then the page builder.
+
+- **Ingress gets its own listener on 8099.** Settings routes exist only on
+  that server, which refuses every peer but the Supervisor (`172.30.32.2`).
+  Rejected: serving Settings on the shared 8080 listener behind a header
+  check, where one missed check would expose it on the direct port.
+  `ingress_port` can't be a user option, because the Supervisor proxies to
+  the fixed number in `config.yaml`; run.sh passes the same number in
+  `DYNGLANCE_INGRESS_PORT`. Side effect: Ingress no longer depends on
+  `server.port`.
+- **Editors come from the `settings_editors` option**, read once at start
+  (`DYNGLANCE_SETTINGS_EDITORS`, one name per line), matched case-blind
+  against `X-Remote-User-Name`, and only when `X-Remote-User-Id` is present
+  too. Empty means off. Everything else gets 404, not 403, so the route
+  is not advertised; each refused user is logged once, capped at 100.
+  Rejected: allowing every HA administrator, which the user ruled out.
+- **Failed reloads are shown to editors**, as a banner on the dashboard and
+  on Settings, from a status record that outlives each application. The
+  previous config keeps serving, as before. Errors come from the same
+  messages the log shows; they can quote a YAML value, which editors may
+  already read in the file.
+- **Recovery mode.** With the Ingress port set, a config that can't load
+  at startup no longer exits the app: the Ingress port serves a static
+  error page (details for editors only) and the watcher keeps running, so
+  a fixed file starts the dashboard. The direct port stays closed, so the
+  image's `HEALTHCHECK` reports unhealthy meanwhile. Without the Ingress
+  port (the standalone image) the app still exits, so existing Docker
+  setups keep their restart behaviour.
+- Not verified on a device: the user headers and Ingress on 8099 under
+  Core 2026.12.2.
