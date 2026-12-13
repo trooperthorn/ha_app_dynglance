@@ -103,7 +103,7 @@ network (already gated by your Home Assistant login), most users leave
 DynGlance's own auth disabled and rely on Ingress/HA authentication instead.
 If you do want DynGlance-level auth (e.g. because you also expose port 8080
 directly), generate a key on any computer with Docker (Home Assistant OS
-has no `docker exec` into the add-on):
+has no built-in `docker exec` into the add-on):
 
 ```
 docker run --rm ghcr.io/trooperthorn/ha_app_dynglance secret:make

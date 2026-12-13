@@ -1,8 +1,9 @@
 # Troubleshooting
 
-This page is for the Home Assistant app. Home Assistant OS gives you no shell
-inside the app's container, so `docker exec`, running `curl` from inside the
-container and `dynglance diagnose` are not available. The steps below use
+This page is for the Home Assistant app. Home Assistant OS has no built-in
+way to open a shell inside the app's container, so `docker exec`, running
+`curl` from inside the container and `dynglance diagnose` are normally not
+available. The steps below use
 what you do have: the widgets themselves, the app's log, and a test widget.
 
 ## Where to look first
