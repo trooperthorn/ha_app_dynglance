@@ -67,6 +67,9 @@ profile dynglance flags=(attach_disconnected,mediate_deleted) {
     /homeassistant/** r,
     /share/** r,
 
+    # ${secret:name} files written by run.sh from the "secrets" option.
+    /run/secrets/* r,
+
     # docker_api is off by default (see config.yaml) - the docker-containers
     # and docker-controller widgets won't work without it. If you rebuild a
     # local copy of the add-on with docker_api: true, also uncomment these

@@ -37,3 +37,6 @@ jobs:
 
       - name: Validate the release version fields
         run: python3 scripts/build_release_artifacts.py --validate-only
+
+      - name: Test the app secrets option handling in run.sh
+        run: bash scripts/test_run_secrets.sh

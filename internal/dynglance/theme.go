@@ -18,9 +18,10 @@ func (a *application) handleThemeChangeRequest(w http.ResponseWriter, r *http.Re
 	}
 
 	themeKey := r.PathValue("key")
+	isAuto := themeKey == themeAutoKey && a.Config.Theme.Auto != nil
 
 	properties, exists := a.Config.Theme.Presets.Get(themeKey)
-	if !exists && themeKey != "default" {
+	if !exists && themeKey != "default" && !isAuto {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
@@ -39,9 +40,76 @@ func (a *application) handleThemeChangeRequest(w http.ResponseWriter, r *http.Re
 		Expires:  time.Now().Add(2 * 365 * 24 * time.Hour),
 	})
 
+	// The browser picks the light or dark preset itself, so there is no CSS to send.
+	if isAuto {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
 	w.Header().Set("Content-Type", "text/css")
 	w.Header().Set("X-Scheme", ternary(properties.Light, "light", "dark"))
+	w.Header().Set("X-Color", properties.BackgroundColorAsHex)
 	w.Write([]byte(properties.CSS))
+}
+
+const themeAutoKey = "auto"
+
+// themeAuto names the presets used while the visitor's device is in light or dark mode.
+type themeAuto struct {
+	LightKey string `yaml:"light"`
+	DarkKey  string `yaml:"dark"`
+
+	Light *themeProperties `yaml:"-"`
+	Dark  *themeProperties `yaml:"-"`
+}
+
+func (t *themeAuto) init(base *themeProperties, presets *orderedYAMLMap[string, *themeProperties]) error {
+	if _, exists := presets.Get(themeAutoKey); exists {
+		return fmt.Errorf("a preset cannot be named %q while auto is set", themeAutoKey)
+	}
+
+	resolve := func(option, key string) (*themeProperties, error) {
+		if key == "" {
+			return nil, fmt.Errorf("%s is required", option)
+		}
+		if preset, exists := presets.Get(key); exists {
+			return preset, nil
+		}
+		if key == "default" {
+			return base, nil
+		}
+		return nil, fmt.Errorf("%s: no preset named %q", option, key)
+	}
+
+	var err error
+	if t.Light, err = resolve("light", t.LightKey); err != nil {
+		return err
+	}
+	if t.Dark, err = resolve("dark", t.DarkKey); err != nil {
+		return err
+	}
+	return nil
+}
+
+// selectedTheme returns the theme to render and whether the visitor follows the device's light or dark mode.
+func (a *application) selectedTheme(r *http.Request) (*themeProperties, bool) {
+	cfg := &a.Config.Theme
+
+	if !cfg.DisablePicker {
+		if cookie, err := r.Cookie("theme"); err == nil {
+			if preset, exists := cfg.Presets.Get(cookie.Value); exists {
+				return preset, false
+			}
+			if cookie.Value == "default" {
+				return &cfg.themeProperties, false
+			}
+		}
+	}
+
+	if cfg.Auto != nil {
+		return cfg.Auto.Dark, true
+	}
+	return &cfg.themeProperties, false
 }
 
 type themeProperties struct {

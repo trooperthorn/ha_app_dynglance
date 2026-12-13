@@ -115,11 +115,16 @@ func (widget *rssWidget) update(ctx context.Context) {
 	}
 
 	if widget.needsImages() && widget.Providers != nil {
+		feedURLs := make([]string, len(widget.FeedRequests))
+		for i := range widget.FeedRequests {
+			feedURLs[i] = widget.FeedRequests[i].URL
+		}
+
 		for i := range items {
 			if items[i].ImageURL == "" {
 				continue
 			}
-			items[i].ImageURL = widget.Providers.SecureImageURL(ctx, items[i].ImageURL, false)
+			items[i].ImageURL = widget.Providers.SecureImageURL(ctx, items[i].ImageURL, false, feedURLs...)
 		}
 	}
 
@@ -160,14 +165,15 @@ type rssFeedItem struct {
 }
 
 type rssFeedRequest struct {
-	URL             string            `yaml:"url"`
-	Title           string            `yaml:"title"`
-	HideCategories  bool              `yaml:"hide-categories"`
-	HideDescription bool              `yaml:"hide-description"`
-	Limit           int               `yaml:"limit"`
-	ItemLinkPrefix  string            `yaml:"item-link-prefix"`
-	Headers         map[string]string `yaml:"headers"`
-	IsDetailed      bool              `yaml:"-"`
+	URL                 string            `yaml:"url"`
+	Title               string            `yaml:"title"`
+	HideCategories      bool              `yaml:"hide-categories"`
+	HideDescription     bool              `yaml:"hide-description"`
+	Limit               int               `yaml:"limit"`
+	ItemLinkPrefix      string            `yaml:"item-link-prefix"`
+	ThumbnailLinkPrefix string            `yaml:"thumbnail-link-prefix"`
+	Headers             map[string]string `yaml:"headers"`
+	IsDetailed          bool              `yaml:"-"`
 }
 
 type rssFeedItemList []rssFeedItem
@@ -279,11 +285,23 @@ func (widget *rssWidget) fetchItemsFromFeedTask(request rssFeedRequest) ([]rssFe
 
 	items := make(rssFeedItemList, 0, len(feed.Items))
 
+	feedURL := strings.TrimRight(feed.Link, "/")
+	if feedURL == "" {
+		parsed, err := url.Parse(request.URL)
+		if err != nil {
+			parsed = &url.URL{}
+		}
+		parsed.Path = ""
+		parsed.RawQuery = ""
+		parsed.Fragment = ""
+		feedURL = parsed.String()
+	}
+
 	for i := range feed.Items {
 		item := feed.Items[i]
 
 		rssItem := rssFeedItem{
-			ChannelURL: feed.Link,
+			ChannelURL: feedURL,
 		}
 
 		if request.ItemLinkPrefix != "" {
@@ -292,7 +310,7 @@ func (widget *rssWidget) fetchItemsFromFeedTask(request rssFeedRequest) ([]rssFe
 			rssItem.Link = item.Link
 		} else {
 			parsedUrl, err := url.Parse(feed.Link)
-			if err != nil {
+			if err != nil || feed.Link == "/" {
 				parsedUrl, err = url.Parse(request.URL)
 			}
 
@@ -355,6 +373,24 @@ func (widget *rssWidget) fetchItemsFromFeedTask(request rssFeedRequest) ([]rssFe
 			} else {
 				rssItem.ImageURL = feed.Image.URL
 			}
+		}
+
+		// For some reason gofeed sometimes converts absolute URLs to relative ones, so we need to fix
+		// that here and provide the user with an option to override the prefix in case we get it wrong
+		if strings.HasPrefix(rssItem.ImageURL, "/") && !strings.HasPrefix(rssItem.ImageURL, "//") {
+			prefix := strings.TrimPrefix(feed.Link, "/")
+			if request.ThumbnailLinkPrefix != "" {
+				prefix = strings.TrimPrefix(request.ThumbnailLinkPrefix, "/")
+			} else if prefix == "" {
+				parsed, err := url.Parse(request.URL)
+				if err != nil {
+					prefix = request.URL
+				} else {
+					prefix = parsed.Scheme + "://" + parsed.Host
+				}
+			}
+
+			rssItem.ImageURL = strings.TrimRight(prefix, "/") + rssItem.ImageURL
 		}
 
 		if item.PublishedParsed != nil {

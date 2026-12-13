@@ -208,7 +208,7 @@ func fetchMarketsDataFromYahoo(marketRequests []marketRequest, client *http.Clie
 
 		points := svgPolylineCoordsFromYValues(100, 50, maybeCopySliceWithoutZeroValues(prices))
 
-		currency, exists := currencyToSymbol[strings.ToUpper(result.Meta.Currency)]
+		currency, exists := currencyToSymbol[result.Meta.Currency]
 		if !exists {
 			currency = result.Meta.Currency
 		}

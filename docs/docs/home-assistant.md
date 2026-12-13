@@ -1,19 +1,17 @@
 # Home Assistant integration
 
-## Viewing the dashboard via the sidebar (Ingress)
+This page covers running DynGlance as the Home Assistant app and showing
+Home Assistant data on a dashboard. If something doesn't work, see
+[Troubleshooting](troubleshooting.md).
 
-If DynGlance opens with all the page structure and content but none of the
-styling (no colors, unstyled default browser buttons/checkboxes, everything
-stacked full-width) when opened from the Home Assistant sidebar - but looks
-fine when opened directly in its own browser tab - this was a real bug in
-versions before the fix below and has been resolved: DynGlance now reads the
-`X-Ingress-Path` header Supervisor sends on every Ingress request and uses it
-to prefix every generated link, script, and stylesheet URL, instead of only
-supporting a fixed `server.base-url` set at config time (which can't work for
-Ingress anyway, since each install's `/api/hassio_ingress/<token>/` prefix is
-random and only known at runtime, not when you write `dynglance.yml`). Update
-to a build that includes this fix if you still see the issue - no
-config change is needed for it to take effect.
+Open the dashboard from the Home Assistant sidebar (Ingress) or directly on
+port 8080. Under Ingress, DynGlance reads the `X-Ingress-Path` header that
+Supervisor sends and builds its links under that path, so Ingress needs no
+configuration. Leave `server.base-url` unset in the app: it is meant for a
+reverse proxy that serves DynGlance under a fixed sub-path, and links built
+at startup (icons, cached images) would carry that prefix under Ingress too.
+To use your own icons, images and CSS, see
+[section 9](#9-using-your-own-icons-images-and-css).
 
 DynGlance has no Home Assistant-specific widget, but you can pull data out of
 Home Assistant's REST API into the `custom-api` widget with no code changes.
@@ -59,9 +57,10 @@ commit it to version control.
     <div class="color-highlight">{{ .JSON.String "attributes.friendly_name" }}</div>
 ```
 
-Replace `homeassistant.local:8123` with your instance's address (if
-DynGlance is running as the Home Assistant add-on, the Supervisor's internal
-hostname works instead - see step 4).
+Replace `homeassistant.local:8123` with your instance's address. If
+DynGlance is running as the Home Assistant app, `http://homeassistant:8123`
+reaches Home Assistant over the internal app network; see
+[Troubleshooting](troubleshooting.md#home-assistant-data).
 
 ## 3. Display several entities in one widget
 
@@ -141,6 +140,11 @@ you. Leaving the passphrase blank (or under 12 characters) keeps it disabled
 even if the toggle is on, so a half-filled-in option can't accidentally
 start the app with a broken config.
 
+Every upload, in either mode, is checked against the same rules the app uses
+at startup before anything is written, and the file it replaces is kept as a
+timestamped `.bak-<unix-timestamp>` copy next to it (the last 5). A rejected
+upload leaves your files as they were.
+
 ## 6. Referencing config files that live in your Home Assistant config folder
 
 The add-on maps Home Assistant's own config directory into the container,
@@ -174,7 +178,7 @@ the equivalent is mounting the folder yourself, e.g.
 
 - `addon_config` → `/config`, read-write: where `dynglance.yml`, custom
   CSS/assets and themes live. Editable from the Studio Code Server or File
-  editor add-ons.
+  editor add-ons. See section 9 for serving files from it.
 - `share` → `/share`, read-only: only useful if a widget needs to read files
   that already live in Home Assistant's shared folder (e.g. bookmarked local
   docs). Nothing in DynGlance writes to `/share`, hence read-only.
@@ -189,6 +193,145 @@ would let a Home Assistant automation notify DynGlance the instant something
 changes - polling with a short `cache` is the supported approach today. A
 generic webhook-ingest widget is a reasonable feature request; see the
 project's issue tracker if you'd like to propose one.
+
+## 8. Secrets from the Configuration tab
+
+The app's **Secrets** option is a list of name and value pairs. At every
+start, `run.sh` writes each value to `/run/secrets/<name>` inside the
+container, and `dynglance.yml` reads it with the same `${secret:name}` syntax
+as Docker secrets in the standalone image (see
+[Other ways of providing tokens/passwords/secrets](configuration.md#other-ways-of-providing-tokenspasswordssecrets)):
+
+```yaml
+- type: custom-api
+  url: https://example.local/api/status
+  headers:
+    X-API-KEY: "${secret:unifi_api_key}"
+```
+
+- **Name:** letters, digits, `_` and `-`, the same rule `${secret:...}`
+  uses. An entry with any other name is skipped, and the log gives its
+  position in the list.
+- **Value:** one line. A value with a line break is skipped, and the log
+  names the entry but never shows the value.
+- **From Home Assistant's `secrets.yaml`:** type `!secret some_key` as the
+  value. The Supervisor replaces it with `some_key` from Home Assistant's
+  `secrets.yaml` before the app starts, so the app only ever sees the real
+  value.
+- **When changes apply:** on the next app restart. Each start empties
+  `/run/secrets` and writes it again, so a deleted entry is gone after the
+  restart. The files are mode `0400` in a `0700` directory, owned by root,
+  which the app runs as.
+- **Quoting:** `${secret:name}` is replaced as plain text before the YAML is
+  parsed. Write it as `"${secret:name}"` so a value with `#` or `: ` stays
+  one string; use single quotes for a value that contains `"` or `\`.
+- **Missing names:** a `${secret:name}` without a matching entry stops
+  `dynglance.yml` from loading, with a `reading secret file` error in the log.
+
+The values are stored with the app's options, like the token and the Config
+Upload passphrase, so they are in the app's backups.
+
+If the Configuration tab shows **Secrets** as YAML instead of rows of name
+and value, choose **Edit in YAML** from the tab's menu and add entries
+there, quoting any `!secret` value so it stays a string:
+
+```yaml
+secrets:
+  - name: unifi_api_key
+    value: "!secret unifi_api_key"
+```
+
+## 9. Using your own icons, images and CSS
+
+DynGlance serves one folder of your own files under `/assets/`. In the app,
+keep that folder in the app's config folder, which survives restarts and
+updates:
+
+1. Create a folder named `assets` next to `dynglance.yml`. From the File
+   editor or Studio Code Server apps it is
+   `/addon_configs/<slug>/assets/`; inside the app it is `/config/assets`.
+2. Add `assets-path` to the existing `server:` section of `dynglance.yml`:
+
+   ```yaml
+   server:
+     assets-path: /config/assets
+   ```
+
+   The folder must exist. If it doesn't, the config is rejected with
+   `assets directory does not exist: /config/assets`: at startup the app
+   stops, and on a live reload the previous config keeps running. The error
+   is in the app's log either way.
+3. Copy your files into it and refer to them as `/assets/<file>`:
+
+```yaml
+branding:
+  logo-url: /assets/logo.svg
+  favicon-url: /assets/favicon.png
+  app-icon-url: /assets/app-icon.png
+
+theme:
+  custom-css-file: /assets/custom.css
+
+pages:
+  - name: Home
+    columns:
+      - size: full
+        widgets:
+          - type: monitor
+            sites:
+              - title: NAS
+                url: http://192.168.1.10
+                icon: /assets/icons/nas.png
+```
+
+`icon`, `title-icon` and the page `name-icon` take `/assets/...` paths, and
+so do `logo-url`, `favicon-url`, `app-icon-url` and `custom-css-file`.
+Write the leading `/` as in the example: DynGlance rewrites paths that
+start with `/assets/` for Ingress and for `server.base-url`.
+
+These links work from the sidebar and on port 8080 alike. With
+`server.base-url` unset, DynGlance writes them relative to the page
+(`./assets/...`), and the browser resolves that to the app under Ingress
+too. Versions before 2026.12.13.1 wrote them from the site root, so icons
+and images from `/assets/` were missing in the sidebar.
+
+Things to know:
+
+- `custom-css-file` has to be a file in this folder. The dashboard's
+  Content-Security-Policy only allows stylesheets served by DynGlance
+  itself, so the browser blocks a stylesheet from another site.
+- Files under `/assets/` are sent with a two-hour browser cache. After you
+  replace a file, reload the page without the cache or give the file a new
+  name. The custom CSS link carries a version that changes whenever the
+  config reloads or the app restarts.
+- Anyone who can open the dashboard can read every file in the folder,
+  including a listing of its contents. Don't keep secrets there, and never
+  set `assets-path` to `/config` or `/homeassistant` themselves: that would
+  publish `dynglance.yml` or your Home Assistant `secrets.yaml`. With an
+  `auth:` section configured, `/assets/` requires a login unless
+  `require-auth: false` is set; in that case the folder is public even if
+  some pages are restricted.
+
+### Icons by name or URL, and the image cache
+
+`icon`, `title-icon` and `name-icon` also accept library names (`si:`,
+`mdi:`, `di:`, `sh:`) and full URLs; see [Icons](configuration.md#icons).
+DynGlance downloads each of these once, on the server, and serves its own
+copy from `/.cache/`, so the browser doesn't contact the icon host.
+
+- The copies live in `cache-dir`. The starter config the app creates sets
+  `cache-dir: /data/cache`, which survives restarts and updates. If your
+  `dynglance.yml` has no `cache-dir`, the cache is kept inside the
+  container and is downloaded again after each update.
+- A cached icon is never downloaded again. To pick up a changed image at
+  the same URL, change the URL, for example by adding `?v=2`.
+- If the download fails (host unreachable, not an image, or a self-signed
+  certificate: the cache always checks certificates), the page links to the
+  original URL and the browser loads it itself. DynGlance tries the
+  download again the next time the config loads.
+- `logo-url`, `favicon-url` and `app-icon-url` don't go through the cache.
+  A remote URL there is loaded by the browser directly, so prefer a file in
+  `/assets/` for them.
 
 ## Security rating
 

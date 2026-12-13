@@ -438,7 +438,7 @@ In some instances, you may need to make two consecutive API calls, where you use
     {{ $something.JSON.String "title" }}
 ```
 
-Here, `$theID` gets retrieved from the result of the first API call and used in the second API call. The `newRequest` function creates a new request, and the `getResponse` function executes it. You can also use `withParameter` and `withHeader` to optionally add parameters and headers to the request.
+Here, `$theID` gets retrieved from the result of the first API call and used in the second API call. The `newRequest` function creates a new request, and the `getResponse` function executes it. You can also use `withParameter` and `withHeader` to optionally add parameters and headers to the request, `withBasicAuth` to add HTTP basic authentication credentials, e.g. `newRequest "https://api.example.com" | withBasicAuth "username" "password" | getResponse`, or `withAllowInsecure` to skip TLS certificate verification, e.g. `newRequest "https://self-signed.example.com" | withAllowInsecure true | getResponse`.
 
 If you need to make a request to a URL that requires dynamic parameters, you can omit the `url` property in the YAML and run the request entirely from within the template itself:
 
@@ -496,7 +496,7 @@ The following helper functions provided by DynGlance are available:
 - `formatTime(layout string, s string) time.Time`: Formats a `time.Time` into a string. The layout uses the same format as `parseTime`.
 - `parseLocalTime(layout string, s string) time.Time`: Same as the above, except in the absence of a timezone, it will use the local timezone instead of UTC.
 - `parseRelativeTime(layout string, s string) time.Time`: A shorthand for `{{ .String "date" | parseTime "rfc3339" | toRelativeTime }}`.
-- `secureImageURL(url string) string`: Returns a cached or proxied URL for a remote image without exposing credentials.
+- `secureImageURL(url string) string`: Returns a cached or proxied URL for a remote image without exposing credentials. An image on a private address is only fetched when its host and port match the widget's `url` or one of its subrequests' (see [`cache-dir`](configuration.md#cache-dir)).
 - `secureImageURLAllowInsecure(url string) string`: Same as `secureImageURL`, but allows insecure TLS for self-signed hosts.
 - `add(a, b float) float`: Adds two numbers.
 - `sub(a, b float) float`: Subtracts two numbers.
@@ -525,6 +525,18 @@ The following helper functions provided by DynGlance are available:
 - `percentChange(current float, previous float) float`: Calculates the percentage change between two numbers.
 - `startOfDay(t time.Time) time.Time`: Returns the start of the day for a given time.
 - `endOfDay(t time.Time) time.Time`: Returns the end of the day for a given time.
+
+The following functions are available for making additional requests from within a template:
+
+| Function | Description |
+| -------- | ----------- |
+| `newRequest url` | Creates a new request for the given URL. |
+| `withHeader key value` | Adds a header to the request. |
+| `withParameter key value` | Adds a query parameter to the request. |
+| `withStringBody body` | Sets the request body to the given string and its method to `POST`. |
+| `withBasicAuth username password` | Sets the username and password to be used for HTTP basic authentication. |
+| `withAllowInsecure bool` | Whether to ignore invalid/self-signed certificates. |
+| `getResponse` | Executes the request and returns the response. |
 
 The following helper functions provided by Go's `text/template` are available:
 
