@@ -23,6 +23,7 @@ type dockerContainersWidget struct {
 	RunningOnly          bool                         `yaml:"running-only"`
 	Category             string                       `yaml:"category"`
 	SockPath             string                       `yaml:"sock-path"`
+	Portainer            *dockerPortainerSource       `yaml:"portainer"`
 	FormatContainerNames bool                         `yaml:"format-container-names"`
 	Containers           dockerContainerList          `yaml:"-"`
 	LabelOverrides       map[string]map[string]string `yaml:"containers"`
@@ -40,7 +41,11 @@ func (widget *dockerContainersWidget) initialize() error {
 		return errors.New("update-interval must be greater than 0")
 	}
 
-	if widget.SockPath == "" {
+	if err := widget.validatePortainer(); err != nil {
+		return err
+	}
+
+	if widget.SockPath == "" && widget.Portainer == nil {
 		widget.SockPath = "/var/run/docker.sock"
 	}
 
@@ -49,7 +54,7 @@ func (widget *dockerContainersWidget) initialize() error {
 
 func (widget *dockerContainersWidget) update(ctx context.Context) {
 	containers, err := fetchDockerContainers(
-		widget.SockPath,
+		widget.source(),
 		widget.HideByDefault,
 		widget.Category,
 		widget.RunningOnly,
@@ -194,14 +199,14 @@ func dockerContainerStateToStateIcon(state, status string) string {
 }
 
 func fetchDockerContainers(
-	socketPath string,
+	source dockerSource,
 	hideByDefault bool,
 	category string,
 	runningOnly bool,
 	formatNames bool,
 	labelOverrides map[string]map[string]string,
 ) (dockerContainerList, error) {
-	containers, err := fetchDockerContainersFromSource(socketPath, runningOnly, labelOverrides)
+	containers, err := fetchDockerContainersFromSource(source, runningOnly, labelOverrides)
 	if err != nil {
 		return nil, fmt.Errorf("fetching containers: %w", err)
 	}
@@ -350,11 +355,11 @@ func isDockerContainerHidden(container *dockerContainerJsonResponse, hideByDefau
 }
 
 func fetchDockerContainersFromSource(
-	source string,
+	source dockerSource,
 	runningOnly bool,
 	labelOverrides map[string]map[string]string,
 ) ([]dockerContainerJsonResponse, error) {
-	client, requestBaseURL, err := newDockerAPIClient(source)
+	client, requestBaseURL, headers, err := source.client()
 	if err != nil {
 		return nil, err
 	}
@@ -366,6 +371,9 @@ func fetchDockerContainersFromSource(
 	request, err := http.NewRequestWithContext(ctx, "GET", requestBaseURL+"/containers/json?all="+fetchAll, nil)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
+	}
+	for name, values := range headers {
+		request.Header[name] = values
 	}
 
 	response, err := client.Do(request)

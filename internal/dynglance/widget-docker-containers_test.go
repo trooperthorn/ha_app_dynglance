@@ -154,7 +154,7 @@ func TestFetchDockerContainersHealthAndParentPropagation(t *testing.T) {
 		dockerTestContainer("nap-db", "running", "Up 5 seconds (health: starting)", map[string]string{"dynglance.parent": "nap"}),
 	})
 
-	containers, err := fetchDockerContainers(server.URL, false, "", false, false, nil)
+	containers, err := fetchDockerContainers(dockerSource{Address: server.URL}, false, "", false, false, nil)
 	if err != nil {
 		t.Fatalf("fetchDockerContainers() returned an error: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestFetchDockerContainersDropsUnsafeLinks(t *testing.T) {
 		dockerTestContainer("relative", "running", "Up", map[string]string{"dynglance.url": "/media"}),
 	})
 
-	containers, err := fetchDockerContainers(server.URL, false, "", false, false, nil)
+	containers, err := fetchDockerContainers(dockerSource{Address: server.URL}, false, "", false, false, nil)
 	if err != nil {
 		t.Fatalf("fetchDockerContainers() returned an error: %v", err)
 	}

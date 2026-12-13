@@ -760,3 +760,12 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: Portainer as a source for docker-containers
+
+`internal/dynglance/widget-docker-portainer.go`; described in `docs/docs/configuration.md` (Docker Containers).
+
+- **Change.** A `portainer:` block (`url`, `api-key`, `environment`) next to `sock-path`. The widget then reads `GET <url>/api/endpoints/<environment>/docker/containers/json` with the `X-API-Key` header. Portainer's docs say the answer is identical to Docker's `ContainerList`, so parsing, labels and grouping are shared.
+- **Why.** The app ships with `docker_api: false`, so the Docker socket isn't mounted, and many users already run Portainer. It shows containers without turning that back on.
+- **Environment required.** No default, because the right ID depends on the order environments were added.
+- **Only docker-containers.** `docker-controller` starts and stops containers; giving it a Portainer token is a separate decision.
