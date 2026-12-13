@@ -761,6 +761,85 @@ Third of the three Settings PRs.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
 
+## 2026-12-13: The config folder is mapped as app_config
+
+`ha-addon/dynglance/config.yaml` (`map`).
+
+- **Change.** `addon_config:rw` becomes `app_config:rw`, the current name in the apps configuration reference; Supervisor accepts the old one with a warning. The folder is the same: `/addon_configs/<slug>` on the host, `/config` inside the app, so nothing moves.
+- **Requirement.** Supervisor 2026.07.1 or later (commit f49b81840, "Add app-based mapping options for app configs"). Supervisor updates itself; an older one would refuse the app's config.
+
+## 2026-12-13: run.sh no longer edits dynglance.yml
+
+`ha-addon/dynglance/run.sh`, `internal/dynglance/config.go` (`newConfigFromYAML`); described in `docs/docs/authentication.md` ("Config Upload").
+
+- **Change.** `run.sh` used to delete and re-append a managed `config-upload:` block in the user's `dynglance.yml` on every start. The app now reads `CONFIG_UPLOAD_ENABLED` and `CONFIG_UPLOAD_PASSWORD` when the file's `config-upload:` sets nothing; a section that sets `enabled`, `password` or `password-hash` wins, as before. `run.sh` removes the old block once if its marker is there. The starter copy on first start is the only write left.
+- **Kept.** The `${env:CONFIG_UPLOAD_PASSWORD}` exception under `config-upload:` stays, since `configuration.md` documents it for hand-written sections.
+- **Later.** The one-time removal can go in a release or two, once installs have started on this version.
+
+## 2026-12-13: One default link target, per page and for all pages
+
+`internal/dynglance/link_target.go`, `config.go`, `widget-bookmarks.go`, `widget-monitor.go`, `widget-docker-containers.go`; described in `docs/docs/configuration.md` (`link-target`).
+
+- **Change.** Page and top-level `link-target` (`_blank`, `_self`, `_top`, `_parent`). It's handed to bookmarks, monitor and docker-containers before they initialize, and container widgets pass it to their children. An explicit `same-tab`, `target` or `dynglance.same-tab` label still wins; with nothing set, links open in a new tab as before. Quick launch follows the computed target.
+- **Interface.** The YAML keys are unchanged. bookmarks group `same-tab` and monitor site `same-tab` became `*bool` internally so "not set" can be told apart from `false`.
+- **Left out.** Search keeps `new-tab` and `target`: it defaults to the same tab and its target applies only to new-tab searches. Feed widgets (RSS, Reddit, releases, repository and others) always open a new tab.
+
+## 2026-12-13: Bookmarks can fetch their sites' own icons
+
+`internal/dynglance/bookmarks_auto_icons.go`; described in `docs/docs/configuration.md` (Bookmarks, `auto-icons`).
+
+- **Change.** `auto-icons: true` on a bookmarks widget gives links without an `icon` the icon their page declares, or `/favicon.ico`, cached through the image cache. Opt-in, because it makes a request to every bookmarked site when the config loads.
+- **Network rule.** The page is fetched with private access limited to its own host, like icons in the config. Each icon candidate gets private access only if it's on that same host (`onConfiguredHost`); one on another host must be public. That keeps page content from steering the app at the LAN, as with the image cache SSRF fix.
+- **Rejected.** A third-party favicon service (Homepage uses Google's): it would send every bookmarked address to that service and can't see LAN sites.
+- **Limits.** Discovery runs on each config load with a 5 second budget for the whole widget, in parallel; the icon files themselves are reused from the cache. Self-signed HTTPS sites get no icon, since bookmarks have no `allow-insecure`.
+
+## 2026-12-13: Bookmarks grid style, ported from Glance's dev branch
+
+`internal/dynglance/widget-bookmarks.go`, `templates/bookmarks-grid.html`, `static/css/widget-bookmarks.css`; described in `docs/docs/configuration.md` (Bookmarks, `style`).
+
+- **Source.** Glance `df9b886` on `dev` (unreleased), "Add grid style for bookmarks widget". Same option (`style: grid`), the same one-group rule, and the same tile sizes.
+- **Differences.** The fork has neither Glance's added utility classes nor `ElemWithClass`, so the tile styles live under `.bookmarks-grid-*` in the bookmarks stylesheet and the icon is a plain `<img>` with the `flat-icon` class for auto-invert icons. The grid keeps the fork's per-link target logic and `frameless`. Glance's new "must have at least one group" error isn't ported: an empty list widget has always been allowed here.
+- **Validation.** Any `style` other than `grid` or empty is a config error, so a typo doesn't silently fall back to the list.
+
+## 2026-12-13: Page background image, ported from Dynacat with blur and opacity
+
+`internal/dynglance/config.go`, `dynglance.go`, `templates/document.html`; described in `docs/docs/configuration.md` (Pages, `page-background`).
+
+- **Source.** Dynacat PR #193 (`17ed6c4`, October 2026): `page-background` and `global-background`, with the same meaning and default. The first page with a background that isn't `global-background: false` lends it to pages without one. Same key names, so a Dynacat config carries over.
+- **Added.** `page-background-blur` (0 to 50 px) and `page-background-opacity` (0 to 100 %), asked for in Homepage's issues. They travel with the background, so a page that borrows the global one also gets its blur and opacity.
+- **How it's drawn.** Dynacat sets `background-image` on `body`, which can't be blurred or faded on its own. Here a fixed `body::before` at `z-index: -1` holds the image: the body's color is painted on the canvas below it, so lowering the opacity mixes in the theme's background color. A blurred image is pulled out past the window by twice the blur, so its edges don't fade.
+- **Escaping.** The URL goes through `html/template`'s CSS `url()` context, not a `safeCSS` string.
+
+## 2026-12-13: A top-level locale for dates, numbers and widget defaults
+
+`internal/dynglance/locale.go`, `config.go`, `templates.go`, `static/js/page.js`, `static/js/calendar.js`; described in `docs/docs/configuration.md` (Locale).
+
+- **Change.** `locale:` with `language` (a BCP 47 tag, checked with `golang.org/x/text/language`), `hour-format` and `units`. The language becomes the page's `lang`, which the browser's `Intl.DateTimeFormat` uses for the clock's date and weekday, the calendar's month and weekday names, and event times. On the server it picks the `x/text/message` printer behind `formatNumber` and `formatPrice`. `hour-format` and `units` are defaults handed to the clock, weather and DNS stats widgets before they initialize, the same way container widgets pass them to their children.
+- **Unchanged without it.** With no language set, `lang` stays `en` and the scripts keep their old English strings, including the clock's "13 December" order, which `Intl` with `en` would turn into "December 13".
+- **Number printer.** The printer is package state, because template functions are global. It's an `atomic.Pointer`, swapped when a new application is created, which only happens for one about to serve. The race detector passes.
+- **Not covered.** Interface text (that's translations, a later step), server-side date labels such as the contribution graph's months and weather's hour labels (which follow `hour-format`), and relative times like "2h".
+- **Why not `widget-defaults`.** That block holds options every widget has; these are locale settings that only some widgets read, and the language isn't a widget option at all.
+
+## 2026-12-13: Settings edits theme and branding, kept in ui/pages.yml
+
+`internal/dynglance/config.go` (`uiFileNodes`, `mergeUISection`), `settings_builder.go`, `templates/settings-status.html`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, "Theme and branding").
+
+- **Change.** `ui/pages.yml` may hold `theme:` and `branding:` besides `pages:`. The page builder has a Theme and branding panel with forms built from the config structs, saved with the pages by the same Save, so there is still one file, one version check and one history.
+- **Precedence.** Option by option, the hand-written config wins: a UI option is added only where `dynglance.yml` doesn't set it. Settings never overrides the user's own file, and the panel lists the options that file sets so the user knows why a change doesn't show.
+- **Automatic preset.** `auto:` is shown as two dropdowns, `auto-light` and `auto-dark`, with the config's preset names plus `default`; the server turns them back into `auto: {light, dark}`. An `auto:` with anything else in it stays a plain YAML option.
+- **Same file, not a new one.** A second file would need its own version check, history and save path. The name `ui/pages.yml` is kept so existing installs and the docs don't change.
+- **Next.** The General form (locale) joins the same mechanism as a third section once the `locale:` setting is on main.
+
+## 2026-12-13: A Test button for widgets in the page builder
+
+`internal/dynglance/settings_widget_check.go`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, page builder).
+
+- **Change.** `POST /api/settings/builder/test` (Settings editors only, like the rest of `/api/settings/`) takes the widget from the form, builds a one-widget config the way Save would (so `${secret:...}` resolves), runs one `update` with a 20 second limit, and returns OK or the error, the time taken and an HTTP status parsed from the error text.
+- **Why from the server.** HAOS users can't `docker exec` into the app to test reachability, and the browser's view of the network isn't the app's.
+- **Status from the error.** Widgets use many HTTP clients and several ignore the update's context, so there's no single place to record the response status. The two wordings the code uses (`status code 401`, `401 Unauthorized`) are parsed instead. Some widgets, such as `custom-api`, don't treat every non-2xx answer as an error, so those report "worked".
+- **Redaction.** On top of the existing secret query parameter redaction: the resolved values of every `${...}` in the widget's options and URL user info. Response bodies quoted in errors can echo a token, which the first rule catches when the token came from a reference.
+- **Scope.** Nothing is saved or registered; the widget gets fresh providers and is dropped after the request. Each test is logged with the editor's name, type, result and time.
+
 ## 2026-12-13: Moving hand-written pages into the page builder by copying
 
 `internal/dynglance/settings_builder.go` (`handWrittenPagesToBuilder`), `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, page builder).
