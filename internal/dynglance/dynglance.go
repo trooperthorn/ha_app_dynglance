@@ -211,7 +211,7 @@ func newApplication(c *config) (*application, error) {
 	// Init themes
 	//
 
-	if !config.Theme.DisablePicker {
+	if !config.Theme.DisablePicker || config.Theme.Auto != nil {
 		themeKeys := make([]string, 0, 2)
 		themeProps := make([]*themeProperties, 0, 2)
 
@@ -248,6 +248,12 @@ func newApplication(c *config) (*application, error) {
 	config.Theme.Key = "default"
 	if err := config.Theme.init(); err != nil {
 		return nil, fmt.Errorf("initializing default theme: %v", err)
+	}
+
+	if config.Theme.Auto != nil {
+		if err := config.Theme.Auto.init(&config.Theme.themeProperties, &config.Theme.Presets); err != nil {
+			return nil, fmt.Errorf("theme auto: %v", err)
+		}
 	}
 
 	config.Server.BaseURL = strings.TrimRight(config.Server.BaseURL, "/")
@@ -585,8 +591,9 @@ func (a *application) resolveUserDefinedAssetPath(path string) string {
 }
 
 type templateRequestData struct {
-	Theme   *themeProperties
-	BaseURL string
+	Theme     *themeProperties
+	AutoTheme bool
+	BaseURL   string
 }
 
 // ingressPathHeader is the Supervisor-set Ingress path prefix header; see docs/docs/home-assistant.md.
@@ -627,19 +634,7 @@ type templateData struct {
 }
 
 func (a *application) populateTemplateRequestData(data *templateRequestData, r *http.Request) {
-	theme := &a.Config.Theme.themeProperties
-
-	if !a.Config.Theme.DisablePicker {
-		selectedTheme, err := r.Cookie("theme")
-		if err == nil {
-			preset, exists := a.Config.Theme.Presets.Get(selectedTheme.Value)
-			if exists {
-				theme = preset
-			}
-		}
-	}
-
-	data.Theme = theme
+	data.Theme, data.AutoTheme = a.selectedTheme(r)
 	data.BaseURL = a.effectiveBaseURL(r)
 }
 
