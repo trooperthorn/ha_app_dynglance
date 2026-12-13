@@ -1,4 +1,4 @@
-// Page builder for ui/pages.yml. Pages, columns, widgets, theme and branding are ordered lists of
+// Page builder for ui/pages.yml. Pages, columns, widgets, theme, branding and locale are ordered lists of
 // {k, v} options; v is {s, t} for one value, {l} for a list of text, or {y} for YAML text.
 // Options without a form are kept as they are.
 const api = (path) => `${pageData.baseURL}/api/settings/${path}`;
@@ -8,6 +8,8 @@ const state = {
     pages: [],
     theme: [],
     branding: [],
+    locale: [],
+    siteData: {}, // the last load, for the hand-written options listed above the site forms
     version: "",
     schemas: null,
     secrets: [],
@@ -186,16 +188,21 @@ function currentPage() {
     return state.pages[state.page];
 }
 
-// The theme and branding forms don't depend on the selected page, so they are drawn only on load.
+// The general, theme and branding forms don't depend on the selected page, so they are drawn only
+// on load and when Home Assistant's settings are filled in.
 function renderSiteForms(data) {
+    const locale = $("builder-locale-form");
     const theme = $("builder-theme-form");
     const branding = $("builder-branding-form");
+    locale.replaceChildren();
     theme.replaceChildren();
     branding.replaceChildren();
+    renderFields(locale, state.locale, state.schemas.locale);
     renderFields(theme, state.theme, state.schemas.theme);
     renderFields(branding, state.branding, state.schemas.branding);
 
     const main = [
+        ...(data.mainLocale || []).map((key) => `locale: ${key}`),
         ...(data.mainTheme || []).map((key) => `theme: ${key}`),
         ...(data.mainBranding || []).map((key) => `branding: ${key}`),
     ];
@@ -493,6 +500,8 @@ async function load() {
     state.pages = data.pages;
     state.theme = data.theme || [];
     state.branding = data.branding || [];
+    state.locale = data.locale || [];
+    state.siteData = data;
     state.page = Math.min(state.page, Math.max(0, state.pages.length - 1));
     state.editing = null;
     state.dirty = false;
@@ -594,7 +603,7 @@ $("builder-page-remove").addEventListener("click", () => {
 $("builder-check").addEventListener("click", async () => {
     show("Checking...");
     try {
-        const data = await request("builder/check", { pages: state.pages, theme: state.theme, branding: state.branding, baseVersion: state.version });
+        const data = await request("builder/check", { pages: state.pages, theme: state.theme, branding: state.branding, locale: state.locale, baseVersion: state.version });
         show(data.ok ? data.message : data.error, !data.ok);
         $("builder-yaml").textContent = data.yaml || "";
     } catch (e) {
@@ -605,7 +614,7 @@ $("builder-check").addEventListener("click", async () => {
 $("builder-save").addEventListener("click", async () => {
     show("Saving...");
     try {
-        const data = await request("builder", { pages: state.pages, theme: state.theme, branding: state.branding, baseVersion: state.version });
+        const data = await request("builder", { pages: state.pages, theme: state.theme, branding: state.branding, locale: state.locale, baseVersion: state.version });
         if (!data.ok) {
             show(data.error, true);
             return;
@@ -618,6 +627,34 @@ $("builder-save").addEventListener("click", async () => {
         if (data.savedAt) await followReload(data.savedAt);
     } catch (e) {
         show(`Could not reach the app: ${e.message}`, true);
+    }
+});
+
+$("builder-locale-ha").addEventListener("click", async () => {
+    const button = $("builder-locale-ha");
+    button.disabled = true;
+    show("Reading Home Assistant's settings...");
+    try {
+        const data = await request("builder/ha-locale", {});
+        if (data.error) {
+            show(data.error, true);
+            return;
+        }
+        const filled = [];
+        if (data.language) {
+            setValue(state.locale, "language", text(data.language));
+            filled.push(`language ${data.language}`);
+        }
+        if (data.units) {
+            setValue(state.locale, "units", text(data.units));
+            filled.push(`units ${data.units}`);
+        }
+        renderSiteForms(state.siteData);
+        show(filled.length
+            ? `Filled in ${filled.join(" and ")} from Home Assistant. Save to keep them.`
+            : "Home Assistant didn't give a language or unit system the form can use.", !filled.length);
+    } finally {
+        button.disabled = false;
     }
 });
 

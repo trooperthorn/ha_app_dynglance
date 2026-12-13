@@ -57,6 +57,7 @@ var formSelectOptions = map[string]map[string][]string{
 	"weather":   {"units": {"metric", "imperial"}, "hour-format": {"12h", "24h"}},
 	"clock":     {"hour-format": {"12h", "24h"}},
 	"bookmarks": {"style": {"grid"}},
+	"locale":    {"hour-format": {"12h", "24h"}, "units": {"metric", "imperial"}},
 }
 
 // structFormFields lists the yaml options of a struct type, inlined structs included.
@@ -151,6 +152,7 @@ type builderSchemas struct {
 	Types    []string               `json:"types"`
 	Theme    []formField            `json:"theme"`
 	Branding []formField            `json:"branding"`
+	Locale   []formField            `json:"locale"`
 }
 
 // The theme form shows auto: as two preset choices; the handler fills in their options,
@@ -174,6 +176,7 @@ func buildFormSchemas() (builderSchemas, error) {
 		Theme: append(structFormFields(configSectionType("Theme"), false, map[string]bool{"auto": true}),
 			formField{Key: themeAutoLightField, Kind: "select"}, formField{Key: themeAutoDarkField, Kind: "select"}),
 		Branding: structFormFields(configSectionType("Branding"), false, nil),
+		Locale:   withSelectOptions("locale", structFormFields(configSectionType("Locale"), false, nil)),
 	}
 	for _, name := range widgetTypeNames {
 		fields, err := widgetFormFields(name)
@@ -220,6 +223,7 @@ type builderUIFile struct {
 	Pages    []builderPage
 	Theme    []builderField
 	Branding []builderField
+	Locale   []builderField
 }
 
 // uiPagesToBuilder reads the pages of ui/pages.yml; see uiFileToBuilder.
@@ -263,7 +267,7 @@ func isPresetPair(n *yaml.Node) bool {
 // uiFileToBuilder reads the raw text of ui/pages.yml, before any ${...} substitution.
 func uiFileToBuilder(raw []byte) (builderUIFile, error) {
 	pages := []builderPage{}
-	file := builderUIFile{Pages: pages, Theme: []builderField{}, Branding: []builderField{}}
+	file := builderUIFile{Pages: pages, Theme: []builderField{}, Branding: []builderField{}, Locale: []builderField{}}
 	var root yaml.Node
 	if err := yaml.Unmarshal(raw, &root); err != nil {
 		return file, fmt.Errorf("ui/pages.yml is not valid YAML (%w); use the text editor below", err)
@@ -280,6 +284,7 @@ func uiFileToBuilder(raw []byte) (builderUIFile, error) {
 	}
 	file.Theme = sectionToBuilder(sections["theme"], "theme")
 	file.Branding = sectionToBuilder(sections["branding"], "branding")
+	file.Locale = sectionToBuilder(sections["locale"], "locale")
 	if pagesNode == nil {
 		return file, nil
 	}
@@ -633,13 +638,15 @@ type builderResponse struct {
 
 	Theme    []builderField `json:"theme"`
 	Branding []builderField `json:"branding"`
-	// Options of theme: and branding: set in the hand-written config, which win over the form.
+	Locale   []builderField `json:"locale"`
+	// Options of theme:, branding: and locale: set in the hand-written config, which win over the form.
 	MainTheme    []string `json:"mainTheme"`
 	MainBranding []string `json:"mainBranding"`
+	MainLocale   []string `json:"mainLocale"`
 	ThemePresets []string `json:"themePresets"`
 }
 
-// handWrittenSectionKeys lists the theme: and branding: options the hand-written config sets.
+// handWrittenSectionKeys lists the theme:, branding: and locale: options the hand-written config sets.
 func handWrittenSectionKeys(mainPath string) (map[string][]string, error) {
 	keys := map[string][]string{}
 	contents, _, _, err := recursiveParseYAMLIncludes(mainPath, nil, 0, os.ReadFile)
@@ -730,6 +737,8 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 		Branding:     []builderField{},
 		MainTheme:    mainKeys["theme"],
 		MainBranding: mainKeys["branding"],
+		Locale:       []builderField{},
+		MainLocale:   mainKeys["locale"],
 		ThemePresets: a.themePresetNames(),
 		Recipes:      recipes,
 	}
@@ -741,7 +750,7 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 	if file, err := uiFileToBuilder(raw); err != nil {
 		response.Problem = err.Error()
 	} else {
-		response.Pages, response.Theme, response.Branding = file.Pages, file.Theme, file.Branding
+		response.Pages, response.Theme, response.Branding, response.Locale = file.Pages, file.Theme, file.Branding, file.Locale
 	}
 	writeSettingsJSON(w, http.StatusOK, response)
 }
@@ -750,6 +759,7 @@ type builderSaveRequest struct {
 	Pages       []builderPage  `json:"pages"`
 	Theme       []builderField `json:"theme"`
 	Branding    []builderField `json:"branding"`
+	Locale      []builderField `json:"locale"`
 	BaseVersion string         `json:"baseVersion"`
 }
 
@@ -763,7 +773,7 @@ func (a *application) handleSettingsBuilderCheck(w http.ResponseWriter, r *http.
 	if !decodeSettingsJSON(w, r, &req) {
 		return
 	}
-	contents, err := builderToUIPages(req.Pages, req.Theme, req.Branding)
+	contents, err := builderToUIPages(req.Pages, req.Theme, req.Branding, req.Locale)
 	if err != nil {
 		writeSettingsJSON(w, http.StatusOK, builderCheckResponse{settingsJSONResponse: settingsJSONResponse{Error: err.Error()}})
 		return
@@ -788,7 +798,7 @@ func (a *application) handleSettingsBuilderSave(w http.ResponseWriter, r *http.R
 	if !decodeSettingsJSON(w, r, &req) {
 		return
 	}
-	contents, err := builderToUIPages(req.Pages, req.Theme, req.Branding)
+	contents, err := builderToUIPages(req.Pages, req.Theme, req.Branding, req.Locale)
 	if err != nil {
 		writeSettingsJSON(w, http.StatusUnprocessableEntity, settingsJSONResponse{Error: err.Error()})
 		return

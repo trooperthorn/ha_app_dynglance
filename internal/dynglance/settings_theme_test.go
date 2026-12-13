@@ -88,7 +88,7 @@ func TestUIPagesRefusesOtherSections(t *testing.T) {
 	configPath := filepath.Join(dir, "dynglance.yml")
 	writeSettingsTestFile(t, configPath, themeHandWrittenConfig)
 	writeSettingsTestFile(t, filepath.Join(dir, "ui", "pages.yml"), "server:\n  port: 9000\n")
-	if _, err := loadTestConfig(t, configPath); err == nil || !strings.Contains(err.Error(), "pages:, theme: and branding:") {
+	if _, err := loadTestConfig(t, configPath); err == nil || !strings.Contains(err.Error(), "pages:, theme:, branding: and locale:") {
 		t.Errorf("error = %v", err)
 	}
 }

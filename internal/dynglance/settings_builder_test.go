@@ -63,6 +63,8 @@ func TestFormSchemas(t *testing.T) {
 			fields = schemas.Page
 		case "column":
 			fields = schemas.Column
+		case "locale":
+			fields = schemas.Locale
 		}
 		for key := range options {
 			if f := find(fields, key); f == nil || f.Kind != "select" {
