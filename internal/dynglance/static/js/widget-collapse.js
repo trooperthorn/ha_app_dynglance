@@ -13,7 +13,8 @@ function setCollapsed(widget, collapsed) {
 }
 
 // Live updates replace the header or the whole widget with the server's default state.
-function syncCollapsibleWidgets(root) {
+// Polling also runs this on the fetched copy, so its outerHTML comparison ignores a saved collapse choice.
+export function syncCollapsibleWidgets(root) {
     const widgets = Array.from(root.querySelectorAll(".widget[data-collapsible]"));
     if (root.matches(".widget[data-collapsible]")) widgets.push(root);
 

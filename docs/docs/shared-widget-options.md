@@ -62,7 +62,7 @@ Example:
 
 When set to `true`, adds a button to the widget header that collapses the widget to its header and expands it again. The browser remembers the choice for each widget, keyed by the page, the widget type and the title, so two collapsible widgets with the same type and title on one page share their state. Clearing the site data in the browser resets it.
 
-Has no effect when the header is hidden, either with `hide-header` or because the widget is inside a group.
+Has no effect when the header is hidden, either with `hide-header` or because the widget is inside a group. It also has no effect on `group` and `split-column` widgets themselves, which have no header.
 
 Example:
 

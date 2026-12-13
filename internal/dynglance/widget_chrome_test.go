@@ -116,3 +116,20 @@ func TestCollapsibleWidgets(t *testing.T) {
 		t.Errorf("a widget without a header must not start collapsed, got %s", html)
 	}
 }
+
+func TestHideErrorsCoversPlayingContentError(t *testing.T) {
+	render := func(hide bool) string {
+		w := &playingWidget{}
+		w.HideErrors = &hide
+		w.ContentAvailable = true
+		w.Error = errors.New("plex is down")
+		return string(w.Render())
+	}
+
+	if html := render(false); !strings.Contains(html, "plex is down") {
+		t.Errorf("playing should show its content error by default, got %s", html)
+	}
+	if html := render(true); strings.Contains(html, "plex is down") || !strings.Contains(html, "Unavailable") {
+		t.Errorf("hide-errors should hide the playing content error, got %s", html)
+	}
+}
