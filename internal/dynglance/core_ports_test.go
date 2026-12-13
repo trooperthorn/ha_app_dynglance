@@ -1,6 +1,7 @@
 package dynglance
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -122,5 +123,58 @@ pages:
 	}
 	if !strings.Contains(err.Error(), `"home"`) {
 		t.Errorf("error does not name the slug: %v", err)
+	}
+}
+
+func TestExtensionTitleURLDropsScriptSchemes(t *testing.T) {
+	titleURL := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(extensionHeaderTitleURL, titleURL)
+		w.Write([]byte("hello"))
+	}))
+	defer srv.Close()
+
+	for raw, want := range map[string]string{
+		"javascript:alert(1)":     "",
+		" JavaScript:alert(1)":    "",
+		"data:text/html,<b>x</b>": "",
+		"vbscript:msgbox(1)":      "",
+		"https://example.com/":    "https://example.com/",
+		"/status":                 "/status",
+		"steam://open/games":      "steam://open/games",
+	} {
+		titleURL = raw
+		ext, err := fetchExtension(extensionRequestOptions{URL: srv.URL})
+		if err != nil {
+			t.Fatalf("fetchExtension: %v", err)
+		}
+		if ext.TitleURL != want {
+			t.Errorf("Widget-Title-URL %q gave title URL %q, want %q", raw, ext.TitleURL, want)
+		}
+	}
+}
+
+func TestLobstersDiscussionURLMustBeHTTP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[
+			{"title": "bad", "url": "https://example.com/a", "comments_url": "javascript:alert(1)"},
+			{"title": "good", "url": "https://example.com/b", "comments_url": "https://lobste.rs/s/abc"}
+		]`))
+	}))
+	defer srv.Close()
+
+	posts, err := fetchLobstersPostsFromFeed(context.Background(), srv.URL)
+	if err != nil {
+		t.Fatalf("fetchLobstersPostsFromFeed: %v", err)
+	}
+	if len(posts) != 2 {
+		t.Fatalf("got %d posts, want 2", len(posts))
+	}
+	if posts[0].DiscussionUrl != "" {
+		t.Errorf("javascript: comments_url kept as %q", posts[0].DiscussionUrl)
+	}
+	if posts[1].DiscussionUrl != "https://lobste.rs/s/abc" {
+		t.Errorf("https comments_url = %q", posts[1].DiscussionUrl)
 	}
 }
