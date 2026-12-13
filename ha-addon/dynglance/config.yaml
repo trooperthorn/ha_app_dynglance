@@ -1,5 +1,5 @@
 name: DynGlance
-version: "2026.12.13.13"
+version: "2026.12.13.15"
 slug: dynglance
 description: Self-hosted dashboard (Glance fork) with dynamic widgets, run as a Home Assistant add-on
 url: https://github.com/trooperthorn/ha_app_dynglance
@@ -33,7 +33,7 @@ backup_exclude:
 
 # See "The add-on's three mapped directories" in docs/docs/home-assistant.md.
 map:
-  - addon_config:rw
+  - app_config:rw
   - share:ro
   - homeassistant_config:ro
 

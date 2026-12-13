@@ -761,6 +761,13 @@ Third of the three Settings PRs.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
 
+## 2026-12-13: The config folder is mapped as app_config
+
+`ha-addon/dynglance/config.yaml` (`map`).
+
+- **Change.** `addon_config:rw` becomes `app_config:rw`, the current name in the apps configuration reference; Supervisor accepts the old one with a warning. The folder is the same: `/addon_configs/<slug>` on the host, `/config` inside the app, so nothing moves.
+- **Requirement.** Supervisor 2026.07.1 or later (commit f49b81840, "Add app-based mapping options for app configs"). Supervisor updates itself; an older one would refuse the app's config.
+
 ## 2026-12-13: run.sh no longer edits dynglance.yml
 
 `ha-addon/dynglance/run.sh`, `internal/dynglance/config.go` (`newConfigFromYAML`); described in `docs/docs/authentication.md` ("Config Upload").
