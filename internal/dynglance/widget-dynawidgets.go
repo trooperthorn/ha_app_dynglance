@@ -170,7 +170,7 @@ func (widget *dynawidgetsWidget) update(ctx context.Context) {
 	}
 
 	widget.Hidden = hidden
-	widget.CompiledHTML = rewriteImgSrcs(ctx, compiledHTML, widget.Providers)
+	widget.CompiledHTML = rewriteImgSrcs(ctx, compiledHTML, widget.Providers, customAPIRequestURLs(widget.CustomAPIRequest, widget.Subrequests)...)
 }
 
 func (widget *dynawidgetsWidget) setProviders(providers *widgetProviders) {
@@ -179,7 +179,7 @@ func (widget *dynawidgetsWidget) setProviders(providers *widgetProviders) {
 		return
 	}
 
-	compiledTemplate, err := template.New("").Funcs(customAPITemplateFuncs(providers)).Parse(widget.templateContent)
+	compiledTemplate, err := template.New("").Funcs(customAPITemplateFuncs(providers, customAPIRequestURLs(widget.CustomAPIRequest, widget.Subrequests)...)).Parse(widget.templateContent)
 	if err != nil {
 		slog.Error("Failed to recompile dynawidget template", "error", err)
 		return
