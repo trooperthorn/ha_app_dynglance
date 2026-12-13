@@ -760,3 +760,14 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: Glances as a server-stats source
+
+`pkg/sysinfo/glances.go`, `internal/dynglance/widget-server-stats-glances.go`; described in `docs/docs/configuration.md` (Server Stats).
+
+- **Change.** `type: glances` reads seven plugins from the Glances REST API in parallel and maps them onto the same `SystemInfo` as the agent and node-exporter, so the template is unchanged.
+- **API version.** The current Glances docs describe v5 only. v5 is tried first, then v4, and the answer is remembered per server. List plugins (`fs`, `sensors`) are read as a bare array or as v5's `{"data": [...]}`; v4 shapes beyond that were not checked against documentation.
+- **Uptime.** v5 gives seconds. v4's text form isn't parsed, so v4 servers show no boot time.
+- **CPU temperature.** The Glances docs don't say which sensor is the CPU, so nothing is guessed: it shows only when `cpu-temp-sensor` names a label.
+- **Auth.** Basic auth with `username` (default `glances`) and `password`, as the v5 docs describe; `token` for a bearer token.
+- **Mountpoints.** Every filesystem Glances reports is listed; use `mountpoints` or `hide-mountpoints-by-default` to trim.
