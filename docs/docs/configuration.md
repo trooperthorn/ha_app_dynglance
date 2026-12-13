@@ -336,7 +336,7 @@ branding:
   logo-url: /assets/logo.png
   favicon-url: /assets/logo.png
   app-name: "My Dashboard"
-  app-icon-url: "/assets/app-icon.svg"
+  app-icon-url: "/assets/app-icon.png"
   app-background-color: "#151519"
   show-desktop-navigation-on-hover: true
   center-desktop-navigation: true
@@ -380,7 +380,9 @@ Specify a URL to a custom image to use for the favicon.
 Specify the name of the web app shown in browser tab and PWA.
 
 #### `app-icon-url`
-Specify URL for PWA and browser tab icon (512x512 PNG).
+Specify URL for the icon used when the dashboard is installed as an app (PWA) and on the iOS home screen. Use a square PNG of at least 512x512. An SVG works for the installed app, but iOS ignores SVG home screen icons. The icon type in the manifest comes from the file extension (`.png`, `.svg`, `.webp`, `.jpg`, `.ico`). The default icon is listed as an SVG plus 192x192 and 512x512 PNGs.
+
+The manifest also lists up to four pages as app shortcuts (shown when you long-press or right-click the installed app's icon), in navigation order. Pages with `hide-from-navigation` and pages that need signing in are left out, because browsers fetch the manifest without your login. When sign-in is required for every page (`auth` configured and `require-auth` not set to `false`), no shortcuts are listed. Browsers refresh an installed app's manifest on their own schedule, so changes to pages or icons can take a while to show; reinstalling the app applies them at once.
 
 #### `app-background-color`
 Specify background color for PWA. Must be a valid CSS color.
