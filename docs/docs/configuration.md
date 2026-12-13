@@ -519,6 +519,35 @@ theme:
 
 To override the default dark and light themes, use the key names `default-dark` and `default-light`.
 
+## Locale
+How dates and numbers are written, and the default clock and units, through a top level `locale` property. Example:
+
+```yaml
+locale:
+  language: de-DE
+  hour-format: 24h
+  units: metric
+```
+
+### Properties
+
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| language | string | no | en |
+| hour-format | string | no | |
+| units | string | no | |
+
+#### `language`
+A language tag such as `en-GB`, `de`, `fr-CA` or `ja`. It sets the page's language, and with it the month and day names in the clock and calendar widgets, the calendar's event times, and the thousands and decimal separators in numbers. Without it, everything stays as before: English names, with the clock showing "13 December".
+
+The words of the interface itself, and the dates some widgets write on the server (the contribution graph's months, for one), stay in English.
+
+#### `hour-format`
+`12h` or `24h`. The default for the `hour-format` of the clock, weather and DNS stats widgets; a widget's own value still wins. Without it, each widget keeps its own default.
+
+#### `units`
+`metric` or `imperial`. The default for the weather widget's `units`.
+
 ## Widget defaults
 Defaults for options that every widget has are set through a top level `widget-defaults` property. A widget's own value overrides the default. Example:
 
@@ -1305,7 +1334,7 @@ Preview:
 
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
-| hour-format | string | no | 24h |
+| hour-format | string | no | 24h, or [`locale`](#locale)'s |
 | timezones | array | no |  |
 
 ##### `hour-format`
@@ -1747,7 +1776,7 @@ Preview:
 | token | string | when service is `pihole` |  |
 | hide-graph | bool | no | false |
 | hide-top-domains | bool | no | false |
-| hour-format | string | no | 12h |
+| hour-format | string | no | 12h, or [`locale`](#locale)'s |
 
 ##### `service`
 Either `adguard`, `technitium`, or `pihole` (major version 5 and below) or `pihole-v6` (major version 6 and above).
@@ -3752,8 +3781,8 @@ Each bar represents a 2 hour interval. The yellow background represents sunrise 
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | location | string | yes |  |
-| units | string | no | metric |
-| hour-format | string | no | 12h |
+| units | string | no | metric, or [`locale`](#locale)'s |
+| hour-format | string | no | 12h, or [`locale`](#locale)'s |
 | hide-location | boolean | no | false |
 | show-area-name | boolean | no | false |
 | ha-url | string | no | http://homeassistant:8123 |

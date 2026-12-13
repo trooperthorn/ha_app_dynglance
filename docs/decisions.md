@@ -809,3 +809,13 @@ Third of the three Settings PRs.
 - **Added.** `page-background-blur` (0 to 50 px) and `page-background-opacity` (0 to 100 %), asked for in Homepage's issues. They travel with the background, so a page that borrows the global one also gets its blur and opacity.
 - **How it's drawn.** Dynacat sets `background-image` on `body`, which can't be blurred or faded on its own. Here a fixed `body::before` at `z-index: -1` holds the image: the body's color is painted on the canvas below it, so lowering the opacity mixes in the theme's background color. A blurred image is pulled out past the window by twice the blur, so its edges don't fade.
 - **Escaping.** The URL goes through `html/template`'s CSS `url()` context, not a `safeCSS` string.
+
+## 2026-12-13: A top-level locale for dates, numbers and widget defaults
+
+`internal/dynglance/locale.go`, `config.go`, `templates.go`, `static/js/page.js`, `static/js/calendar.js`; described in `docs/docs/configuration.md` (Locale).
+
+- **Change.** `locale:` with `language` (a BCP 47 tag, checked with `golang.org/x/text/language`), `hour-format` and `units`. The language becomes the page's `lang`, which the browser's `Intl.DateTimeFormat` uses for the clock's date and weekday, the calendar's month and weekday names, and event times. On the server it picks the `x/text/message` printer behind `formatNumber` and `formatPrice`. `hour-format` and `units` are defaults handed to the clock, weather and DNS stats widgets before they initialize, the same way container widgets pass them to their children.
+- **Unchanged without it.** With no language set, `lang` stays `en` and the scripts keep their old English strings, including the clock's "13 December" order, which `Intl` with `en` would turn into "December 13".
+- **Number printer.** The printer is package state, because template functions are global. It's an `atomic.Pointer`, swapped when a new application is created, which only happens for one about to serve. The race detector passes.
+- **Not covered.** Interface text (that's translations, a later step), server-side date labels such as the contribution graph's months and weather's hour labels (which follow `hour-format`), and relative times like "2h".
+- **Why not `widget-defaults`.** That block holds options every widget has; these are locale settings that only some widgets read, and the language isn't a widget option at all.
