@@ -71,7 +71,8 @@ type config struct {
 
 	Theme struct {
 		themeProperties `yaml:",inline"`
-		CustomCSSFile   string `yaml:"custom-css-file"`
+		CustomCSSFile   string     `yaml:"custom-css-file"`
+		Auto            *themeAuto `yaml:"auto"`
 
 		DisablePicker bool                                     `yaml:"disable-picker"`
 		Presets       orderedYAMLMap[string, *themeProperties] `yaml:"presets"`

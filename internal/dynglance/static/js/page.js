@@ -1330,34 +1330,38 @@ const THEME_STORAGE_KEY = "dynglance-theme";
 
 // Mirror the active theme to localStorage so reloads survive a lost cookie and
 // other tabs can pick the change up via the storage event.
-function persistTheme(key, css, scheme) {
+function persistTheme(key, css, scheme, color) {
     try {
-        localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ key: key, css: css, scheme: scheme }));
+        localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ key: key, css: css, scheme: scheme, color: color }));
     } catch (e) {}
 }
 
-async function changeTheme(key, onChanged) {
-    const themeStyleElem = find("#theme-style");
+// A preset may be named "auto" when auto mode is off, so check that it is on.
+function isAutoTheme(key) {
+    return key == "auto" && typeof pageData.applyAutoTheme == "function";
+}
 
+async function changeTheme(key, onChanged) {
     const response = await fetch(`${pageData.baseURL}/api/set-theme/${key}`, {
         method: "POST",
     });
 
-    if (response.status != 200) {
+    if (!response.ok) {
         alert("Failed to set theme: " + response.statusText);
         return;
     }
-    const newThemeStyle = await response.text();
+    const auto = isAutoTheme(key);
+    const newThemeStyle = auto ? undefined : await response.text();
     const scheme = response.headers.get("X-Scheme");
+    const color = response.headers.get("X-Color");
 
     const tempStyle = elem("style")
         .html("* { transition: none !important; }")
         .appendTo(document.head);
 
-    themeStyleElem.html(newThemeStyle);
-    document.documentElement.setAttribute("data-theme", key);
-    if (scheme) document.documentElement.setAttribute("data-scheme", scheme);
-    persistTheme(key, newThemeStyle, scheme);
+    if (auto) pageData.applyAutoTheme();
+    else pageData.applyTheme(key, newThemeStyle, scheme, color);
+    persistTheme(key, newThemeStyle, scheme, color);
     typeof onChanged == "function" && onChanged();
     setTimeout(() => { tempStyle.remove(); }, 10);
 }
@@ -1381,27 +1385,32 @@ function initThemePicker() {
     function markCurrentPreset(themeKey) {
         let matched = null;
         presetElems.forEach((e) => {
-            e.classList.remove("current");
-            if (e.dataset.key == themeKey) matched = e;
+            const isActive = e.dataset.key == themeKey;
+            e.classList.toggle("current", isActive);
+            e.setAttribute("aria-pressed", isActive ? "true" : "false");
+            if (isActive) matched = e;
         });
         if (!matched) return;
 
         Array.from(themePreviewElems).forEach((preview) => {
             const slot = preview.querySelector(".theme-preset");
-            if (slot) slot.replaceWith(matched.cloneNode(true));
+            if (!slot) return;
+
+            const clone = matched.cloneNode(true);
+            clone.classList.remove("current");
+            clone.removeAttribute("aria-pressed");
+            clone.setAttribute("aria-label", "Change theme");
+            slot.replaceWith(clone);
         });
-        matched.classList.add("current");
     }
+
+    markCurrentPreset(pageData.theme);
 
     presetElems.forEach((presetElement) => {
         const themeKey = presetElement.dataset.key;
 
         if (themeKey === undefined) {
             return;
-        }
-
-        if (themeKey == pageData.theme) {
-            presetElement.classList.add("current");
         }
 
         presetElement.addEventListener("click", () => {
@@ -1415,7 +1424,7 @@ function initThemePicker() {
                 markCurrentPreset(themeKey);
             });
         });
-    })
+    });
 
     // Live sync when the theme is changed in another tab.
     window.addEventListener("storage", (e) => {
@@ -1425,10 +1434,8 @@ function initThemePicker() {
         try { stored = JSON.parse(e.newValue); } catch (err) { return; }
         if (!stored || !stored.key || stored.key == pageData.theme) return;
 
-        const themeStyleElem = find("#theme-style");
-        if (themeStyleElem && typeof stored.css == "string") themeStyleElem.html(stored.css);
-        document.documentElement.setAttribute("data-theme", stored.key);
-        if (stored.scheme) document.documentElement.setAttribute("data-scheme", stored.scheme);
+        if (isAutoTheme(stored.key)) pageData.applyAutoTheme();
+        else pageData.applyTheme(stored.key, stored.css, stored.scheme, stored.color);
         pageData.theme = stored.key;
         markCurrentPreset(stored.key);
     });
