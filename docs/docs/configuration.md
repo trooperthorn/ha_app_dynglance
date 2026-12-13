@@ -2088,9 +2088,6 @@ Display a list of posts from a specific subreddit.
 > response. As a workaround you can either [register an app on Reddit](https://ssl.reddit.com/prefs/apps/) and use the
 > generated ID and secret in the widget configuration to authenticate your requests (see `app-auth` property), use a proxy
 > (see `proxy` property) or route the traffic from DynGlance through a VPN.
->
-> When signed-out requests are blocked the widget falls back to the subreddit's RSS feed, which has no scores or comment
-> counts and is rate limited per IP, so several Reddit widgets may briefly show a rate limit notice.
 
 Example:
 
@@ -2214,8 +2211,6 @@ Can be used to specify the order in which the posts should get returned. Possibl
 Available only when `sort-by` is set to `top`. Possible values are `hour`, `day`, `week`, `month`, `year` and `all`.
 
 ##### `search`
-**Due to changes in Reddit's API, `search` works only when `app-auth` is configured.**
-
 Keywords to search for. Searching within specific fields is also possible, **though keep in mind that Reddit may remove the ability to use any of these at any time**:
 
 ![](images/reddit-field-search.png)

@@ -307,20 +307,15 @@ session that fails a check is deleted, as an expired one is. Removing the
 back the old sessions, still subject to the checks. Not tested on a device
 or against a real provider.
 
-## 2026-12-12: Reddit rewrite with RSS backoff, passwordless Pi-hole
+## 2026-12-12: passwordless Pi-hole; Reddit rewrite not ported
 
-`internal/dynglance/widget-reddit.go`, `widget-dns-stats.go`. Ported
-Panonim/dynacat 8f1c496 (shared backoff for Reddit RSS rate limits) and
-daadac5 (Pi-hole v6 without a login password). The backoff only guards the
-RSS fallback, which the fork lacked, so `widget-reddit.go` now matches
-upstream main in full: signed-out requests use a guest token on
-oauth.reddit.com, fall back to the subreddit RSS feed when blocked, and all
-direct RSS requests share one rate limit window. Upstream reached that state
-over a5b4ffa, fb061c7, f2c145a and c20d17d; only the Reddit parts of those
-were taken, plus `StatsUnknown` on forum posts, the three template guards
-that hide scores for RSS posts, and `httpURLOrEmpty`. The one deviation is
-the three-argument `SecureImageURL` call the fork already uses.
+`internal/dynglance/widget-dns-stats.go`. Ported Panonim/dynacat daadac5
+(Glance 72be293): Pi-hole v6 without a login password skips authentication.
 
-Config impact: a Reddit widget with `search` and no `app-auth` now fails at
-startup with a config error, as upstream does, because Reddit no longer
-serves signed-out searches. Not tested against live Reddit or a Pi-hole.
+Dynacat 8f1c496 (shared backoff for Reddit RSS rate limits) and the Reddit
+rewrite it builds on were ported and then dropped before merge. On
+2026-12-12, from a residential connection, Reddit answered the subreddit
+RSS feed with 404 and the signed-out JSON listing with 403, and Dynacat
+issue #236 reports the guest-token path returning 403 and Reddit no longer
+accepting new API apps. The fallback could not help, so the Reddit widget
+stays as it was. Not tested against a live Pi-hole.

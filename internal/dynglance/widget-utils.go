@@ -11,7 +11,6 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -61,14 +60,6 @@ func setJellyfinEmbyAuth(req *http.Request, serverType string, token string) {
 	if serverType == "emby" {
 		req.Header.Set("X-Emby-Token", token)
 	}
-}
-
-// Remote feeds pick their own link schemes and templates render links through safeURL, so anything but http(s) is dropped.
-func httpURLOrEmpty(rawURL string) string {
-	if parsed, err := url.Parse(rawURL); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
-		return rawURL
-	}
-	return ""
 }
 
 func readLimited(body io.Reader) ([]byte, error) {
