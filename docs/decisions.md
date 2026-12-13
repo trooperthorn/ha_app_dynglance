@@ -866,3 +866,14 @@ Third of the three Settings PRs.
 - **Why.** The app ships with `docker_api: false`, so the Docker socket isn't mounted, and many users already run Portainer. It shows containers without turning that back on.
 - **Environment required.** No default, because the right ID depends on the order environments were added.
 - **Only docker-containers.** `docker-controller` starts and stops containers; giving it a Portainer token is a separate decision.
+
+## 2026-12-13: Glances as a server-stats source
+
+`pkg/sysinfo/glances.go`, `internal/dynglance/widget-server-stats-glances.go`; described in `docs/docs/configuration.md` (Server Stats).
+
+- **Change.** `type: glances` reads seven plugins from the Glances REST API in parallel and maps them onto the same `SystemInfo` as the agent and node-exporter, so the template is unchanged.
+- **API version.** The current Glances docs describe v5 only. v5 is tried first, then v4, and the answer is remembered per server. List plugins (`fs`, `sensors`) are read as a bare array or as v5's `{"data": [...]}`; v4 shapes beyond that were not checked against documentation.
+- **Uptime.** v5 gives seconds. v4's text form isn't parsed, so v4 servers show no boot time.
+- **CPU temperature.** The Glances docs don't say which sensor is the CPU, so nothing is guessed: it shows only when `cpu-temp-sensor` names a label.
+- **Auth.** Basic auth with `username` (default `glances`) and `password`, as the v5 docs describe; `token` for a bearer token.
+- **Mountpoints.** Every filesystem Glances reports is listed; use `mountpoints` or `hide-mountpoints-by-default` to trim.

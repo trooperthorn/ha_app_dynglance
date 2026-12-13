@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -41,6 +42,15 @@ func (widget *serverStatsWidget) initialize() error {
 	for i := range widget.Servers {
 		widget.Servers[i].URL = strings.TrimRight(widget.Servers[i].URL, "/")
 
+		if widget.Servers[i].Type == "glances" {
+			if widget.Servers[i].URL == "" {
+				return errors.New("glances server url is required")
+			}
+			if widget.Servers[i].Username == "" {
+				widget.Servers[i].Username = "glances"
+			}
+		}
+
 		if widget.Servers[i].Timeout == 0 {
 			widget.Servers[i].Timeout = durationField(3 * time.Second)
 		}
@@ -79,7 +89,13 @@ func (widget *serverStatsWidget) update(context.Context) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				fetch := ternary(serv.Type == "node-exporter", fetchNodeExporterInfo, fetchRemoteServerInfo)
+				fetch := fetchRemoteServerInfo
+				switch serv.Type {
+				case "node-exporter":
+					fetch = fetchNodeExporterInfo
+				case "glances":
+					fetch = fetchGlancesInfo
+				}
 				info, err := fetch(serv)
 				if err != nil {
 					slog.Warn("Getting remote system info: " + err.Error())
@@ -114,11 +130,15 @@ type serverStatsRequest struct {
 	Type                       string              `yaml:"type"`
 	URL                        string              `yaml:"url"`
 	Token                      string              `yaml:"token"`
+	Username                   string              `yaml:"username"` // glances only
+	Password                   string              `yaml:"password"` // glances only
 	Headers                    map[string]string   `yaml:"headers"`
 	Timeout                    durationField       `yaml:"timeout"`
 
 	// Set once node_exporter refuses the collect[] filter, for example when one of the collectors is disabled.
 	nodeExporterUnfiltered bool
+	// The Glances API version that answered, "5" or "4".
+	glancesAPI string
 	// Support for other agents
 	// Provider                   string              `yaml:"provider"`
 }
