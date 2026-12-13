@@ -1130,6 +1130,7 @@ Examples:
 | method | string | no | GET |
 | body-type | string | no | json |
 | body | any | no | |
+| basic-auth | map | no | |
 | frameless | boolean | no | false |
 | allow-insecure | boolean | no | false |
 | skip-json-validation | boolean | no | false |
@@ -1173,6 +1174,15 @@ body:
 body-type: string
 body: |
   key1=value1&key2=value2
+```
+
+##### `basic-auth`
+Optionally specify credentials to be sent with the request using HTTP basic authentication. Example:
+
+```yaml
+basic-auth:
+  username: your-username
+  password: your-password
 ```
 
 ##### `frameless`
@@ -1370,6 +1380,7 @@ Examples:
 | method | string | no | GET |
 | body-type | string | no | json |
 | body | any | no | |
+| basic-auth | map | no | |
 | frameless | boolean | no | false |
 | allow-insecure | boolean | no | false |
 | skip-json-validation | boolean | no | false |
@@ -2576,6 +2587,7 @@ An array of RSS/atom feeds. The title can optionally be changed.
 | hide-description | boolean | no | false | Only applicable for `detailed-list` style |
 | limit | integer | no | | |
 | item-link-prefix | string | no | | |
+| thumbnail-link-prefix | string | no | | |
 | headers | key (string) & value (string) | no | | |
 
 ###### `limit`
@@ -2583,6 +2595,9 @@ The maximum number of articles to show from that specific feed. Useful if you ha
 
 ###### `item-link-prefix`
 If an RSS feed isn't returning item links with a base domain and DynGlance has failed to automatically detect the correct domain you can manually add a prefix to each link with this property.
+
+###### `thumbnail-link-prefix`
+If a feed returns relative thumbnail URLs (starting with `/`) and DynGlance has failed to automatically detect the correct domain, you can manually set the prefix that will be added to each thumbnail URL with this property.
 
 ###### `headers`
 Optionally specify the headers that will be sent with the request. Example:
@@ -3495,6 +3510,7 @@ When `true`, groups sessions by their media server. When `false`, displays all s
 **Navidrome:**
 - Uses the Subsonic/OpenSubsonic API (`getNowPlaying`).
 - Set `username` to your Navidrome username and `token` to your Navidrome password.
+- Paused tracks and the exact playback position need a server that reports the OpenSubsonic `state` and `positionMs` fields. Without them every listed track shows as playing and the position is only accurate to the minute.
 
 ### Latest Media
 
