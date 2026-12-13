@@ -29,7 +29,7 @@ const actionsCooldown = time.Second
 // The actions widget calls Home Assistant services from buttons. The page only says which
 // configured button was pressed; the service and its data come from the config, so a request
 // can't call anything else. Config validation keeps it off pages anyone can open
-// (actionsWidgetsNeedAccess).
+// (controlWidgetsNeedLogin).
 type actionsWidget struct {
 	widgetBase    `yaml:",inline"`
 	Frameless     bool                `yaml:"frameless"`
@@ -196,43 +196,4 @@ func (widget *actionsWidget) callService(r *http.Request, action *actionsWidgetI
 	default:
 		return fmt.Errorf("Home Assistant answered %d", status)
 	}
-}
-
-// actionsWidgetsNeedAccess returns an error when a page anyone could open holds an actions
-// widget. A page is protected when it lists allowed users or groups, or when every page needs
-// a login.
-func actionsWidgetsNeedAccess(config *config, everyPageNeedsLogin bool) error {
-	var hasActions func(ws widgets) bool
-	hasActions = func(ws widgets) bool {
-		for _, w := range ws {
-			switch v := w.(type) {
-			case *actionsWidget:
-				return true
-			case *groupWidget:
-				if hasActions(v.Widgets) {
-					return true
-				}
-			case *splitColumnWidget:
-				if hasActions(v.Widgets) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-
-	for i := range config.Pages {
-		page := &config.Pages[i]
-		if everyPageNeedsLogin || len(page.AllowedUsers) > 0 || len(page.AllowedGroups) > 0 {
-			continue
-		}
-		found := hasActions(page.HeadWidgets)
-		for c := range page.Columns {
-			found = found || hasActions(page.Columns[c].Widgets)
-		}
-		if found {
-			return fmt.Errorf("page %d (%s) has an actions widget but anyone can open it: set up login (auth) or allowed-users on the page", i+1, page.Title)
-		}
-	}
-	return nil
 }

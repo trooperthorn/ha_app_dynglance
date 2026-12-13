@@ -224,8 +224,40 @@ func TestActionsWidgetNeedsLoginOrPageAccess(t *testing.T) {
 		if c.ok && err != nil {
 			t.Errorf("%s: %v", c.name, err)
 		}
-		if !c.ok && (err == nil || !strings.Contains(err.Error(), "actions widget")) {
+		if !c.ok && (err == nil || !strings.Contains(err.Error(), "changes things (actions)")) {
 			t.Errorf("%s: err = %v, want the actions widget error", c.name, err)
+		}
+	}
+}
+
+func TestDockerControllerNeedsLoginOrPageAccess(t *testing.T) {
+	secret := base64.StdEncoding.EncodeToString(make([]byte, AUTH_SECRET_KEY_LENGTH))
+	auth := "auth:\n  secret-key: " + secret + "\n  users:\n    admin:\n      password: correct-horse-battery\n"
+	page := func(extra, widget string) string {
+		return "pages:\n  - name: Docker\n" + extra + "    columns:\n      - size: full\n        widgets:\n" + widget
+	}
+	controller := "          - type: docker-controller\n"
+	inSplit := "          - type: split-column\n            widgets:\n              - type: docker-controller\n"
+	readOnly := "          - type: docker-containers\n"
+
+	cases := []struct {
+		name, config string
+		ok           bool
+	}{
+		{"open page", page("", controller), false},
+		{"open page, in a split column", page("", inSplit), false},
+		{"head widget", "pages:\n  - name: Docker\n    head-widgets:\n" + strings.ReplaceAll(controller, "          ", "      ") + "    columns:\n      - size: full\n        widgets: []\n", false},
+		{"login required", auth + page("", controller), true},
+		{"restricted page", auth + "  require-auth: false\n" + page("    allowed-users: [admin]\n", inSplit), true},
+		{"read-only containers widget", page("", readOnly), true},
+	}
+	for _, c := range cases {
+		_, err := newConfigFromYAML([]byte(c.config))
+		if c.ok && err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if !c.ok && (err == nil || !strings.Contains(err.Error(), "changes things (docker-controller)")) {
+			t.Errorf("%s: err = %v, want the docker-controller error", c.name, err)
 		}
 	}
 }

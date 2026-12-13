@@ -1871,6 +1871,8 @@ Whether to only show running containers. If set to `true` only containers that a
 
 Display and manage your Docker containers and images interactively. Start, stop, restart, and remove containers; pull and remove images directly from the dashboard.
 
+Because it changes things, the widget is only allowed on pages that need a login: either every page needs one ([authentication](authentication.md) set up and `require-auth` not `false`), or the page has `allowed-users` or `allowed-groups`. Otherwise the config fails to load with an error naming the page. To only list containers on an open page, use [Docker Containers](#docker-containers).
+
 Example:
 
 ```yaml

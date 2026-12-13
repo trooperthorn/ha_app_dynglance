@@ -702,3 +702,9 @@ Third of the three Settings PRs.
 - **Calls.** One second cooldown per button, so a double tap calls once. A 401 stops all calls until reload, as in the other HA widgets. HA's 400 message is shown (truncated), so wrong service data is visible on the button. Every call is logged with the button name.
 - **Confirm.** A second press within 4 seconds rather than a browser dialog, which works on wall panels and touch screens.
 - **Not changed.** `docker-controller` also changes things and has no such check; that is noted for a separate change.
+
+## 2026-12-13: docker-controller needs a login too
+
+`controlWidgetsNeedLogin` in `internal/dynglance/config.go` (was `actionsWidgetsNeedAccess`).
+
+The rule from the actions widget now covers `docker-controller`, which can start, stop and remove containers and pull and remove images. It has no read-only mode; the read-only listing is the separate `docker-containers` widget, which stays allowed everywhere. **Behaviour change:** a config with `docker-controller` on a page anyone can open now fails to load, with an error naming the page and pointing to auth, `allowed-users` or `docker-containers`. Accepted because the widget gives anyone who reaches port 8080 control of the host's containers. The error message now names the widget type for both widgets.

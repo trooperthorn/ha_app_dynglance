@@ -851,6 +851,47 @@ func configFilesWatcher(
 var reservedPageSlugs = []string{"login", "logout", "callback"}
 var warnPageSlugs = []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
 
+// controlWidgetsNeedLogin returns an error when a page anyone could open holds a widget that
+// changes things (actions, docker-controller). A page is protected when it lists allowed users or
+// groups, or when every page needs a login.
+func controlWidgetsNeedLogin(config *config, everyPageNeedsLogin bool) error {
+	var controlWidget func(ws widgets) string
+	controlWidget = func(ws widgets) string {
+		for _, w := range ws {
+			switch v := w.(type) {
+			case *actionsWidget, *dockerControllerWidget:
+				return w.GetType()
+			case *groupWidget:
+				if found := controlWidget(v.Widgets); found != "" {
+					return found
+				}
+			case *splitColumnWidget:
+				if found := controlWidget(v.Widgets); found != "" {
+					return found
+				}
+			}
+		}
+		return ""
+	}
+
+	for i := range config.Pages {
+		page := &config.Pages[i]
+		if everyPageNeedsLogin || len(page.AllowedUsers) > 0 || len(page.AllowedGroups) > 0 {
+			continue
+		}
+		found := controlWidget(page.HeadWidgets)
+		for c := range page.Columns {
+			if found == "" {
+				found = controlWidget(page.Columns[c].Widgets)
+			}
+		}
+		if found != "" {
+			return fmt.Errorf("page %d (%s) has a widget that changes things (%s) but anyone can open it: set up login (auth) or allowed-users on the page", i+1, page.Title, found)
+		}
+	}
+	return nil
+}
+
 func isConfigStateValid(config *config) error {
 	if len(config.Pages) == 0 {
 		return fmt.Errorf("no pages configured")
@@ -867,7 +908,7 @@ func isConfigStateValid(config *config) error {
 	}
 
 	everyPageNeedsLogin := hasAnyAuthMethod && (config.Auth.RequireAuth == nil || *config.Auth.RequireAuth)
-	if err := actionsWidgetsNeedAccess(config, everyPageNeedsLogin); err != nil {
+	if err := controlWidgetsNeedLogin(config, everyPageNeedsLogin); err != nil {
 		return err
 	}
 
