@@ -8,6 +8,9 @@ All widgets share a common set of configuration options that control their appea
 | ---- | ---- | -------- | ------- |
 | title | string | no | |
 | hide-header | boolean | no | false |
+| hide-errors | boolean | no | `widget-defaults` value, false |
+| collapsible | boolean | no | false |
+| collapsed | boolean | no | false |
 | title-icon | icon | no | |
 | title-url | string | no | |
 | css-class | string | no | |
@@ -37,6 +40,47 @@ Example:
 ```yaml
 - type: clock
   hide-header: true
+```
+
+### `hide-errors`
+
+When set to `true`, a widget that fails to load shows a neutral "Unavailable" message instead of "ERROR" and the error text, and a widget that keeps showing older data after a failed update shows no error indicator. Useful for wall panels. Errors are still written to the log.
+
+The default comes from [`widget-defaults`](configuration.md#widget-defaults), so you can hide errors everywhere and set `hide-errors: false` on the widgets where you still want to see them.
+
+The red dot shown in the header when a widget is showing older data, and the outlined dot shown for a notice, open their message when clicked or tapped, so it can be read on touch screens. With `hide-errors`, the red dot is not shown.
+
+Example:
+
+```yaml
+- type: weather
+  location: London, United Kingdom
+  hide-errors: true
+```
+
+### `collapsible`
+
+When set to `true`, adds a button to the widget header that collapses the widget to its header and expands it again. The browser remembers the choice for each widget, keyed by the page, the widget type and the title, so two collapsible widgets with the same type and title on one page share their state. Clearing the site data in the browser resets it.
+
+Has no effect when the header is hidden, either with `hide-header` or because the widget is inside a group. It also has no effect on `group` and `split-column` widgets themselves, which have no header.
+
+Example:
+
+```yaml
+- type: rss
+  title: News
+  collapsible: true
+```
+
+### `collapsed`
+
+When set to `true`, the widget starts collapsed and is collapsible (`collapsible: true` is implied). Once you expand or collapse it, the browser remembers your choice instead.
+
+Example:
+
+```yaml
+- type: hacker-news
+  collapsed: true
 ```
 
 ### `title-icon`

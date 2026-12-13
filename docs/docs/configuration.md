@@ -506,6 +506,23 @@ theme:
 
 To override the default dark and light themes, use the key names `default-dark` and `default-light`.
 
+## Widget defaults
+Defaults for options that every widget has are set through a top level `widget-defaults` property. A widget's own value overrides the default. Example:
+
+```yaml
+widget-defaults:
+  hide-errors: true
+```
+
+### Properties
+
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| hide-errors | boolean | no | false |
+
+#### `hide-errors`
+Sets the default for the widget option of the same name. When `true`, a widget that fails to load shows "Unavailable" instead of the error, and a widget showing older data after a failed update shows no error indicator. Useful for wall panels. The errors are still written to the log. See [Shared Widget Options](shared-widget-options.md#hide-errors).
+
 ## Pages & Columns
 ![illustration of pages and columns](images/pages-and-columns-illustration.png)
 
