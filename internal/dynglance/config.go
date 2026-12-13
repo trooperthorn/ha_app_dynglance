@@ -131,6 +131,10 @@ type page struct {
 	CenterVertically       bool            `yaml:"center-vertically"`
 	HideFromNavigation     bool            `yaml:"hide-from-navigation"`
 	KeyBind                string          `yaml:"key-bind"`
+	PageBackground         string          `yaml:"page-background"`
+	GlobalBackground       *bool           `yaml:"global-background"`
+	PageBackgroundBlur     int             `yaml:"page-background-blur"`
+	PageBackgroundOpacity  *int            `yaml:"page-background-opacity"`
 	HeadWidgets            widgets         `yaml:"head-widgets"`
 	Columns                []struct {
 		Size    string  `yaml:"size"`
@@ -159,6 +163,23 @@ func (p *page) MobileLayoutMaxWidth() int {
 		}
 	}
 	return min(max(width, 768), 1190)
+}
+
+func (p *page) GlobalBackgroundEnabled() bool {
+	return p.GlobalBackground == nil || *p.GlobalBackground
+}
+
+// BackgroundOpacity is the page-background-opacity in percent, 100 when it isn't set.
+func (p *page) BackgroundOpacity() int {
+	if p.PageBackgroundOpacity == nil {
+		return 100
+	}
+	return *p.PageBackgroundOpacity
+}
+
+// BackgroundInset pulls a blurred background past the window's edges, so they don't fade in.
+func (p *page) BackgroundInset() int {
+	return -2 * p.PageBackgroundBlur
 }
 
 func (p *page) DynamicUpdatesEnabled() bool {
@@ -1011,6 +1032,13 @@ func isConfigStateValid(config *config) error {
 
 		if page.MobileStartColumn != nil && (*page.MobileStartColumn < 1 || *page.MobileStartColumn > len(page.Columns)) {
 			return fmt.Errorf("page %d: mobile-start-column must be a column number from 1 to %d", i+1, len(page.Columns))
+		}
+
+		if page.PageBackgroundBlur < 0 || page.PageBackgroundBlur > 50 {
+			return fmt.Errorf("page %d: page-background-blur must be from 0 to 50, got %d", i+1, page.PageBackgroundBlur)
+		}
+		if o := page.PageBackgroundOpacity; o != nil && (*o < 0 || *o > 100) {
+			return fmt.Errorf("page %d: page-background-opacity must be from 0 to 100, got %d", i+1, *o)
 		}
 
 		full := columnSizesCount["full"]

@@ -566,6 +566,10 @@ pages:
 | width | string | no | |
 | desktop-navigation-width | string | no | |
 | center-vertically | boolean | no | false |
+| page-background | string | no | |
+| global-background | boolean | no | true |
+| page-background-blur | number | no | 0 |
+| page-background-opacity | number | no | 100 |
 | hide-desktop-navigation | boolean | no | false |
 | hide-from-navigation | boolean | no | false |
 | key-bind | string | no | |
@@ -628,6 +632,24 @@ Here are the pixel equivalents for each value:
 
 #### `center-vertically`
 When set to `true`, vertically centers the content on the page. Has no effect if the content is taller than the height of the viewport.
+
+#### `page-background`
+A background image for the page. Accepts a URL or a path inside your [`assets-path`](#server) such as `/assets/background.jpg`. The image covers the whole window and stays put while the page scrolls; widgets keep their own background on top of it.
+
+```yaml
+pages:
+  - name: Home
+    page-background: /assets/background.jpg
+    page-background-blur: 8
+    page-background-opacity: 50
+    columns: ...
+```
+
+#### `global-background`
+Whether this page's `page-background` is also used on every page that doesn't have its own. On by default; set it to `false` to keep the background to this page. If several pages share theirs, the first one in the config is used, with its blur and opacity.
+
+#### `page-background-blur` and `page-background-opacity`
+Soften the background image so text stays readable. Blur is in pixels, from 0 to 50. Opacity is a percentage from 0 to 100: the lower it is, the more of the theme's background color shows through.
 
 #### `hide-desktop-navigation`
 Whether to show the navigation links at the top of the page on desktop.

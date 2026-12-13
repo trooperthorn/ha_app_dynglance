@@ -760,3 +760,12 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: Page background image, ported from Dynacat with blur and opacity
+
+`internal/dynglance/config.go`, `dynglance.go`, `templates/document.html`; described in `docs/docs/configuration.md` (Pages, `page-background`).
+
+- **Source.** Dynacat PR #193 (`17ed6c4`, October 2026): `page-background` and `global-background`, with the same meaning and default. The first page with a background that isn't `global-background: false` lends it to pages without one. Same key names, so a Dynacat config carries over.
+- **Added.** `page-background-blur` (0 to 50 px) and `page-background-opacity` (0 to 100 %), asked for in Homepage's issues. They travel with the background, so a page that borrows the global one also gets its blur and opacity.
+- **How it's drawn.** Dynacat sets `background-image` on `body`, which can't be blurred or faded on its own. Here a fixed `body::before` at `z-index: -1` holds the image: the body's color is painted on the canvas below it, so lowering the opacity mixes in the theme's background color. A blurred image is pulled out past the window by twice the blur, so its edges don't fade.
+- **Escaping.** The URL goes through `html/template`'s CSS `url()` context, not a `safeCSS` string.
