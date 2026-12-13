@@ -443,6 +443,24 @@ the widget's options: its own first, then "Options every widget has"
 (title, cache, collapsible and so on). Leave an option empty to use the
 widget's default.
 
+**Ready-made pages.** **Add a ready-made page** inserts a page to start
+from. Like **Add page**, nothing is written until you save, and **Check**
+and **Save** test it like any other page.
+
+- **Apps:** a monitor for Home Assistant itself and links to the pages of
+  Terminal & SSH, Studio Code Server, Samba share and the Mosquitto broker.
+  The links go through `my.home-assistant.io`, which opens them in your own
+  Home Assistant; replace them with the apps you use.
+- **Media:** what's playing and recently added on Jellyfin, and a
+  qBittorrent list. It can't be saved until each server has its token or
+  password: **Check** names the one that's missing. For Plex or Emby,
+  change the `jellyfin:` prefix of the host URL.
+- **Network:** Pi-hole statistics (Pi-hole 6 at `http://pi.hole`), a
+  monitor for a router at `192.168.1.1`, and a speed test. Change the
+  addresses to yours. The speed test runs a real test on its schedule.
+
+A second copy of a page gets a number, for example "Network 2".
+
 - The forms are built from the app's own widget definitions, so every
   option a widget accepts has a field. Options that hold a list of
   settings, such as `sites` on a monitor or `entities` on a Home Assistant
