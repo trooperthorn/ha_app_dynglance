@@ -37,6 +37,15 @@ type weatherWidget struct {
 var timeLabels12h = [12]string{"2am", "4am", "6am", "8am", "10am", "12pm", "2pm", "4pm", "6pm", "8pm", "10pm", "12am"}
 var timeLabels24h = [12]string{"02:00", "04:00", "06:00", "08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00", "22:00", "00:00"}
 
+func (widget *weatherWidget) setLocaleDefaults(locale localeConfig) {
+	if widget.HourFormat == "" {
+		widget.HourFormat = locale.HourFormat
+	}
+	if widget.Units == "" {
+		widget.Units = locale.Units
+	}
+}
+
 func (widget *weatherWidget) initialize() error {
 	widget.withTitle("Weather").withCacheOnTheHour()
 

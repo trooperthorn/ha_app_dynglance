@@ -26,6 +26,11 @@ type dockerContainersWidget struct {
 	FormatContainerNames bool                         `yaml:"format-container-names"`
 	Containers           dockerContainerList          `yaml:"-"`
 	LabelOverrides       map[string]map[string]string `yaml:"containers"`
+	defaultTarget        string
+}
+
+func (widget *dockerContainersWidget) setDefaultLinkTarget(target string) {
+	widget.defaultTarget = target
 }
 
 func (widget *dockerContainersWidget) initialize() error {
@@ -60,6 +65,9 @@ func (widget *dockerContainersWidget) update(ctx context.Context) {
 		return
 	}
 
+	for i := range containers {
+		containers[i].Target = linkTargetFor(containers[i].sameTab, widget.defaultTarget)
+	}
 	containers.sortByStateIconThenName()
 	widget.cacheContainerIcons(containers)
 	widget.Containers = containers
@@ -146,7 +154,8 @@ func (l *dockerContainerLabels) getOrDefault(label, def string) string {
 type dockerContainer struct {
 	Name        string
 	URL         string
-	SameTab     bool
+	sameTab     *bool // from the same-tab label, nil when it isn't set
+	Target      string
 	Image       string
 	State       string
 	StateText   string
@@ -193,6 +202,14 @@ func dockerContainerStateToStateIcon(state, status string) string {
 	}
 }
 
+func optionalBoolLabel(value string) *bool {
+	if value == "" {
+		return nil
+	}
+	b := stringToBool(value)
+	return &b
+}
+
 func fetchDockerContainers(
 	socketPath string,
 	hideByDefault bool,
@@ -216,7 +233,7 @@ func fetchDockerContainers(
 			Name:        deriveDockerContainerName(container, formatNames),
 			URL:         dockerContainerLinkURL(container.Labels.getOrDefault(dockerContainerLabelURL, "")),
 			Description: container.Labels.getOrDefault(dockerContainerLabelDescription, ""),
-			SameTab:     stringToBool(container.Labels.getOrDefault(dockerContainerLabelSameTab, "false")),
+			sameTab:     optionalBoolLabel(container.Labels.getOrDefault(dockerContainerLabelSameTab, "")),
 			Image:       container.Image,
 			State:       strings.ToLower(container.State),
 			StateText:   strings.ToLower(container.Status),

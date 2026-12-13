@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -32,6 +33,10 @@ const (
 )
 
 type config struct {
+	// LinkTarget is the default for pages without their own `link-target`.
+	LinkTarget string `yaml:"link-target"`
+
+	Locale localeConfig `yaml:"locale"`
 	Server struct {
 		Host              string       `yaml:"host"`
 		Port              uint16       `yaml:"port"`
@@ -131,15 +136,22 @@ type page struct {
 	CenterVertically       bool            `yaml:"center-vertically"`
 	HideFromNavigation     bool            `yaml:"hide-from-navigation"`
 	KeyBind                string          `yaml:"key-bind"`
+	PageBackground         string          `yaml:"page-background"`
+	GlobalBackground       *bool           `yaml:"global-background"`
+	PageBackgroundBlur     int             `yaml:"page-background-blur"`
+	PageBackgroundOpacity  *int            `yaml:"page-background-opacity"`
 	HeadWidgets            widgets         `yaml:"head-widgets"`
 	Columns                []struct {
 		Size    string  `yaml:"size"`
 		Widgets widgets `yaml:"widgets"`
 	} `yaml:"columns"`
-	AllowedUsers       []string `yaml:"allowed-users"`
-	AllowedGroups      []string `yaml:"allowed-groups"`
-	MobileStartColumn  *int     `yaml:"mobile-start-column"`
-	PrimaryColumnIndex int8     `yaml:"-"`
+	AllowedUsers      []string `yaml:"allowed-users"`
+	AllowedGroups     []string `yaml:"allowed-groups"`
+	MobileStartColumn *int     `yaml:"mobile-start-column"`
+	// LinkTarget is where bookmarks, monitor and docker-containers links open when they don't set
+	// same-tab or target themselves.
+	LinkTarget         string `yaml:"link-target"`
+	PrimaryColumnIndex int8   `yaml:"-"`
 
 	// ManagedBySettings marks pages that came from ui/pages.yml.
 	ManagedBySettings bool `yaml:"-"`
@@ -159,6 +171,23 @@ func (p *page) MobileLayoutMaxWidth() int {
 		}
 	}
 	return min(max(width, 768), 1190)
+}
+
+func (p *page) GlobalBackgroundEnabled() bool {
+	return p.GlobalBackground == nil || *p.GlobalBackground
+}
+
+// BackgroundOpacity is the page-background-opacity in percent, 100 when it isn't set.
+func (p *page) BackgroundOpacity() int {
+	if p.PageBackgroundOpacity == nil {
+		return 100
+	}
+	return *p.PageBackgroundOpacity
+}
+
+// BackgroundInset pulls a blurred background past the window's edges, so they don't fade in.
+func (p *page) BackgroundInset() int {
+	return -2 * p.PageBackgroundBlur
 }
 
 func (p *page) DynamicUpdatesEnabled() bool {
@@ -186,6 +215,15 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 		config.Pages[i].ManagedBySettings = true
 	}
 
+	// The Home Assistant app's Config Upload options, exported by run.sh. A config-upload:
+	// section in the file that sets anything takes precedence; see docs/docs/authentication.md.
+	if upload := &config.ConfigUpload; !upload.Enabled && upload.Password == "" && upload.PasswordHashString == "" {
+		upload.Enabled = os.Getenv("CONFIG_UPLOAD_ENABLED") == "true"
+		if upload.Enabled {
+			upload.Password = os.Getenv("CONFIG_UPLOAD_PASSWORD")
+		}
+	}
+
 	if err := isConfigStateValid(config); err != nil {
 		return nil, err
 	}
@@ -195,7 +233,18 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 	dynawidgetsCacheDir = config.Server.CacheDir
 
 	for p := range config.Pages {
+		linkTarget := cmp.Or(config.Pages[p].LinkTarget, config.LinkTarget)
+		for _, w := range config.Pages[p].HeadWidgets {
+			applyDefaultLinkTarget(w, linkTarget)
+		}
+		for _, column := range config.Pages[p].Columns {
+			for _, w := range column.Widgets {
+				applyDefaultLinkTarget(w, linkTarget)
+			}
+		}
+
 		for w := range config.Pages[p].HeadWidgets {
+			applyLocaleDefaults(config.Pages[p].HeadWidgets[w], config.Locale)
 			if err := config.Pages[p].HeadWidgets[w].initialize(); err != nil {
 				return nil, fmt.Errorf("page %q, head-widgets: %w", config.Pages[p].Title, formatWidgetInitError(err, config.Pages[p].HeadWidgets[w]))
 			}
@@ -203,6 +252,7 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 
 		for c := range config.Pages[p].Columns {
 			for w := range config.Pages[p].Columns[c].Widgets {
+				applyLocaleDefaults(config.Pages[p].Columns[c].Widgets[w], config.Locale)
 				if err := config.Pages[p].Columns[c].Widgets[w].initialize(); err != nil {
 					return nil, fmt.Errorf("page %q, column %d: %w", config.Pages[p].Title, c+1, formatWidgetInitError(err, config.Pages[p].Columns[c].Widgets[w]))
 				}
@@ -276,9 +326,19 @@ func decodeConfigText(contents []byte, out any) (int, error) {
 		if err := yaml.Unmarshal(append(padding, uiText...), &uiRoot); err != nil {
 			return 0, err
 		}
-		pages, err := uiPagesNode(&uiRoot)
+		pages, sections, err := uiFileNodes(&uiRoot)
 		if err != nil {
 			return 0, err
+		}
+		for _, key := range uiSettingsSections {
+			section := sections[key]
+			if section == nil {
+				continue
+			}
+			if err := resolveConfigVariables(section, variables); err != nil {
+				return 0, fmt.Errorf("parsing variable: %w", err)
+			}
+			mergeUISection(&root, key, section)
 		}
 		if pages != nil {
 			if err := resolveConfigVariables(pages, variables); err != nil {
@@ -297,33 +357,86 @@ func decodeConfigText(contents []byte, out any) (int, error) {
 	return uiPages, root.Decode(out)
 }
 
-// uiPagesNode returns the pages sequence of ui/pages.yml, or nil when the file is empty.
-func uiPagesNode(uiRoot *yaml.Node) (*yaml.Node, error) {
+// uiSettingsSections are the parts of the config ui/pages.yml may hold besides pages:. A key
+// the hand-written config sets wins over the same key here; see mergeUISection.
+var uiSettingsSections = []string{"theme", "branding"}
+
+func isYAMLNull(n *yaml.Node) bool {
+	return n.Kind == yaml.ScalarNode && n.Tag == "!!null"
+}
+
+// uiFileNodes returns the pages sequence and the other sections of ui/pages.yml, each nil
+// when it isn't there.
+func uiFileNodes(uiRoot *yaml.Node) (*yaml.Node, map[string]*yaml.Node, error) {
+	sections := map[string]*yaml.Node{}
 	if uiRoot.Kind == 0 || len(uiRoot.Content) == 0 {
-		return nil, nil
+		return nil, sections, nil
 	}
 	doc := uiRoot.Content[0]
-	if doc.Kind == yaml.ScalarNode && doc.Tag == "!!null" {
-		return nil, nil
+	if isYAMLNull(doc) {
+		return nil, sections, nil
 	}
 	if doc.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("line %d: ui/pages.yml must be a mapping with a pages: list", doc.Line)
+		return nil, nil, fmt.Errorf("line %d: ui/pages.yml must be a mapping with a pages: list", doc.Line)
 	}
 	var pages *yaml.Node
 	for i := 0; i+1 < len(doc.Content); i += 2 {
-		key := doc.Content[i]
-		if key.Value != "pages" {
-			return nil, fmt.Errorf("line %d: ui/pages.yml may only contain pages:, found %q", key.Line, key.Value)
+		key, value := doc.Content[i], doc.Content[i+1]
+		switch {
+		case key.Value == "pages":
+			pages = value
+		case slices.Contains(uiSettingsSections, key.Value):
+			if isYAMLNull(value) {
+				continue
+			}
+			if value.Kind != yaml.MappingNode {
+				return nil, nil, fmt.Errorf("line %d: %s: in ui/pages.yml must be a mapping", value.Line, key.Value)
+			}
+			sections[key.Value] = value
+		default:
+			return nil, nil, fmt.Errorf("line %d: ui/pages.yml may only contain pages:, theme: and branding:, found %q", key.Line, key.Value)
 		}
-		pages = doc.Content[i+1]
 	}
-	if pages == nil || (pages.Kind == yaml.ScalarNode && pages.Tag == "!!null") {
-		return nil, nil
+	if pages == nil || isYAMLNull(pages) {
+		return nil, sections, nil
 	}
 	if pages.Kind != yaml.SequenceNode {
-		return nil, fmt.Errorf("line %d: pages: in ui/pages.yml must be a list", pages.Line)
+		return nil, nil, fmt.Errorf("line %d: pages: in ui/pages.yml must be a list", pages.Line)
 	}
-	return pages, nil
+	return pages, sections, nil
+}
+
+// mergeUISection adds the options of a ui/pages.yml section that the hand-written config
+// doesn't set itself.
+func mergeUISection(root *yaml.Node, key string, section *yaml.Node) {
+	if root.Kind == 0 {
+		root.Kind = yaml.DocumentNode
+		root.Content = []*yaml.Node{{Kind: yaml.MappingNode, Tag: "!!map"}}
+	}
+	doc := root.Content[0]
+	if doc.Kind != yaml.MappingNode {
+		return // root.Decode reports the type error
+	}
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		if doc.Content[i].Value != key {
+			continue
+		}
+		existing := doc.Content[i+1]
+		if isYAMLNull(existing) {
+			doc.Content[i+1] = section
+			return
+		}
+		if existing.Kind != yaml.MappingNode {
+			return // root.Decode reports the type error
+		}
+		for j := 0; j+1 < len(section.Content); j += 2 {
+			if yamlMappingValue(existing, section.Content[j].Value) == nil {
+				existing.Content = append(existing.Content, section.Content[j], section.Content[j+1])
+			}
+		}
+		return
+	}
+	doc.Content = append(doc.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, section)
 }
 
 func appendUIPages(root *yaml.Node, uiPages *yaml.Node) error {
@@ -868,6 +981,18 @@ var reservedPageSlugs = []string{"login", "logout", "callback"}
 var warnPageSlugs = []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
 
 func isConfigStateValid(config *config) error {
+	if !validLinkTarget(config.LinkTarget) {
+		return fmt.Errorf("link-target must be one of _blank, _self, _top or _parent, got %q", config.LinkTarget)
+	}
+	for _, page := range config.Pages {
+		if !validLinkTarget(page.LinkTarget) {
+			return fmt.Errorf("page %q: link-target must be one of _blank, _self, _top or _parent, got %q", page.Title, page.LinkTarget)
+		}
+	}
+	if err := config.Locale.validate(); err != nil {
+		return err
+	}
+
 	if len(config.Pages) == 0 {
 		return fmt.Errorf("no pages configured")
 	}
@@ -1011,6 +1136,13 @@ func isConfigStateValid(config *config) error {
 
 		if page.MobileStartColumn != nil && (*page.MobileStartColumn < 1 || *page.MobileStartColumn > len(page.Columns)) {
 			return fmt.Errorf("page %d: mobile-start-column must be a column number from 1 to %d", i+1, len(page.Columns))
+		}
+
+		if page.PageBackgroundBlur < 0 || page.PageBackgroundBlur > 50 {
+			return fmt.Errorf("page %d: page-background-blur must be from 0 to 50, got %d", i+1, page.PageBackgroundBlur)
+		}
+		if o := page.PageBackgroundOpacity; o != nil && (*o < 0 || *o > 100) {
+			return fmt.Errorf("page %d: page-background-opacity must be from 0 to 100, got %d", i+1, *o)
 		}
 
 		full := columnSizesCount["full"]

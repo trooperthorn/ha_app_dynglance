@@ -362,7 +362,7 @@ func extensionFromPath(path string) string {
 
 	for _, allowed := range allowedImageExtensions {
 		if ext == allowed {
-			return ext
+			return allowed
 		}
 	}
 
