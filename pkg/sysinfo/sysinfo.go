@@ -321,18 +321,56 @@ func getZFSUsage(mountpoint string) (totalBytes, usedBytes uint64, err error) {
 	return 0, 0, fmt.Errorf("no ZFS dataset found for mountpoint %s", mountpoint)
 }
 
-func inferCPUTempSensor(sensors []sensors.TemperatureStat) *sensors.TemperatureStat {
-	for i := range sensors {
-		switch sensors[i].SensorKey {
-		case
-			"coretemp_package_id_0", // intel / linux
-			"coretemp",              // intel / linux
-			"k10temp",               // amd / linux
-			"zenpower",              // amd / linux
-			"cpu_thermal":           // raspberry pi / linux
-			return &sensors[i]
+// Chips that expose a CPU temperature, in the order they should be preferred. Readings are
+// keyed as "<chip>" or "<chip>_<label>", so these are matched as chip prefixes.
+var cpuTempChips = []string{
+	"coretemp",    // intel / linux
+	"k10temp",     // amd / linux
+	"zenpower",    // amd / linux
+	"cpu_thermal", // raspberry pi / linux
+}
+
+// Labels preferred when a chip reports several temperatures, e.g. k10temp exposes Tctl
+// alongside a per-die Tccd1 and Tccd2. Tdie comes before Tctl because when both exist,
+// Tctl carries a fixed offset over the real die temperature.
+var cpuTempLabels = []string{"package_id_0", "tdie", "tctl", "cpu"}
+
+func inferCPUTempSensor(readings []sensors.TemperatureStat) *sensors.TemperatureStat {
+	for _, chip := range cpuTempChips {
+		if sensor := sensorForChip(readings, chip); sensor != nil {
+			return sensor
 		}
 	}
 
 	return nil
+}
+
+func sensorForChip(readings []sensors.TemperatureStat, chip string) *sensors.TemperatureStat {
+	var matches []int
+
+	for i := range readings {
+		key := readings[i].SensorKey
+		if readings[i].Temperature > 0 && (key == chip || strings.HasPrefix(key, chip+"_")) {
+			matches = append(matches, i)
+		}
+	}
+
+	if len(matches) == 0 {
+		return nil
+	}
+
+	for _, preferred := range append([]string{""}, cpuTempLabels...) {
+		want := chip
+		if preferred != "" {
+			want = chip + "_" + preferred
+		}
+
+		for _, i := range matches {
+			if readings[i].SensorKey == want {
+				return &readings[i]
+			}
+		}
+	}
+
+	return &readings[matches[0]]
 }

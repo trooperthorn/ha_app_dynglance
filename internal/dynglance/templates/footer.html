@@ -1,6 +1,7 @@
 {{ if not .App.Config.Branding.HideFooter }}
 <footer class="footer flex items-center flex-column">
-{{ if eq "" .App.Config.Branding.CustomFooter }}
+{{/* The login and config upload pages have no .Page and can be opened before sign-in, so they show the default footer, not the custom footer HTML. */}}
+{{ if or (eq "" .App.Config.Branding.CustomFooter) (not .Page) }}
     <div>
         <a class="size-h3" href="https://github.com/trooperthorn/ha_app_dynglance" target="_blank" rel="noreferrer">DynGlance</a> 
         {{ if not (hasSuffix .App.Version ".0") }}

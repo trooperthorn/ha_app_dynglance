@@ -768,6 +768,8 @@ func isConfigStateValid(config *config) error {
 		}
 	}
 
+	slugs := make(map[string]bool, len(config.Pages))
+
 	for i := range config.Pages {
 		page := &config.Pages[i]
 
@@ -790,6 +792,26 @@ func isConfigStateValid(config *config) error {
 			slog.Warn("Page slug is reserved for a built-in route and may be unreachable now or in a later release; set a different slug",
 				"page", i+1, "slug", slug)
 		}
+
+		// The first page also answers at "", so a later page must not get an empty slug.
+		// A clash used to leave one page unreachable; number the later page instead of
+		// refusing the config, so an upgrade never stops the app from starting.
+		if (slug == "" && i > 0) || slugs[slug] {
+			base := slug
+			if base == "" {
+				base = "page"
+			}
+			unique := base
+			for n := 2; slugs[unique]; n++ {
+				unique = fmt.Sprintf("%s-%d", base, n)
+			}
+			slog.Warn("Page slug is already used or empty; serving this page under a numbered slug. Set a unique name or slug to choose it",
+				"page", i+1, "slug", slug, "served-as", unique)
+			slug = unique
+			page.Slug = unique
+		}
+
+		slugs[slug] = true
 
 		if page.Width != "" && (page.Width != "wide" && page.Width != "slim" && page.Width != "default") {
 			return fmt.Errorf("page %d: width can only be either wide or slim", i+1)

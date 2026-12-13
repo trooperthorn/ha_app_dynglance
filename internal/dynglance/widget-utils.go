@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -75,6 +76,27 @@ func readLimited(body io.Reader) ([]byte, error) {
 	return contents, nil
 }
 
+// Remote feeds pick their own link schemes and templates render links through safeURL, so anything but http(s) is dropped.
+func httpURLOrEmpty(rawURL string) string {
+	if parsed, err := url.Parse(rawURL); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
+		return rawURL
+	}
+	return ""
+}
+
+// Keeps relative paths and app schemes, trimming like browsers do so " javascript:" can't sneak past.
+func linkURLOrEmpty(rawURL string) string {
+	parsed, err := url.Parse(strings.TrimFunc(rawURL, func(r rune) bool { return r <= ' ' }))
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "javascript", "data", "vbscript":
+		return ""
+	}
+	return rawURL
+}
+
 var defaultHTTPClient = &http.Client{
 	Transport: &http.Transport{
 		MaxIdleConnsPerHost: 10,
@@ -115,7 +137,7 @@ func getBrowserUserAgentHeader() string {
 		userAgentPersistentVersion.Store(rand.Int32N(5)) // #nosec G404
 	}
 
-	version := strconv.Itoa(130 + int(userAgentPersistentVersion.Load()))
+	version := strconv.Itoa(148 + int(userAgentPersistentVersion.Load()))
 	return "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:" + version + ".0) Gecko/20100101 Firefox/" + version + ".0"
 }
 
