@@ -1,0 +1,430 @@
+// Page builder for ui/pages.yml. Pages, columns and widgets are ordered lists of
+// {k, v} options; v is {s, t} for one value, {l} for a list of text, or {y} for YAML text.
+// Options without a form are kept as they are.
+const api = (path) => `${pageData.baseURL}/api/settings/${path}`;
+const $ = (id) => document.getElementById(id);
+
+const state = {
+    pages: [],
+    version: "",
+    schemas: null,
+    secrets: [],
+    page: 0,
+    editing: null, // {column, widget}
+    dirty: false,
+};
+
+function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key === "class") node.className = value;
+        else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+        else if (value !== undefined && value !== null) node.setAttribute(key, value);
+    }
+    for (const child of children) {
+        if (child !== null && child !== undefined) node.append(child);
+    }
+    return node;
+}
+
+function show(message, isError) {
+    const result = $("builder-result");
+    result.textContent = message;
+    result.classList.toggle("settings-result-error", Boolean(isError));
+}
+
+function markDirty() {
+    state.dirty = true;
+    $("builder-dirty").textContent = "Unsaved changes";
+}
+
+function getValue(fields, key) {
+    const field = fields.find((f) => f.k === key);
+    return field ? field.v : null;
+}
+
+function setValue(fields, key, value) {
+    const index = fields.findIndex((f) => f.k === key);
+    if (value === null) {
+        if (index >= 0) fields.splice(index, 1);
+    } else if (index >= 0) {
+        fields[index].v = value;
+    } else {
+        fields.push({ k: key, v: value });
+    }
+    markDirty();
+}
+
+const text = (value) => (value === "" ? null : { s: value, t: "str" });
+
+function controlFor(field, value, onChange) {
+    const id = `builder-field-${Math.random().toString(36).slice(2)}`;
+    const shape = value ? (value.y !== undefined ? "yaml" : value.l !== undefined ? "list" : "scalar") : null;
+    let kind = field.kind;
+    // A value the form can't show as its usual control is edited as YAML.
+    if (shape === "yaml" && kind !== "yaml") kind = "yaml";
+    if (shape === "list" && kind !== "list" && kind !== "yaml") kind = "list";
+
+    const scalar = value && value.s !== undefined ? value.s : "";
+    let control;
+
+    switch (kind) {
+    case "bool": {
+        control = el("select", { id },
+            el("option", { value: "" }, "(default)"),
+            el("option", { value: "true" }, "yes"),
+            el("option", { value: "false" }, "no"));
+        control.value = scalar === "true" || scalar === "false" ? scalar : "";
+        control.addEventListener("change", () => onChange(control.value === "" ? null : { s: control.value, t: "bool" }));
+        break;
+    }
+    case "select": {
+        control = el("select", { id }, el("option", { value: "" }, "(default)"),
+            ...field.options.map((option) => el("option", { value: option }, option)));
+        if (scalar && !field.options.includes(scalar)) control.append(el("option", { value: scalar }, scalar));
+        control.value = scalar;
+        control.addEventListener("change", () => onChange(text(control.value)));
+        break;
+    }
+    case "number": {
+        control = el("input", { id, type: "text", inputmode: "decimal", value: scalar });
+        control.addEventListener("input", () => {
+            const v = control.value.trim();
+            onChange(v === "" ? null : { s: v, t: /^-?\d+$/.test(v) ? "int" : "float" });
+        });
+        break;
+    }
+    case "list": {
+        control = el("textarea", { id, rows: 3, class: "builder-code" });
+        control.value = value && value.l ? value.l.join("\n") : scalar;
+        control.addEventListener("input", () => {
+            const lines = control.value.split("\n").map((l) => l.trim()).filter(Boolean);
+            onChange(lines.length ? { l: lines } : null);
+        });
+        break;
+    }
+    case "yaml": {
+        control = el("textarea", { id, rows: 6, class: "builder-code", spellcheck: "false" });
+        control.value = value ? (value.y !== undefined ? value.y : scalar) : "";
+        control.addEventListener("input", () => onChange(control.value.trim() === "" ? null : { y: control.value }));
+        break;
+    }
+    case "textarea": {
+        control = el("textarea", { id, rows: 6, class: "builder-code", spellcheck: "false" });
+        control.value = scalar;
+        control.addEventListener("input", () => onChange(text(control.value)));
+        break;
+    }
+    default: {
+        control = el("input", { id, type: "text", value: scalar, spellcheck: "false" });
+        control.addEventListener("input", () => onChange(text(control.value)));
+    }
+    }
+
+    const row = el("div", { class: "builder-field" }, el("label", { for: id }, field.key), control);
+    if (field.kind === "secret" && kind !== "yaml") {
+        const picker = el("select", { "aria-label": `Use a secret for ${field.key}` },
+            el("option", { value: "" }, state.secrets.length ? "Use a secret..." : "No secrets set"),
+            ...state.secrets.map((name) => el("option", { value: name }, name)));
+        picker.addEventListener("change", () => {
+            if (!picker.value) return;
+            control.value = "${secret:" + picker.value + "}";
+            onChange(text(control.value));
+            picker.value = "";
+        });
+        row.append(picker);
+    }
+    return row;
+}
+
+function renderFields(container, fields, schema, skip = []) {
+    const known = new Set(schema.map((f) => f.key).concat(skip));
+    const own = schema.filter((f) => !f.common);
+    const common = schema.filter((f) => f.common);
+    const field = (f) => controlFor(f, getValue(fields, f.key), (v) => { setValue(fields, f.key, v); refreshLabels(); });
+
+    container.append(...own.map(field));
+    if (common.length) {
+        container.append(el("details", { class: "builder-common" },
+            el("summary", {}, "Options every widget has"), ...common.map(field)));
+    }
+
+    const others = fields.filter((f) => !known.has(f.k));
+    if (others.length) {
+        container.append(el("p", { class: "color-subdue" }, "Other options in the file:"));
+        for (const other of others) {
+            const kind = other.v.y !== undefined ? "yaml" : other.v.l !== undefined ? "list" : "text";
+            container.append(controlFor({ key: other.k, kind }, other.v, (v) => setValue(fields, other.k, v)));
+        }
+    }
+}
+
+function scalarOf(fields, key) {
+    const v = getValue(fields, key);
+    return v && v.s !== undefined ? v.s : "";
+}
+
+function widgetLabel(widget) {
+    const type = scalarOf(widget.fields, "type") || "(no type)";
+    const title = scalarOf(widget.fields, "title");
+    return title ? `${type}: ${title}` : type;
+}
+
+function move(list, from, to) {
+    if (to < 0 || to >= list.length) return;
+    list.splice(to, 0, list.splice(from, 1)[0]);
+    markDirty();
+}
+
+function currentPage() {
+    return state.pages[state.page];
+}
+
+function render() {
+    const hasPages = state.pages.length > 0;
+    const select = $("builder-page-select");
+    select.replaceChildren(...state.pages.map((page, i) => el("option", { value: i }, scalarOf(page.fields, "name") || `Page ${i + 1}`)));
+    select.value = String(state.page);
+    for (const id of ["builder-page-select", "builder-page-up", "builder-page-down", "builder-page-remove"]) {
+        $(id).disabled = !hasPages;
+    }
+
+    const form = $("builder-page-form");
+    const columns = $("builder-columns");
+    form.replaceChildren();
+    columns.replaceChildren();
+    if (!hasPages) {
+        form.append(el("p", { class: "color-subdue" }, "No pages here yet. Add one to start."));
+        renderEditor();
+        return;
+    }
+
+    const page = currentPage();
+    renderFields(form, page.fields, state.schemas.page, ["columns"]);
+
+    page.columns.forEach((column, c) => {
+        const size = controlFor(state.schemas.column[0], getValue(column.fields, "size"), (v) => setValue(column.fields, "size", v));
+        const list = el("ol", { class: "builder-widgets" });
+        column.widgets.forEach((widget, w) => {
+            const isEditing = state.editing && state.editing.column === c && state.editing.widget === w;
+            list.append(el("li", { class: isEditing ? "builder-widget-current" : "" },
+                el("span", { class: "builder-widget-label", "data-column": c, "data-widget": w }, widgetLabel(widget)),
+                el("span", { class: "builder-buttons" },
+                    el("button", { type: "button", title: "Edit", onclick: () => { state.editing = { column: c, widget: w }; render(); } }, "Edit"),
+                    el("button", { type: "button", title: "Move up", "aria-label": "Move up", onclick: () => { move(column.widgets, w, w - 1); state.editing = null; render(); } }, "↑"),
+                    el("button", { type: "button", title: "Move down", "aria-label": "Move down", onclick: () => { move(column.widgets, w, w + 1); state.editing = null; render(); } }, "↓"),
+                    el("button", { type: "button", title: "Move to the previous column", "aria-label": "Move to the previous column", onclick: () => moveWidgetToColumn(c, w, c - 1) }, "←"),
+                    el("button", { type: "button", title: "Move to the next column", "aria-label": "Move to the next column", onclick: () => moveWidgetToColumn(c, w, c + 1) }, "→"),
+                    el("button", { type: "button", title: "Remove", "aria-label": "Remove", onclick: () => {
+                        if (!confirm(`Remove ${widgetLabel(widget)}?`)) return;
+                        column.widgets.splice(w, 1); state.editing = null; markDirty(); render();
+                    } }, "×"))));
+        });
+
+        const typeSelect = el("select", { "aria-label": "Widget type" }, ...state.schemas.types.map((t) => el("option", { value: t }, t)));
+        columns.append(el("div", { class: "builder-column widget-content-frame" },
+            el("div", { class: "builder-column-header" },
+                el("strong", {}, `Column ${c + 1}`),
+                el("span", { class: "builder-buttons" },
+                    el("button", { type: "button", title: "Move left", "aria-label": "Move column left", onclick: () => { move(page.columns, c, c - 1); state.editing = null; render(); } }, "←"),
+                    el("button", { type: "button", title: "Move right", "aria-label": "Move column right", onclick: () => { move(page.columns, c, c + 1); state.editing = null; render(); } }, "→"),
+                    el("button", { type: "button", title: "Remove column", "aria-label": "Remove column", onclick: () => {
+                        if (!confirm(`Remove column ${c + 1} and its ${column.widgets.length} widgets?`)) return;
+                        page.columns.splice(c, 1); state.editing = null; markDirty(); render();
+                    } }, "×"))),
+            size,
+            list,
+            el("div", { class: "builder-add" }, typeSelect,
+                el("button", { type: "button", onclick: () => {
+                    column.widgets.push({ fields: [{ k: "type", v: { s: typeSelect.value, t: "str" } }] });
+                    state.editing = { column: c, widget: column.widgets.length - 1 };
+                    markDirty(); render();
+                } }, "Add widget"))));
+    });
+
+    columns.append(el("button", { type: "button", class: "builder-add-column", onclick: () => {
+        page.columns.push({ fields: [{ k: "size", v: { s: "small", t: "str" } }], widgets: [] });
+        markDirty(); render();
+    } }, "Add column"));
+
+    renderEditor();
+}
+
+function moveWidgetToColumn(c, w, target) {
+    const page = currentPage();
+    if (target < 0 || target >= page.columns.length) return;
+    page.columns[target].widgets.push(page.columns[c].widgets.splice(w, 1)[0]);
+    state.editing = null;
+    markDirty();
+    render();
+}
+
+function refreshLabels() {
+    const page = currentPage();
+    if (!page) return;
+    for (const label of document.querySelectorAll(".builder-widget-label")) {
+        const widget = page.columns[label.dataset.column]?.widgets[label.dataset.widget];
+        if (widget) label.textContent = widgetLabel(widget);
+    }
+    const option = $("builder-page-select").options[state.page];
+    if (option) option.textContent = scalarOf(page.fields, "name") || `Page ${state.page + 1}`;
+}
+
+function renderEditor() {
+    const editor = $("builder-widget-editor");
+    editor.replaceChildren();
+    const page = currentPage();
+    const target = state.editing && page && page.columns[state.editing.column]?.widgets[state.editing.widget];
+    if (!target) {
+        editor.hidden = true;
+        return;
+    }
+    editor.hidden = false;
+    const type = scalarOf(target.fields, "type");
+    const schema = state.schemas.widgets[type];
+    editor.append(el("div", { class: "builder-column-header" },
+        el("strong", {}, `Column ${state.editing.column + 1}, widget ${state.editing.widget + 1}: ${type}`),
+        el("button", { type: "button", onclick: () => { state.editing = null; render(); } }, "Close")));
+    if (!schema) {
+        editor.append(el("p", { class: "settings-result-error" }, `Unknown widget type "${type}". Its options are shown as they are.`));
+    }
+    renderFields(editor, target.fields, schema || [], ["type"]);
+}
+
+async function request(path, body) {
+    const options = body === undefined
+        ? { cache: "no-store" }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    const response = await fetch(api(path), options);
+    try {
+        return await response.json();
+    } catch (e) {
+        return { error: `The app answered ${response.status}.` };
+    }
+}
+
+async function load() {
+    const data = await request("builder");
+    if (data.error) {
+        show(data.error, true);
+        return;
+    }
+    state.schemas = data.schemas;
+    state.secrets = data.secrets;
+    state.version = data.version;
+    state.pages = data.pages;
+    state.page = Math.min(state.page, Math.max(0, state.pages.length - 1));
+    state.editing = null;
+    state.dirty = false;
+    $("builder-dirty").textContent = "";
+
+    const problem = $("builder-problem");
+    $("builder-body").hidden = Boolean(data.problem);
+    problem.textContent = data.problem || (data.comments ? "Saving from the page builder rewrites ui/pages.yml, so comments in it are not kept." : "");
+    problem.classList.toggle("settings-result-error", Boolean(data.problem));
+    render();
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function followReload(savedAt) {
+    const saved = new Date(savedAt);
+    for (let i = 0; i < 20; i++) {
+        await sleep(1000);
+        try {
+            const data = await request("status");
+            if (data.failedAt && new Date(data.failedAt) >= saved) {
+                show(`Saved, but the dashboard didn't load it, so the previous version is still showing:\n${data.failure}`, true);
+                return;
+            }
+            if (data.loadedAt && new Date(data.loadedAt) >= saved) {
+                show("Saved and applied.");
+                return;
+            }
+        } catch (e) {
+            // The app is between servers; try again.
+        }
+    }
+    show("Saved. The dashboard hasn't reloaded yet; check the app's log if it doesn't.");
+}
+
+$("builder-page-select").addEventListener("change", (event) => {
+    state.page = Number(event.target.value);
+    state.editing = null;
+    render();
+});
+
+$("builder-page-add").addEventListener("click", () => {
+    state.pages.push({
+        fields: [{ k: "name", v: { s: `New page ${state.pages.length + 1}`, t: "str" } }],
+        columns: [{ fields: [{ k: "size", v: { s: "full", t: "str" } }], widgets: [] }],
+    });
+    state.page = state.pages.length - 1;
+    state.editing = null;
+    markDirty();
+    render();
+});
+
+$("builder-page-up").addEventListener("click", () => { move(state.pages, state.page, state.page - 1); state.page = Math.max(0, state.page - 1); render(); });
+$("builder-page-down").addEventListener("click", () => { move(state.pages, state.page, state.page + 1); state.page = Math.min(state.pages.length - 1, state.page + 1); render(); });
+$("builder-page-remove").addEventListener("click", () => {
+    const page = currentPage();
+    if (!page || !confirm(`Remove the page "${scalarOf(page.fields, "name")}" and all its widgets?`)) return;
+    state.pages.splice(state.page, 1);
+    state.page = Math.max(0, state.page - 1);
+    state.editing = null;
+    markDirty();
+    render();
+});
+
+$("builder-check").addEventListener("click", async () => {
+    show("Checking...");
+    try {
+        const data = await request("builder/check", { pages: state.pages, baseVersion: state.version });
+        show(data.ok ? data.message : data.error, !data.ok);
+        $("builder-yaml").textContent = data.yaml || "";
+    } catch (e) {
+        show(`Could not reach the app: ${e.message}`, true);
+    }
+});
+
+$("builder-save").addEventListener("click", async () => {
+    show("Saving...");
+    try {
+        const data = await request("builder", { pages: state.pages, baseVersion: state.version });
+        if (!data.ok) {
+            show(data.error, true);
+            return;
+        }
+        state.version = data.version;
+        state.dirty = false;
+        $("builder-dirty").textContent = "";
+        show(data.message);
+        window.dispatchEvent(new CustomEvent("settings:saved", { detail: { from: "builder" } }));
+        if (data.savedAt) await followReload(data.savedAt);
+    } catch (e) {
+        show(`Could not reach the app: ${e.message}`, true);
+    }
+});
+
+$("builder-discard").addEventListener("click", () => {
+    if (state.dirty && !confirm("Discard your unsaved changes?")) return;
+    load().catch((e) => show(`Could not load the page builder: ${e.message}`, true));
+    show("");
+});
+
+// The text editor saves the same file; reload unless there are unsaved changes here.
+window.addEventListener("settings:saved", (event) => {
+    if (event.detail.from === "builder") return;
+    if (state.dirty) {
+        show("ui/pages.yml was changed in the text editor. Discard to load it; saving here would be refused.", true);
+        return;
+    }
+    load();
+});
+
+window.addEventListener("beforeunload", (event) => {
+    if (state.dirty) event.preventDefault();
+});
+
+load().catch((e) => show(`Could not load the page builder: ${e.message}`, true));

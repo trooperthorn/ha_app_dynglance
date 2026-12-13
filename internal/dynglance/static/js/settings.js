@@ -7,6 +7,7 @@ const historyTable = document.getElementById("settings-history");
 const historyDiff = document.getElementById("settings-history-diff");
 
 let version = "";
+let loadedText = "";
 
 function show(target, message, isError) {
     target.textContent = message;
@@ -34,6 +35,7 @@ async function loadUIPages() {
         return;
     }
     text.value = data.content;
+    loadedText = data.content;
     version = data.version;
 }
 
@@ -71,6 +73,7 @@ async function save(path, body) {
         }
         if (data.version) version = data.version;
         show(result, data.message);
+        window.dispatchEvent(new CustomEvent("settings:saved", { detail: { from: "text" } }));
         await loadHistory();
         if (data.savedAt) await followReload(data.savedAt);
     } catch (e) {
@@ -147,6 +150,17 @@ async function loadHistory() {
         cell(row, actions);
     }
 }
+
+// The page builder saves the same file; follow it unless the text here was edited.
+window.addEventListener("settings:saved", async (event) => {
+    if (event.detail.from === "text") return;
+    await loadHistory();
+    if (text.value === loadedText) {
+        await loadUIPages();
+    } else {
+        show(result, "ui/pages.yml was changed by the page builder. Reload the page to see it; saving this text would be refused.", true);
+    }
+});
 
 loadUIPages().catch((e) => show(result, `Could not load ui/pages.yml: ${e.message}`, true));
 loadHistory().catch((e) => show(historyDiff, `Could not load the history: ${e.message}`, true));
