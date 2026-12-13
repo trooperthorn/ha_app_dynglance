@@ -760,3 +760,11 @@ Third of the three Settings PRs.
 - **Ported.** Dynacat d3a038d (`type: node-exporter`, a streaming parser for the Prometheus `/metrics` page) and ae7d195 (`mountpoint-order`), with the part of 99f14e5 that applies the mountpoint options to a remote agent's mountpoints.
 - **Adapted.** node_exporter requests send the server's `headers` and use the same client as `remote`, so the headers aren't sent on a redirect to another host. The CPU temperature keeps the fork's own sensor choice (Tdie before Tctl, exact `cpu-temp-sensor` match); only the "not found" error now lists the available sensors, since a node_exporter host can't be checked with `sensors` from here.
 - **Not ported.** Dynacat's host os-release lookup, the `acpitz` fallback and fuzzy sensor matching that came in the same files.
+
+## 2026-12-13: Moving hand-written pages into the page builder by copying
+
+`internal/dynglance/settings_builder.go` (`handWrittenPagesToBuilder`), `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, page builder).
+
+- **Change.** The builder response lists the hand-written config's pages (`copyablePages`), read from the raw text after includes so references stay unresolved. **Copy a page from your config** adds one to the builder; the user saves, then deletes the original.
+- **Why copy, not move.** Settings never writes the hand-written config (an earlier decision), so it can't remove the original. The duplicate slug that shows until then is already handled by the numbered-slug fallback, and the message after copying says so.
+- **Left out.** Pages using anchors or aliases, since the builder rejects those shapes, and pages whose shape the builder can't read. They stay hand-written.
