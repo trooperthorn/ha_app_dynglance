@@ -115,11 +115,16 @@ func (widget *rssWidget) update(ctx context.Context) {
 	}
 
 	if widget.needsImages() && widget.Providers != nil {
+		feedURLs := make([]string, len(widget.FeedRequests))
+		for i := range widget.FeedRequests {
+			feedURLs[i] = widget.FeedRequests[i].URL
+		}
+
 		for i := range items {
 			if items[i].ImageURL == "" {
 				continue
 			}
-			items[i].ImageURL = widget.Providers.SecureImageURL(ctx, items[i].ImageURL, false)
+			items[i].ImageURL = widget.Providers.SecureImageURL(ctx, items[i].ImageURL, false, feedURLs...)
 		}
 	}
 

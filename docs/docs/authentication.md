@@ -102,10 +102,18 @@ Uploading works in two modes:
   Once written, the existing config file watcher picks up the change and
   hot-reloads automatically - no restart needed.
 - **Save as an include fragment**: the file is written to an `uploads/`
-  folder next to `dynglance.yml` and only checked for valid YAML syntax (it
-  doesn't have to be a complete, valid config on its own). You then add the
+  folder next to `dynglance.yml`. It doesn't have to be a complete config on
+  its own: it's checked for valid YAML syntax, and the whole config is then
+  validated as it would be with the new fragment in place, so a re-upload of
+  a fragment that `dynglance.yml` already includes is checked where it's used.
+  The previous version of the fragment is kept as
+  `uploads/<filename>.bak-<unix-timestamp>` (the last 5). You then add the
   returned `$include: uploads/<filename>` line into `dynglance.yml` yourself
   - uploading never silently rewrites your hand-authored config.
+
+Both modes write to a temporary file and rename it into place, so the config
+watcher never reloads from a half-written file. An upload is refused if the
+current config, with the upload applied, would fail the startup checks.
 
 This is a genuinely privileged endpoint (it can replace your entire
 dashboard configuration), so:

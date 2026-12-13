@@ -1,5 +1,6 @@
-<div class="widget widget-type-{{ .GetType }}{{ if .CSSClass }} {{ .CSSClass }}{{ end }}"
+<div class="widget widget-type-{{ .GetType }}{{ if .CSSClass }} {{ .CSSClass }}{{ end }}{{ if and .IsCollapsible .Collapsed }} widget-collapsed{{ end }}"
      data-widget-id="{{ .GetID }}"
+     {{ if .IsCollapsible }}data-collapsible data-collapse-key="{{ .GetType }}:{{ .Title }}"{{ end }}
      {{ if and (.UpdateIntervalMs) (.IsDynamicUpdateEnabled) }}
      data-update-interval="{{ .UpdateIntervalMs }}"
      {{ end }}
@@ -25,10 +26,17 @@
             </svg>
         </div>
         {{- end }}
-        {{- if and .Error .ContentAvailable }}
-        <div class="notice-icon notice-icon-major" title="{{ .Error }}"></div>
+        {{- if and .Error .ContentAvailable (not .ErrorsHidden) }}
+        <button type="button" class="notice-icon notice-icon-major" title="{{ .Error }}" data-popover-type="text" data-popover-text="{{ .Error }}" data-popover-trigger="click"></button>
         {{- else if .Notice }}
-        <div class="notice-icon notice-icon-minor" title="{{ .Notice }}"></div>
+        <button type="button" class="notice-icon notice-icon-minor" title="{{ .Notice }}" data-popover-type="text" data-popover-text="{{ .Notice }}" data-popover-trigger="click"></button>
+        {{- end }}
+        {{- if .IsCollapsible }}
+        <button type="button" class="widget-collapse-toggle" aria-label="Collapse or expand {{ .Title }}" aria-expanded="{{ not .Collapsed }}">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+            </svg>
+        </button>
         {{- end }}
     </div>
     {{- end }}
@@ -39,6 +47,8 @@
             <div class="widget-lazy-loading">
                 <div class="loading-icon"></div>
             </div>
+        {{- else if .ErrorsHidden }}
+            <p class="color-subdue text-center">Unavailable</p>
         {{- else }}
             <div class="widget-error-header">
                 <div class="color-negative size-h3">ERROR</div>
