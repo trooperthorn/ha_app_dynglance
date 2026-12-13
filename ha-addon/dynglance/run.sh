@@ -9,6 +9,36 @@ DATA_DIR=/data
 CONFIG_UPLOAD_BEGIN_MARKER="# BEGIN-DYNGLANCE-CONFIG-UPLOAD"
 CONFIG_UPLOAD_END_MARKER="# END-DYNGLANCE-CONFIG-UPLOAD"
 
+# Writes the "secrets" option to one file per entry for ${secret:name}.
+# See "Secrets" in docs/docs/home-assistant.md. Reads options.json with jq
+# rather than bashio::config so each value goes from jq straight into its
+# file and never passes through a shell variable or a command line.
+write_secrets() {
+    local options_file=$1 dir=$2 count i name
+    mkdir -p "${dir}"
+    chmod 0700 "${dir}"
+    # Start from an empty directory so removed entries don't linger.
+    rm -f -- "${dir:?}"/*
+    count=$(jq '.secrets // [] | length' "${options_file}")
+    for ((i = 0; i < count; i++)); do
+        # Checked in its JSON form, where a newline shows up as \n and fails.
+        name=$(jq --argjson i "${i}" '.secrets[$i].name' "${options_file}")
+        if [[ ! ${name} =~ ^\"[a-zA-Z0-9_-]+\"$ ]]; then
+            bashio::log.warning "Skipping secrets entry $((i + 1)): a name may only use letters, digits, _ and -."
+            continue
+        fi
+        name=${name:1:-1}
+        if jq -e --argjson i "${i}" '.secrets[$i].value | test("[\r\n]")' "${options_file}" > /dev/null; then
+            bashio::log.warning "Skipping secret '${name}': its value contains a line break."
+            continue
+        fi
+        # A duplicate name replaces the earlier entry. Remove first: the file
+        # is read-only and the AppArmor profile grants no capabilities.
+        rm -f -- "${dir:?}/${name}"
+        (umask 0377 && jq -j --argjson i "${i}" '.secrets[$i].value' "${options_file}" > "${dir}/${name}")
+    done
+}
+
 mkdir -p "${CONFIG_DIR}" "${DATA_DIR}/cache"
 
 if bashio::config.has_value 'timezone'; then
@@ -91,6 +121,8 @@ config-upload:
 ${CONFIG_UPLOAD_END_MARKER}
 EOF
 fi
+
+write_secrets "${DATA_DIR}/options.json" /run/secrets
 
 bashio::log.info "Starting DynGlance..."
 exec /usr/bin/dynglance --config "${CONFIG_FILE}"

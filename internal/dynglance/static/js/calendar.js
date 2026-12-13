@@ -296,6 +296,13 @@ function releaseMarker(items) {
         list.append(releaseCard(item));
     }
 
+    // Use a source colour for the day marker only when every item on the day shares it.
+    const indicator = elem().classes("calendar-release-indicator");
+    const color = items[0].color;
+    if (color && items.every((item) => item.color === color)) {
+        indicator.styles({ background: color });
+    }
+
     return elem()
         .classes("calendar-release")
         .attrs({
@@ -304,17 +311,26 @@ function releaseMarker(items) {
             "data-popover-max-width": "340px",
         })
         .append(
-            elem().classes("calendar-release-indicator"),
+            indicator,
             elem().attr("data-popover-html", "").append(list)
         );
 }
 
 function releaseCard(item) {
-    const body = elem().classes("min-width-0", "flex-1").append(
-        elem().classes("size-h6", "color-subdue").text(item.source)
-    );
+    const source = elem().classes("size-h6", "color-subdue").text(item.source);
+    if (item.color) source.styles({ color: item.color });
+
+    const body = elem().classes("min-width-0", "flex-1").append(source);
 
     body.append(elem().classes("color-highlight", "text-truncate").text(item.title));
+
+    const when = item.start
+        ? new Date(item.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        : "";
+    const details = [when, item.location].filter(Boolean).join(" \u00b7 ");
+    if (details) {
+        body.append(elem().classes("size-h6", "color-subdue", "text-truncate").text(details));
+    }
 
     if (item.description) {
         body.append(elem().classes("color-base", "text-truncate-2-lines", "margin-top-3").text(item.description));

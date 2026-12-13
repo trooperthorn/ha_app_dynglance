@@ -8,7 +8,10 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +28,7 @@ type weatherWidget struct {
 	HideLocation bool                        `yaml:"hide-location"`
 	HourFormat   string                      `yaml:"hour-format"`
 	Units        string                      `yaml:"units"`
+	HAURL        string                      `yaml:"ha-url"`
 	Place        *openMeteoPlaceResponseJson `yaml:"-"`
 	Weather      *weather                    `yaml:"-"`
 	TimeLabels   [12]string                  `yaml:"-"`
@@ -43,6 +47,24 @@ func (widget *weatherWidget) initialize() error {
 
 	if widget.Location == "" {
 		return fmt.Errorf("location is required")
+	}
+
+	if widget.Location == weatherLocationHomeAssistant {
+		if widget.HAURL == "" {
+			widget.HAURL = defaultWeatherHAURL
+		}
+
+		u, err := url.Parse(widget.HAURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("ha-url must be an http:// or https:// address, such as %s", defaultWeatherHAURL)
+		}
+	} else {
+		place, err := parseWeatherCoordinates(widget.Location)
+		if err != nil {
+			return err
+		}
+
+		widget.Place = place
 	}
 
 	if widget.HourFormat == "" || widget.HourFormat == "12h" {
@@ -64,7 +86,14 @@ func (widget *weatherWidget) initialize() error {
 
 func (widget *weatherWidget) update(ctx context.Context) {
 	if widget.Place == nil {
-		place, err := fetchOpenMeteoPlaceFromName(ctx, widget.Location)
+		var place *openMeteoPlaceResponseJson
+		var err error
+
+		if widget.Location == weatherLocationHomeAssistant {
+			place, err = fetchPlaceFromHomeAssistant(ctx, widget.HAURL, os.Getenv("HA_TOKEN"))
+		} else {
+			place, err = fetchOpenMeteoPlaceFromName(ctx, widget.Location)
+		}
 		if err != nil {
 			widget.withError(err).scheduleEarlyUpdate()
 			return
@@ -134,6 +163,8 @@ type openMeteoWeatherResponseJson struct {
 		ApparentTemperature float64 `json:"apparent_temperature"`
 		WeatherCode         int     `json:"weather_code"`
 	} `json:"current"`
+
+	Timezone string `json:"timezone"`
 }
 
 type weatherColumn struct {
@@ -169,6 +200,80 @@ func parsePlaceName(name string) (string, string) {
 	}
 
 	return parts[0] + ", " + expandCountryAbbreviations(parts[2]), strings.TrimSpace(parts[1])
+}
+
+const weatherLocationHomeAssistant = "home-assistant"
+
+// Inside the Home Assistant app network, Core answers at this host name.
+const defaultWeatherHAURL = "http://homeassistant:8123"
+
+var weatherCoordinatesPattern = regexp.MustCompile(`^\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*$`)
+
+func validateWeatherCoordinates(latitude, longitude float64) error {
+	if latitude < -90 || latitude > 90 {
+		return fmt.Errorf("latitude %v is outside -90 to 90", latitude)
+	}
+
+	if longitude < -180 || longitude > 180 {
+		return fmt.Errorf("longitude %v is outside -180 to 180", longitude)
+	}
+
+	return nil
+}
+
+// parseWeatherCoordinates returns a place for a "lat,lon" location, or nil if
+// the location is a place name. The time zone is left for Open-Meteo to resolve.
+func parseWeatherCoordinates(location string) (*openMeteoPlaceResponseJson, error) {
+	match := weatherCoordinatesPattern.FindStringSubmatch(location)
+	if match == nil {
+		return nil, nil
+	}
+
+	latitude, _ := strconv.ParseFloat(match[1], 64)
+	longitude, _ := strconv.ParseFloat(match[2], 64)
+
+	if err := validateWeatherCoordinates(latitude, longitude); err != nil {
+		return nil, fmt.Errorf("location: %v", err)
+	}
+
+	return &openMeteoPlaceResponseJson{
+		Name:      match[1] + ", " + match[2],
+		Latitude:  latitude,
+		Longitude: longitude,
+	}, nil
+}
+
+type homeAssistantConfigResponseJson struct {
+	LocationName string  `json:"location_name"`
+	Latitude     float64 `json:"latitude"`
+	Longitude    float64 `json:"longitude"`
+}
+
+func fetchPlaceFromHomeAssistant(ctx context.Context, haURL, token string) (*openMeteoPlaceResponseJson, error) {
+	if token == "" {
+		return nil, errors.New("location: home-assistant needs a Home Assistant long-lived access token in the HA_TOKEN environment variable (the app's home_assistant_token option)")
+	}
+
+	request, err := http.NewRequestWithContext(ctx, "GET", strings.TrimRight(haURL, "/")+"/api/config", nil)
+	if err != nil {
+		return nil, fmt.Errorf("creating Home Assistant request: %v", err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+
+	config, err := decodeJsonFromRequest[homeAssistantConfigResponseJson](defaultHTTPClient, request)
+	if err != nil {
+		return nil, fmt.Errorf("fetching Home Assistant location: %v", err)
+	}
+
+	if err := validateWeatherCoordinates(config.Latitude, config.Longitude); err != nil {
+		return nil, fmt.Errorf("Home Assistant location: %v", err)
+	}
+
+	return &openMeteoPlaceResponseJson{
+		Name:      config.LocationName,
+		Latitude:  config.Latitude,
+		Longitude: config.Longitude,
+	}, nil
 }
 
 func fetchOpenMeteoPlaceFromName(ctx context.Context, location string) (*openMeteoPlaceResponseJson, error) {
@@ -226,7 +331,12 @@ func fetchWeatherForOpenMeteoPlace(ctx context.Context, place *openMeteoPlaceRes
 	query.Add("latitude", fmt.Sprintf("%f", place.Latitude))
 	query.Add("longitude", fmt.Sprintf("%f", place.Longitude))
 	query.Add("timeformat", "unixtime")
-	query.Add("timezone", place.Timezone)
+	timezone := place.Timezone
+	if timezone == "" {
+		timezone = "auto"
+	}
+
+	query.Add("timezone", timezone)
 	query.Add("forecast_days", "1")
 	query.Add("current", "temperature_2m,apparent_temperature,weather_code")
 	query.Add("hourly", "temperature_2m,precipitation_probability")
@@ -238,6 +348,16 @@ func fetchWeatherForOpenMeteoPlace(ctx context.Context, place *openMeteoPlaceRes
 	responseJson, err := decodeJsonFromRequest[openMeteoWeatherResponseJson](defaultHTTPClient, request)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errNoContent, err)
+	}
+
+	if place.location == nil {
+		loc, err := time.LoadLocation(responseJson.Timezone)
+		if err != nil {
+			return nil, fmt.Errorf("loading location: %v", err)
+		}
+
+		place.Timezone = responseJson.Timezone
+		place.location = loc
 	}
 
 	now := time.Now().In(place.location)
@@ -259,7 +379,7 @@ func fetchWeatherForOpenMeteoPlace(ctx context.Context, place *openMeteoPlaceRes
 
 		for i := 0; i < 24; i += 2 {
 			if i/2 == currentBar {
-				temperatures[i/2] = int(responseJson.Current.Temperature)
+				temperatures[i/2] = int(math.Round(responseJson.Current.Temperature))
 			} else {
 				temperatures[i/2] = int(math.Round((t[i] + t[i+1]) / 2))
 			}
@@ -287,8 +407,8 @@ func fetchWeatherForOpenMeteoPlace(ctx context.Context, place *openMeteoPlaceRes
 	}
 
 	return &weather{
-		Temperature:         int(responseJson.Current.Temperature),
-		ApparentTemperature: int(responseJson.Current.ApparentTemperature),
+		Temperature:         int(math.Round(responseJson.Current.Temperature)),
+		ApparentTemperature: int(math.Round(responseJson.Current.ApparentTemperature)),
 		WeatherCode:         responseJson.Current.WeatherCode,
 		CurrentColumn:       currentBar,
 		SunriseColumn:       sunriseBar,

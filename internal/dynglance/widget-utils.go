@@ -7,10 +7,12 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	stdhtml "html"
 	"html/template"
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -21,7 +23,11 @@ import (
 
 var imgSrcPattern = regexp.MustCompile(`(?i)<img([^>]*)\ssrc="([^"]*)"([^>]*)>`)
 
-func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetProviders) template.HTML {
+// Only semicolon-terminated references are decoded. Browsers leave a bare "&timestamp=" alone
+// inside attributes, while html.UnescapeString would turn its "&times" into a multiplication sign.
+var charRefPattern = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
+
+func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetProviders, configuredURLs ...string) template.HTML {
 	if providers == nil {
 		return html
 	}
@@ -30,12 +36,12 @@ func rewriteImgSrcs(ctx context.Context, html template.HTML, providers *widgetPr
 		if len(parts) < 4 {
 			return match
 		}
-		originalSrc := parts[2]
-		newSrc := providers.SecureImageURL(ctx, originalSrc, false)
+		originalSrc := charRefPattern.ReplaceAllStringFunc(parts[2], stdhtml.UnescapeString)
+		newSrc := providers.SecureImageURL(ctx, originalSrc, false, configuredURLs...)
 		if newSrc == originalSrc {
 			return match
 		}
-		fallback := ` data-fallback-src="` + strings.ReplaceAll(originalSrc, `"`, `&quot;`) + `"`
+		fallback := ` data-fallback-src="` + template.HTMLEscapeString(originalSrc) + `"`
 		return "<img" + parts[1] + ` src="` + newSrc + `"` + parts[3] + fallback + ">"
 	})
 	return template.HTML(result) // #nosec G203 -- rewriting img src in already-rendered widget HTML, not new external input
@@ -75,6 +81,27 @@ func readLimited(body io.Reader) ([]byte, error) {
 	return contents, nil
 }
 
+// Remote feeds pick their own link schemes and templates render links through safeURL, so anything but http(s) is dropped.
+func httpURLOrEmpty(rawURL string) string {
+	if parsed, err := url.Parse(rawURL); err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != "" {
+		return rawURL
+	}
+	return ""
+}
+
+// Keeps relative paths and app schemes, trimming like browsers do so " javascript:" can't sneak past.
+func linkURLOrEmpty(rawURL string) string {
+	parsed, err := url.Parse(strings.TrimFunc(rawURL, func(r rune) bool { return r <= ' ' }))
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "javascript", "data", "vbscript":
+		return ""
+	}
+	return rawURL
+}
+
 var defaultHTTPClient = &http.Client{
 	Transport: &http.Transport{
 		MaxIdleConnsPerHost: 10,
@@ -103,18 +130,6 @@ func checkPublicRedirect(req *http.Request, via []*http.Request) error {
 	return validatePublicFetchURL(req.URL.String())
 }
 
-func newPublicOnlyHTTPClient(base *http.Client) *http.Client {
-	return &http.Client{
-		Transport:     base.Transport,
-		Timeout:       defaultClientTimeout,
-		CheckRedirect: checkPublicRedirect,
-	}
-}
-
-var publicOnlyHTTPClient = newPublicOnlyHTTPClient(defaultHTTPClient)
-
-var publicOnlyInsecureHTTPClient = newPublicOnlyHTTPClient(defaultInsecureHTTPClient)
-
 type requestDoer interface {
 	Do(*http.Request) (*http.Response, error)
 }
@@ -127,7 +142,7 @@ func getBrowserUserAgentHeader() string {
 		userAgentPersistentVersion.Store(rand.Int32N(5)) // #nosec G404
 	}
 
-	version := strconv.Itoa(130 + int(userAgentPersistentVersion.Load()))
+	version := strconv.Itoa(148 + int(userAgentPersistentVersion.Load()))
 	return "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:" + version + ".0) Gecko/20100101 Firefox/" + version + ".0"
 }
 
