@@ -570,6 +570,7 @@ pages:
 | hide-from-navigation | boolean | no | false |
 | key-bind | string | no | |
 | show-mobile-header | boolean | no | false |
+| mobile-start-column | number | no | |
 | head-widgets | array | no | |
 | columns | array | yes | |
 
@@ -680,6 +681,14 @@ Preview:
 
 ![](images/mobile-header-preview.png)
 
+#### `mobile-start-column`
+Which column a phone shows first, counted from 1 on the left. By default it's the first full column. Example, for a page with a small, a full and a small column, to open on the right-hand one:
+
+```yaml
+- name: Home
+  mobile-start-column: 3
+```
+
 #### `head-widgets`
 
 Head widgets will be shown at the top of the page, above the columns, and take up the combined width of all columns. You can specify any widget, though some will look better than others, such as the markets, RSS feed with `horizontal-cards` style, and videos widgets. Example:
@@ -731,6 +740,8 @@ pages:
       - size: small
         widgets: ...
 ```
+
+On a narrow screen the page shows one column at a time, with the bottom bar's dots or a sideways swipe to move between them. A page switches to that layout only when its full columns would get narrower than 400px: up to 1076px wide for a small, full and small page, and up to 768px for a page with one small and one full column, or a single full column. So landscape tablets, and Home Assistant with its sidebar open, get the normal layout where the columns fit.
 
 ### Properties
 | Name | Type | Required |
