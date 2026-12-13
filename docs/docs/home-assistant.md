@@ -241,8 +241,9 @@ Things to know:
   including a listing of its contents. Don't keep secrets there, and never
   set `assets-path` to `/config` or `/homeassistant` themselves: that would
   publish `dynglance.yml` or your Home Assistant `secrets.yaml`. With an
-  `auth:` section configured, `/assets/` requires a login like the pages
-  do.
+  `auth:` section configured, `/assets/` requires a login unless
+  `require-auth: false` is set; in that case the folder is public even if
+  some pages are restricted.
 
 ### Icons by name or URL, and the image cache
 

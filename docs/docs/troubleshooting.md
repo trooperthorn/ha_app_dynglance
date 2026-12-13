@@ -75,7 +75,7 @@ Remove the widget when you are done.
 | --- | --- | --- |
 | `no such host` | The host name doesn't resolve inside the app. | Use the IP address. For Home Assistant itself, use `homeassistant` (see below). |
 | `connection refused` | Nothing is listening on that address and port. | Check the port and that the service is running. |
-| `Client.Timeout exceeded`, `context deadline exceeded`, `Timed Out` | No reply in time: 5 seconds for `custom-api`, 3 seconds by default for `monitor`. | Check firewalls and VLAN rules between Home Assistant and the service. `monitor` sites accept a longer `timeout`. |
+| `Client.Timeout exceeded`, `context deadline exceeded`, `Timed Out` | No reply in time: 5 seconds for `custom-api`, 3 seconds by default for `monitor`. | Check firewalls and VLAN rules between Home Assistant and the service. `monitor` sites accept a `timeout` of up to 5 seconds; a longer value has no effect. |
 | `x509:` or `tls: failed to verify certificate` | The service uses a self-signed certificate, or one issued for a different name. | Set `allow-insecure: true` on that widget (or `monitor` site). It turns off certificate checks for that widget only. |
 | `401 Unauthorized` | The token or password is missing or wrong. | See [Home Assistant data](#home-assistant-data) for Home Assistant tokens. |
 | `invalid response JSON` | The URL answered with something other than JSON, often an HTML login or error page. | Check the URL path. The log shows the start of the reply. |
@@ -113,7 +113,8 @@ Remove the widget when you are done.
 
 Both open the same dashboard. The sidebar is behind your Home Assistant
 login. Port 8080 has no login unless you add an `auth:` section to
-`dynglance.yml`; turn the port off on the app's **Network** tab if you don't
+`dynglance.yml` (with `require-auth: false`, only restricted pages need a
+login); turn the port off on the app's **Network** tab if you don't
 need it.
 
 - **Port 8080 doesn't answer.** Check that the port is set on the app's
@@ -139,6 +140,8 @@ First update to the latest version; the fix may already be in the
 - the relevant lines of the app's log.
 
 Remove tokens, passwords and any addresses you don't want public before you
-post. The widget's error text hides URL query parameters whose names contain
-`token`, `key`, `secret`, `password` or `auth`, but nothing else is hidden,
-so check headers and log lines yourself.
+post. A widget's ERROR box and the tooltip on its red dot hide URL query
+parameters whose names contain `token`, `key`, `secret`, `password` or
+`auth`, but nothing else is hidden. A `monitor` site's status text shows the
+full URL with nothing hidden, so check every URL, header and log line
+yourself.
