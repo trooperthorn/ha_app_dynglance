@@ -692,3 +692,13 @@ Third of the three Settings PRs.
 - **Its own GET route.** The action route is POST and widgets' `handleRequest` doesn't check the method, so opening it to GET could turn links into actions. The camera route checks page access like the content route but doesn't take the page lock, so a slow camera doesn't block the page.
 - **What is passed through.** Only JPEG, PNG, WebP and GIF, with `nosniff` and a sandboxing CSP, so an upstream can't serve HTML or SVG on the app's origin. At most 10 MB.
 - **Load on HA.** A snapshot under 2 seconds old is reused, and background tabs don't refresh. A 401 stops all requests until the config reloads, as in the entity widget.
+
+## 2026-12-13: The actions widget calls only configured services, on pages that need a login
+
+`internal/dynglance/widget-actions.go`, `actionsWidgetsNeedAccess` in config validation.
+
+- **Index, not service.** The page posts `.../action/run/<n>`; the service, entity and data come from the config and are encoded once at load. A request can't name another service or add data.
+- **Login required.** The config fails to load if a page anyone can open holds an actions widget (nested in groups and split columns included). A page counts as protected when it has `allowed-users`/`allowed-groups`, or when an auth method is set up and `require-auth` isn't `false`. Rejected: a warning only, because the widget's purpose is to change things in the house. Cross-site posts are already refused by the same-origin check on POST.
+- **Calls.** One second cooldown per button, so a double tap calls once. A 401 stops all calls until reload, as in the other HA widgets. HA's 400 message is shown (truncated), so wrong service data is visible on the button. Every call is logged with the button name.
+- **Confirm.** A second press within 4 seconds rather than a browser dialog, which works on wall panels and touch screens.
+- **Not changed.** `docker-controller` also changes things and has no such check; that is noted for a separate change.

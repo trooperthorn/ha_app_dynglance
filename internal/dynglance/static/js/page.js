@@ -1312,6 +1312,51 @@ async function setupStopwatches() {
         stopwatch.default(elems[i]);
 }
 
+// One click handler for every actions widget, so widgets replaced by live updates keep working.
+// Buttons with data-action-confirm need a second press within 4 seconds, which also works on touch panels.
+let actionsHandlerStarted = false;
+function setupActions() {
+    if (actionsHandlerStarted || !document.querySelector(".actions-button")) return;
+    actionsHandlerStarted = true;
+
+    const setStatus = (button, text, state) => {
+        button.classList.remove("actions-ok", "actions-failed", "actions-confirming");
+        if (state) button.classList.add(state);
+        button.querySelector(".actions-status").textContent = text;
+        clearTimeout(button._actionsTimer);
+        if (text) button._actionsTimer = setTimeout(() => setStatus(button, "", null), state === "actions-failed" ? 8000 : 4000);
+    };
+
+    document.addEventListener("click", async (event) => {
+        const button = event.target.closest(".actions-button");
+        if (!button || button.getAttribute("aria-busy") === "true") return;
+        const widget = button.closest(".widget[data-widget-id]");
+        if (!widget) return;
+
+        if (button.dataset.actionConfirm && !button.classList.contains("actions-confirming")) {
+            setStatus(button, "Press again", "actions-confirming");
+            return;
+        }
+
+        button.setAttribute("aria-busy", "true");
+        setStatus(button, "", null);
+        try {
+            const response = await fetch(`${pageData.baseURL}/api/widgets/${widget.dataset.widgetId}/action/run/${button.dataset.actionIndex}`, { method: "POST" });
+            let result = {};
+            try { result = await response.json(); } catch (e) { result = { error: `Failed (${response.status})` }; }
+            if (result.ok) {
+                setStatus(button, "Done", "actions-ok");
+            } else {
+                setStatus(button, result.error || `Failed (${response.status})`, "actions-failed");
+            }
+        } catch (e) {
+            setStatus(button, "The app could not be reached", "actions-failed");
+        } finally {
+            button.removeAttribute("aria-busy");
+        }
+    });
+}
+
 // One ticker for every camera snapshot, so widgets replaced by live updates are picked up.
 // A new snapshot is loaded off-screen and swapped in, so the image never flashes empty.
 let cameraTickerStarted = false;
@@ -1579,6 +1624,7 @@ async function setupPage() {
         await setupTodos();
         await setupStopwatches();
         setupCameras();
+        setupActions();
         setupCarousels();
         setupKeybinds();
         setupSearchBoxes();

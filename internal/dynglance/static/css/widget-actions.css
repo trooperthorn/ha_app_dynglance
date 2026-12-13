@@ -1,0 +1,64 @@
+.actions-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 0.8rem;
+}
+
+.actions-button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    padding: 0.8rem 1rem;
+    font: inherit;
+    text-align: left;
+    color: var(--color-text-highlight);
+    background: var(--color-widget-background-highlight);
+    border: 1px solid var(--color-separator);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+}
+
+.actions-button:hover,
+.actions-button:focus-visible {
+    border-color: var(--color-primary);
+}
+
+.actions-button[aria-busy="true"] {
+    opacity: 0.6;
+    cursor: progress;
+}
+
+.actions-icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    flex-shrink: 0;
+    object-fit: contain;
+}
+
+.actions-name {
+    flex-grow: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.actions-status:empty {
+    display: none;
+}
+
+.actions-button.actions-ok .actions-status {
+    color: var(--color-positive);
+}
+
+.actions-button.actions-failed .actions-status {
+    flex-basis: 100%;
+    color: var(--color-negative);
+    overflow-wrap: anywhere;
+}
+
+.actions-button.actions-confirming {
+    border-color: var(--color-negative);
+}

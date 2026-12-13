@@ -866,6 +866,11 @@ func isConfigStateValid(config *config) error {
 		return fmt.Errorf("require-auth cannot be true without a configured auth method")
 	}
 
+	everyPageNeedsLogin := hasAnyAuthMethod && (config.Auth.RequireAuth == nil || *config.Auth.RequireAuth)
+	if err := actionsWidgetsNeedAccess(config, everyPageNeedsLogin); err != nil {
+		return err
+	}
+
 	if config.Auth.OIDC != nil {
 		oidc := config.Auth.OIDC
 		if oidc.IssuerURL == "" {
