@@ -1,11 +1,14 @@
 package dynglance
 
 import (
+	"context"
 	"html/template"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func executeCustomAPITestTemplate(t *testing.T, text string, data any) string {
@@ -46,5 +49,58 @@ func TestCustomAPIWithAllowInsecure(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func basicAuthEchoServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, pass, ok := r.BasicAuth()
+		if !ok {
+			_, _ = w.Write([]byte(`{"auth":"none"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"auth":"` + user + `:` + pass + `"}`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestCustomAPIBasicAuthOption(t *testing.T) {
+	srv := basicAuthEchoServer(t)
+
+	var req CustomAPIRequest
+	doc := "url: " + srv.URL + "\nbasic-auth:\n  username: user\n  password: secret\n"
+	if err := yaml.Unmarshal([]byte(doc), &req); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if err := req.initialize(); err != nil {
+		t.Fatalf("initialize: %v", err)
+	}
+
+	data, err := fetchCustomAPIResponse(context.Background(), &req)
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if got := data.JSON.String("auth"); got != "user:secret" {
+		t.Fatalf("auth = %q, want %q", got, "user:secret")
+	}
+}
+
+func TestCustomAPIWithBasicAuth(t *testing.T) {
+	srv := basicAuthEchoServer(t)
+
+	got := executeCustomAPITestTemplate(t,
+		`{{ (newRequest .URL | withBasicAuth "user" "secret" | getResponse).JSON.String "auth" }}`,
+		map[string]string{"URL": srv.URL})
+	if got != "user:secret" {
+		t.Fatalf("auth = %q, want %q", got, "user:secret")
+	}
+
+	got = executeCustomAPITestTemplate(t,
+		`{{ (newRequest .URL | getResponse).JSON.String "auth" }}`,
+		map[string]string{"URL": srv.URL})
+	if got != "none" {
+		t.Fatalf("auth without credentials = %q, want %q", got, "none")
 	}
 }
