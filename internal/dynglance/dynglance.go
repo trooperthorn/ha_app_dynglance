@@ -46,6 +46,8 @@ type application struct {
 
 	parsedManifest []byte
 
+	globalBackground *page
+
 	slugToPage   map[string]*page
 	widgetByID   map[uint64]widget
 	widgetSlots  map[uint64]*widgetSlot // by the ID of any widget, the slot of its top-level widget
@@ -348,6 +350,11 @@ func newApplication(c *config) (*application, error) {
 
 		app.slugToPage[page.Slug] = page
 
+		page.PageBackground = app.resolveUserDefinedAssetPath(page.PageBackground)
+		if app.globalBackground == nil && page.PageBackground != "" && page.GlobalBackgroundEnabled() {
+			app.globalBackground = page
+		}
+
 		if page.Width == "default" {
 			page.Width = ""
 		}
@@ -469,6 +476,8 @@ func newApplication(c *config) (*application, error) {
 		app.todoStorage = newTodoStorage(dbPath)
 	}
 
+	setNumberLanguage(c.Locale.Language)
+
 	return app, nil
 }
 
@@ -546,6 +555,14 @@ func (a *application) resolveUserDefinedAssetPath(path string) string {
 	}
 
 	return path
+}
+
+// BackgroundFor is the page whose background p shows: p itself, or the first page with a global background.
+func (a *application) BackgroundFor(p *page) *page {
+	if p != nil && p.PageBackground != "" {
+		return p
+	}
+	return a.globalBackground
 }
 
 type templateRequestData struct {

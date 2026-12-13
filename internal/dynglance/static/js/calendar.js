@@ -3,8 +3,12 @@ import { elem, repeat, text } from "./templating.js";
 import { setupPopovers } from "./popover.js";
 
 const FULL_MONTH_SLOTS = 7*6;
-const WEEKDAY_ABBRS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+// Names in the page's lang, the config's locale language. Plain "en" keeps the two-letter days.
+const PAGE_LANGUAGE = document.documentElement.lang || "en";
+const WEEKDAY_ABBRS = PAGE_LANGUAGE === "en"
+    ? ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"]
+    : Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(PAGE_LANGUAGE, { weekday: "short" }).format(new Date(2026, 0, 4 + i)));
+const MONTH_FORMAT = new Intl.DateTimeFormat(PAGE_LANGUAGE, { month: "long" });
 
 const leftArrowSvg = `<svg stroke="var(--color-text-base)" fill="none" viewBox="0 0 24 24" stroke-width="1.5" xmlns="http://www.w3.org/2000/svg">
   <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -178,7 +182,7 @@ function Header(nextClicked, prevClicked, undoClicked) {
         monthSwitcher
     ).component({
         update: function (now, newDate) {
-            month.text(MONTH_NAMES[newDate.getMonth()]);
+            month.text(MONTH_FORMAT.format(newDate));
             year.text(newDate.getFullYear());
             const m = newDate.getMonth() + 1;
             monthNumber.text((m < 10 ? "0" : "") + m);
@@ -325,7 +329,7 @@ function releaseCard(item) {
     body.append(elem().classes("color-highlight", "text-truncate").text(item.title));
 
     const when = item.start
-        ? new Date(item.start).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        ? new Date(item.start).toLocaleTimeString(PAGE_LANGUAGE === "en" ? [] : PAGE_LANGUAGE, { hour: "numeric", minute: "2-digit" })
         : "";
     const details = [when, item.location].filter(Boolean).join(" \u00b7 ");
     if (details) {

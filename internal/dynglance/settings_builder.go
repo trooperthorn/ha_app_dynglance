@@ -52,10 +52,11 @@ var (
 
 // formSelectOptions turns known text fields into choices. A test checks every key exists.
 var formSelectOptions = map[string]map[string][]string{
-	"page":    {"width": {"default", "wide", "slim"}, "desktop-navigation-width": {"default", "wide", "slim"}},
-	"column":  {"size": {"full", "small"}},
-	"weather": {"units": {"metric", "imperial"}, "hour-format": {"12h", "24h"}},
-	"clock":   {"hour-format": {"12h", "24h"}},
+	"page":      {"width": {"default", "wide", "slim"}, "desktop-navigation-width": {"default", "wide", "slim"}, "link-target": {"_blank", "_self", "_top", "_parent"}},
+	"column":    {"size": {"full", "small"}},
+	"weather":   {"units": {"metric", "imperial"}, "hour-format": {"12h", "24h"}},
+	"clock":     {"hour-format": {"12h", "24h"}},
+	"bookmarks": {"style": {"grid"}},
 }
 
 // structFormFields lists the yaml options of a struct type, inlined structs included.
@@ -144,10 +145,24 @@ func widgetFormFields(widgetType string) ([]formField, error) {
 }
 
 type builderSchemas struct {
-	Page    []formField            `json:"page"`
-	Column  []formField            `json:"column"`
-	Widgets map[string][]formField `json:"widgets"`
-	Types   []string               `json:"types"`
+	Page     []formField            `json:"page"`
+	Column   []formField            `json:"column"`
+	Widgets  map[string][]formField `json:"widgets"`
+	Types    []string               `json:"types"`
+	Theme    []formField            `json:"theme"`
+	Branding []formField            `json:"branding"`
+}
+
+// The theme form shows auto: as two preset choices; the handler fills in their options,
+// which depend on the config's presets.
+const (
+	themeAutoLightField = "auto-light"
+	themeAutoDarkField  = "auto-dark"
+)
+
+func configSectionType(name string) reflect.Type {
+	field, _ := reflect.TypeFor[config]().FieldByName(name)
+	return field.Type
 }
 
 func buildFormSchemas() (builderSchemas, error) {
@@ -156,6 +171,9 @@ func buildFormSchemas() (builderSchemas, error) {
 		Column:  []formField{{Key: "size", Kind: "select", Options: formSelectOptions["column"]["size"]}},
 		Widgets: map[string][]formField{},
 		Types:   widgetTypeNames,
+		Theme: append(structFormFields(configSectionType("Theme"), false, map[string]bool{"auto": true}),
+			formField{Key: themeAutoLightField, Kind: "select"}, formField{Key: themeAutoDarkField, Kind: "select"}),
+		Branding: structFormFields(configSectionType("Branding"), false, nil),
 	}
 	for _, name := range widgetTypeNames {
 		fields, err := widgetFormFields(name)
@@ -197,51 +215,135 @@ type builderPage struct {
 
 var errBuilderShape = errors.New("ui/pages.yml has a shape the page builder can't edit; use the text editor below")
 
-// uiPagesToBuilder reads the raw text of ui/pages.yml, before any ${...} substitution.
+// builderUIFile is ui/pages.yml as the page builder edits it.
+type builderUIFile struct {
+	Pages    []builderPage
+	Theme    []builderField
+	Branding []builderField
+}
+
+// uiPagesToBuilder reads the pages of ui/pages.yml; see uiFileToBuilder.
 func uiPagesToBuilder(raw []byte) ([]builderPage, error) {
+	file, err := uiFileToBuilder(raw)
+	return file.Pages, err
+}
+
+// sectionToBuilder lists a theme: or branding: mapping, with theme's auto: as two fields
+// when it holds only the light and dark preset names.
+func sectionToBuilder(section *yaml.Node, key string) []builderField {
+	fields := []builderField{}
+	if section == nil {
+		return fields
+	}
+	for i := 0; i+1 < len(section.Content); i += 2 {
+		k, v := section.Content[i].Value, section.Content[i+1]
+		if key == "theme" && k == "auto" && isPresetPair(v) {
+			for j := 0; j+1 < len(v.Content); j += 2 {
+				fields = append(fields, builderField{K: "auto-" + v.Content[j].Value, V: nodeToBuilderValue(v.Content[j+1])})
+			}
+			continue
+		}
+		fields = append(fields, builderField{K: k, V: nodeToBuilderValue(v)})
+	}
+	return fields
+}
+
+func isPresetPair(n *yaml.Node) bool {
+	if n.Kind != yaml.MappingNode {
+		return false
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if k := n.Content[i].Value; (k != "light" && k != "dark") || n.Content[i+1].Kind != yaml.ScalarNode {
+			return false
+		}
+	}
+	return true
+}
+
+// uiFileToBuilder reads the raw text of ui/pages.yml, before any ${...} substitution.
+func uiFileToBuilder(raw []byte) (builderUIFile, error) {
 	pages := []builderPage{}
+	file := builderUIFile{Pages: pages, Theme: []builderField{}, Branding: []builderField{}}
 	var root yaml.Node
 	if err := yaml.Unmarshal(raw, &root); err != nil {
-		return nil, fmt.Errorf("ui/pages.yml is not valid YAML (%w); use the text editor below", err)
+		return file, fmt.Errorf("ui/pages.yml is not valid YAML (%w); use the text editor below", err)
 	}
 	if root.Kind == 0 {
-		return pages, nil
+		return file, nil
 	}
 	if usesAnchors(&root) {
-		return nil, errors.New("ui/pages.yml uses YAML anchors, which the page builder can't keep; use the text editor below")
+		return file, errors.New("ui/pages.yml uses YAML anchors, which the page builder can't keep; use the text editor below")
 	}
-	pagesNode, err := uiPagesNode(&root)
+	pagesNode, sections, err := uiFileNodes(&root)
 	if err != nil {
-		return nil, fmt.Errorf("%w; use the text editor below", err)
+		return file, fmt.Errorf("%w; use the text editor below", err)
 	}
+	file.Theme = sectionToBuilder(sections["theme"], "theme")
+	file.Branding = sectionToBuilder(sections["branding"], "branding")
 	if pagesNode == nil {
-		return pages, nil
+		return file, nil
 	}
 
 	for _, pageNode := range pagesNode.Content {
-		if pageNode.Kind != yaml.MappingNode {
-			return nil, errBuilderShape
-		}
-		var page builderPage
-		page.Columns = []builderColumn{}
-		for i := 0; i+1 < len(pageNode.Content); i += 2 {
-			key, value := pageNode.Content[i], pageNode.Content[i+1]
-			if key.Value != "columns" {
-				page.Fields = append(page.Fields, builderField{K: key.Value, V: nodeToBuilderValue(value)})
-				continue
-			}
-			if value.Kind != yaml.SequenceNode {
-				return nil, errBuilderShape
-			}
-			for _, columnNode := range value.Content {
-				column, err := columnToBuilder(columnNode)
-				if err != nil {
-					return nil, err
-				}
-				page.Columns = append(page.Columns, column)
-			}
+		page, err := pageToBuilder(pageNode)
+		if err != nil {
+			return file, err
 		}
 		pages = append(pages, page)
+	}
+	file.Pages = pages
+	return file, nil
+}
+
+func pageToBuilder(pageNode *yaml.Node) (builderPage, error) {
+	page := builderPage{Columns: []builderColumn{}}
+	if pageNode.Kind != yaml.MappingNode {
+		return page, errBuilderShape
+	}
+	for i := 0; i+1 < len(pageNode.Content); i += 2 {
+		key, value := pageNode.Content[i], pageNode.Content[i+1]
+		if key.Value != "columns" {
+			page.Fields = append(page.Fields, builderField{K: key.Value, V: nodeToBuilderValue(value)})
+			continue
+		}
+		if value.Kind != yaml.SequenceNode {
+			return page, errBuilderShape
+		}
+		for _, columnNode := range value.Content {
+			column, err := columnToBuilder(columnNode)
+			if err != nil {
+				return page, err
+			}
+			page.Columns = append(page.Columns, column)
+		}
+	}
+	return page, nil
+}
+
+// handWrittenPagesToBuilder lists the pages of the hand-written config as the builder edits
+// them, from the raw text, so ${...} references stay references. Pages it can't keep as they
+// are, such as ones using YAML anchors, are left out.
+func handWrittenPagesToBuilder(mainPath string) ([]builderPage, error) {
+	pages := []builderPage{}
+	contents, _, _, err := recursiveParseYAMLIncludes(mainPath, nil, 0, os.ReadFile)
+	if err != nil {
+		return pages, err
+	}
+	var root yaml.Node
+	if err := yaml.Unmarshal(contents, &root); err != nil || root.Kind == 0 || root.Content[0].Kind != yaml.MappingNode {
+		return pages, err
+	}
+	pagesNode := yamlMappingValue(root.Content[0], "pages")
+	if pagesNode == nil || pagesNode.Kind != yaml.SequenceNode {
+		return pages, nil
+	}
+	for _, pageNode := range pagesNode.Content {
+		if usesAnchors(pageNode) {
+			continue
+		}
+		if page, err := pageToBuilder(pageNode); err == nil {
+			pages = append(pages, page)
+		}
 	}
 	return pages, nil
 }
@@ -324,7 +426,34 @@ func yamlBuilderValue(n *yaml.Node) builderValue {
 }
 
 // builderToUIPages writes the builder model as the text of ui/pages.yml.
-func builderToUIPages(pages []builderPage) ([]byte, error) {
+// themeToMapping turns the theme form back into a theme: mapping, its two preset fields into auto:.
+func themeToMapping(fields []builderField) (*yaml.Node, error) {
+	var rest []builderField
+	auto := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for _, field := range fields {
+		if field.K != themeAutoLightField && field.K != themeAutoDarkField {
+			rest = append(rest, field)
+			continue
+		}
+		if field.V.S == nil || *field.V.S == "" {
+			continue
+		}
+		auto.Content = append(auto.Content, yamlString(strings.TrimPrefix(field.K, "auto-")), yamlString(*field.V.S))
+	}
+	mapping, err := builderFieldsToMapping(rest, "theme")
+	if err != nil {
+		return nil, err
+	}
+	if len(auto.Content) > 0 {
+		if yamlMappingValue(mapping, "auto") != nil {
+			return nil, errors.New("theme: auto is set twice")
+		}
+		mapping.Content = append(mapping.Content, yamlString("auto"), auto)
+	}
+	return mapping, nil
+}
+
+func builderToUIPages(pages []builderPage, sections ...[]builderField) ([]byte, error) {
 	pagesNode := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 	for p, page := range pages {
 		where := fmt.Sprintf("page %d", p+1)
@@ -354,9 +483,25 @@ func builderToUIPages(pages []builderPage) ([]byte, error) {
 		pagesNode.Content = append(pagesNode.Content, pageNode)
 	}
 
-	doc := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{
-		Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{yamlString("pages"), pagesNode},
-	}}}
+	top := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	for i, fields := range sections {
+		key := uiSettingsSections[i]
+		var mapping *yaml.Node
+		var err error
+		if key == "theme" {
+			mapping, err = themeToMapping(fields)
+		} else {
+			mapping, err = builderFieldsToMapping(fields, key)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(mapping.Content) > 0 {
+			top.Content = append(top.Content, yamlString(key), mapping)
+		}
+	}
+	top.Content = append(top.Content, yamlString("pages"), pagesNode)
+	doc := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{top}}
 
 	var out bytes.Buffer
 	encoder := yaml.NewEncoder(&out)
@@ -481,6 +626,58 @@ type builderResponse struct {
 	Secrets  []string       `json:"secrets"`
 	// Pages the builder can insert; see settings_ready_pages.go.
 	ReadyPages []readyPage `json:"readyPages"`
+	// Pages of the hand-written config, for copying into ui/pages.yml.
+	CopyablePages []builderPage `json:"copyablePages"`
+
+	Theme    []builderField `json:"theme"`
+	Branding []builderField `json:"branding"`
+	// Options of theme: and branding: set in the hand-written config, which win over the form.
+	MainTheme    []string `json:"mainTheme"`
+	MainBranding []string `json:"mainBranding"`
+	ThemePresets []string `json:"themePresets"`
+}
+
+// handWrittenSectionKeys lists the theme: and branding: options the hand-written config sets.
+func handWrittenSectionKeys(mainPath string) (map[string][]string, error) {
+	keys := map[string][]string{}
+	contents, _, _, err := recursiveParseYAMLIncludes(mainPath, nil, 0, os.ReadFile)
+	if err != nil {
+		return keys, err
+	}
+	contents = configVariablePattern.ReplaceAll(contents, []byte("x"))
+	var root yaml.Node
+	if err := yaml.Unmarshal(contents, &root); err != nil || root.Kind == 0 || root.Content[0].Kind != yaml.MappingNode {
+		return keys, err
+	}
+	for _, section := range uiSettingsSections {
+		keys[section] = []string{}
+		if mapping := yamlMappingValue(root.Content[0], section); mapping != nil && mapping.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(mapping.Content); i += 2 {
+				keys[section] = append(keys[section], mapping.Content[i].Value)
+			}
+		}
+	}
+	return keys, nil
+}
+
+func (a *application) themePresetNames() []string {
+	names := []string{"default"}
+	for name := range a.Config.Theme.Presets.Items() {
+		names = append(names, name)
+	}
+	return names
+}
+
+// themeSchemas is the cached form list with the preset choices of this config.
+func (a *application) themeSchemas(schemas builderSchemas) builderSchemas {
+	presets := a.themePresetNames()
+	schemas.Theme = slices.Clone(schemas.Theme)
+	for i := range schemas.Theme {
+		if key := schemas.Theme[i].Key; key == themeAutoLightField || key == themeAutoDarkField {
+			schemas.Theme[i].Options = presets
+		}
+	}
+	return schemas
 }
 
 var formSchemas = sync.OnceValues(buildFormSchemas)
@@ -509,25 +706,42 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 		return
 	}
 
-	response := builderResponse{
-		Version:    contentVersion(raw, exists),
-		Pages:      []builderPage{},
-		Comments:   bytes.Contains(raw, []byte("#")),
-		Schemas:    schemas,
-		Secrets:    settingsSecretNames(),
-		ReadyPages: ready,
+	mainKeys, err := handWrittenSectionKeys(a.ConfigPath)
+	if err != nil {
+		slog.Warn("Reading the hand-written theme and branding options failed", "error", err)
 	}
-	if pages, err := uiPagesToBuilder(raw); err != nil {
+
+	response := builderResponse{
+		Version:      contentVersion(raw, exists),
+		Pages:        []builderPage{},
+		Comments:     bytes.Contains(raw, []byte("#")),
+		Schemas:      a.themeSchemas(schemas),
+		Secrets:      settingsSecretNames(),
+		ReadyPages:   ready,
+		Theme:        []builderField{},
+		Branding:     []builderField{},
+		MainTheme:    mainKeys["theme"],
+		MainBranding: mainKeys["branding"],
+		ThemePresets: a.themePresetNames(),
+	}
+	if copyable, err := handWrittenPagesToBuilder(a.ConfigPath); err != nil {
+		slog.Warn("Reading the hand-written pages for copying failed", "error", err)
+	} else {
+		response.CopyablePages = copyable
+	}
+	if file, err := uiFileToBuilder(raw); err != nil {
 		response.Problem = err.Error()
 	} else {
-		response.Pages = pages
+		response.Pages, response.Theme, response.Branding = file.Pages, file.Theme, file.Branding
 	}
 	writeSettingsJSON(w, http.StatusOK, response)
 }
 
 type builderSaveRequest struct {
-	Pages       []builderPage `json:"pages"`
-	BaseVersion string        `json:"baseVersion"`
+	Pages       []builderPage  `json:"pages"`
+	Theme       []builderField `json:"theme"`
+	Branding    []builderField `json:"branding"`
+	BaseVersion string         `json:"baseVersion"`
 }
 
 type builderCheckResponse struct {
@@ -540,7 +754,7 @@ func (a *application) handleSettingsBuilderCheck(w http.ResponseWriter, r *http.
 	if !decodeSettingsJSON(w, r, &req) {
 		return
 	}
-	contents, err := builderToUIPages(req.Pages)
+	contents, err := builderToUIPages(req.Pages, req.Theme, req.Branding)
 	if err != nil {
 		writeSettingsJSON(w, http.StatusOK, builderCheckResponse{settingsJSONResponse: settingsJSONResponse{Error: err.Error()}})
 		return
@@ -565,7 +779,7 @@ func (a *application) handleSettingsBuilderSave(w http.ResponseWriter, r *http.R
 	if !decodeSettingsJSON(w, r, &req) {
 		return
 	}
-	contents, err := builderToUIPages(req.Pages)
+	contents, err := builderToUIPages(req.Pages, req.Theme, req.Branding)
 	if err != nil {
 		writeSettingsJSON(w, http.StatusUnprocessableEntity, settingsJSONResponse{Error: err.Error()})
 		return
