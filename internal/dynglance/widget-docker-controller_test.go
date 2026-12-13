@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -91,5 +92,17 @@ func TestDockerControllerRejectsBadRemoteSource(t *testing.T) {
 	widget.handleRequest(recorder, request)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500 for an unusable source, got %d", recorder.Code)
+	}
+}
+
+func TestDockerControllerTemplateRendersStartingIcon(t *testing.T) {
+	widget := &dockerControllerWidget{Show: "containers"}
+	widget.ContentAvailable = true
+	widget.Containers = []dockerCtrlContainer{{ID: "abc", Name: "web", State: "running", StateIcon: dockerContainerStateIconStarting}}
+
+	html := string(widget.Render())
+	greyTriangle := regexp.MustCompile(`fill="var\(--color-text-base\)"[^>]*>\s*<path[^>]*d="M8\.485 2\.495`)
+	if !greyTriangle.MatchString(html) {
+		t.Fatalf("expected the starting state to render the grey warning triangle:\n%s", html)
 	}
 }

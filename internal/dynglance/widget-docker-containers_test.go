@@ -148,6 +148,10 @@ func TestFetchDockerContainersHealthAndParentPropagation(t *testing.T) {
 		dockerTestContainer("stack", "running", "Up 1 hour", map[string]string{"dynglance.id": "stack"}),
 		dockerTestContainer("stack-db", "running", "Up 1 hour (unhealthy)", map[string]string{"dynglance.parent": "stack"}),
 		dockerTestContainer("stack-cache", "running", "Up 5 seconds (health: starting)", map[string]string{"dynglance.parent": "stack"}),
+		dockerTestContainer("down", "exited", "Exited (1) 2 minutes ago", map[string]string{"dynglance.id": "down"}),
+		dockerTestContainer("down-db", "running", "Up 5 seconds (health: starting)", map[string]string{"dynglance.parent": "down"}),
+		dockerTestContainer("nap", "paused", "Up 1 hour (Paused)", map[string]string{"dynglance.id": "nap"}),
+		dockerTestContainer("nap-db", "running", "Up 5 seconds (health: starting)", map[string]string{"dynglance.parent": "nap"}),
 	})
 
 	containers, err := fetchDockerContainers(server.URL, false, "", false, false, nil)
@@ -165,6 +169,8 @@ func TestFetchDockerContainersHealthAndParentPropagation(t *testing.T) {
 		"booting": dockerContainerStateIconStarting,
 		"app":     dockerContainerStateIconStarting,
 		"stack":   dockerContainerStateIconWarn,
+		"down":    dockerContainerStateIconWarn,
+		"nap":     dockerContainerStateIconPaused,
 	}
 	for name, icon := range want {
 		if got[name] != icon {
@@ -173,8 +179,8 @@ func TestFetchDockerContainersHealthAndParentPropagation(t *testing.T) {
 	}
 
 	containers.sortByStateIconThenName()
-	if containers[0].StateIcon != dockerContainerStateIconWarn || containers[len(containers)-1].StateIcon != dockerContainerStateIconStarting {
-		t.Errorf("expected errors first and starting last among these, got %v", containers)
+	if containers[0].StateIcon != dockerContainerStateIconWarn || containers[len(containers)-1].StateIcon != dockerContainerStateIconPaused {
+		t.Errorf("expected errors first and paused last among these, got %v", containers)
 	}
 }
 
