@@ -100,7 +100,7 @@ func (widget *customAPIWidget) update(ctx context.Context) {
 	}
 
 	widget.Hidden = hidden
-	widget.CompiledHTML = rewriteImgSrcs(ctx, compiledHTML, widget.Providers)
+	widget.CompiledHTML = rewriteImgSrcs(ctx, compiledHTML, widget.Providers, customAPIRequestURLs(widget.CustomAPIRequest, widget.Subrequests)...)
 }
 
 func (widget *customAPIWidget) setProviders(providers *widgetProviders) {
@@ -109,7 +109,7 @@ func (widget *customAPIWidget) setProviders(providers *widgetProviders) {
 		return
 	}
 
-	compiledTemplate, err := template.New("").Funcs(customAPITemplateFuncs(providers)).Parse(widget.Template)
+	compiledTemplate, err := template.New("").Funcs(customAPITemplateFuncs(providers, customAPIRequestURLs(widget.CustomAPIRequest, widget.Subrequests)...)).Parse(widget.Template)
 	if err != nil {
 		slog.Error("Failed to recompile custom API template", "error", err)
 		return
@@ -476,7 +476,21 @@ func customAPIDoMathOp[T int | float64](a, b T, op string) T {
 	return 0
 }
 
-func customAPITemplateFuncs(providers *widgetProviders) template.FuncMap {
+// The request URLs the user configured; images on their hosts may come from a private address.
+func customAPIRequestURLs(primary *CustomAPIRequest, subrequests map[string]*CustomAPIRequest) []string {
+	var urls []string
+	if primary != nil {
+		urls = append(urls, primary.URL)
+	}
+	for _, req := range subrequests {
+		if req != nil {
+			urls = append(urls, req.URL)
+		}
+	}
+	return urls
+}
+
+func customAPITemplateFuncs(providers *widgetProviders, configuredURLs ...string) template.FuncMap {
 	var regexpCacheMu sync.Mutex
 	var regexpCache = make(map[string]*regexp.Regexp)
 
@@ -526,14 +540,14 @@ func customAPITemplateFuncs(providers *widgetProviders) template.FuncMap {
 		if providers == nil {
 			return rawURL
 		}
-		return providers.SecureImageURL(context.Background(), rawURL, false)
+		return providers.SecureImageURL(context.Background(), rawURL, false, configuredURLs...)
 	}
 
 	secureImageURLAllowInsecure := func(rawURL string) string {
 		if providers == nil {
 			return rawURL
 		}
-		return providers.SecureImageURL(context.Background(), rawURL, true)
+		return providers.SecureImageURL(context.Background(), rawURL, true, configuredURLs...)
 	}
 
 	funcs := template.FuncMap{

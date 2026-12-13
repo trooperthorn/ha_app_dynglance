@@ -15,7 +15,7 @@ func TestRewriteImgSrcsUnescapesURL(t *testing.T) {
 
 	got := string(rewriteImgSrcs(context.Background(), in, &widgetProviders{}))
 
-	if want := `src="./api/image-proxy/` + hashString(rawURL) + `"`; !strings.Contains(got, want) {
+	if want := `src="./api/image-proxy/` + hashString(imageCacheKey(rawURL, false)) + `"`; !strings.Contains(got, want) {
 		t.Fatalf("want %s in %s", want, got)
 	}
 	if want := `data-fallback-src="http://homeassistant.local:8123/api/camera_proxy/camera.door?token=abc&amp;width=320"`; !strings.Contains(got, want) {
@@ -31,7 +31,7 @@ func TestRewriteImgSrcsKeepsBareAmpersands(t *testing.T) {
 
 	got := string(rewriteImgSrcs(context.Background(), in, &widgetProviders{}))
 
-	if want := `src="./api/image-proxy/` + hashString(rawURL) + `"`; !strings.Contains(got, want) {
+	if want := `src="./api/image-proxy/` + hashString(imageCacheKey(rawURL, false)) + `"`; !strings.Contains(got, want) {
 		t.Fatalf("want %s in %s", want, got)
 	}
 	if want := `data-fallback-src="http://cam.local/snap.jpg?a=1&amp;timestamp=123&amp;region=eu"`; !strings.Contains(got, want) {

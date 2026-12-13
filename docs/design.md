@@ -80,7 +80,7 @@ that keep the file within a watched include tree. See
 ### Config variable substitution
 
 `internal/dynglance/config.go`, `parseConfigVariables` supports four forms
-inside `dynglance.yml` values:
+inside `dynglance.yml` values and keys:
 
 | Syntax | Behavior |
 | --- | --- |
@@ -88,6 +88,26 @@ inside `dynglance.yml` values:
 | `\${API_KEY}` | Escaped; used as-is in the config, with the backslash stripped. |
 | `${secret:api_key}` | Value loaded from `/run/secrets/api_key`. |
 | `${readFileFromEnv:PATH_TO_SECRET}` | Value loaded from the file path named by the `PATH_TO_SECRET` environment variable. |
+
+Each `${...}` is replaced with a placeholder (U+FDD0, an index, U+FDD0) before
+the text is parsed, and resolved inside the parsed scalar. Comments are never
+resolved, and a value cannot change the YAML structure around it. A plain
+scalar that held a placeholder has its tag cleared and is trimmed, so
+`port: ${PORT}` still decodes as an int as it did with text substitution.
+Quoted and block scalars keep the value exactly. Text that already contains
+U+FDD0 (a Unicode noncharacter) is rejected.
+
+`SUPERVISOR_TOKEN`, `HASSIO_TOKEN` and `CONFIG_UPLOAD_PASSWORD` are denied for
+`${...}`, `${env:...}` and `${readFileFromEnv:...}`. `run.sh` writes
+`password: ${env:CONFIG_UPLOAD_PASSWORD}` into the managed `config-upload:`
+block, so that one scalar is allowed when neither it nor the `config-upload`
+mapping has an anchor (an alias could otherwise copy it into a rendered field).
+
+`$include` splicing records the source file and line of every merged line.
+`parseYAMLIncludes` stores that map keyed by a SHA-256 of the merged text,
+because callers (the file watcher, Config Upload) pass only the bytes to
+`newConfigFromYAML`. `newConfigFromYAML` rewrites `line N:` in YAML and
+variable errors to `<file> line M:`.
 
 ## Custom API template functions
 

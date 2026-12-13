@@ -232,7 +232,9 @@
     }
 </style>
 
-{{ if .Error }}
+{{ if and .Error .ErrorsHidden }}
+    <div class="playing-empty">Unavailable</div>
+{{ else if .Error }}
     <div class="playing-error">
         {{ .Error }}
     </div>
