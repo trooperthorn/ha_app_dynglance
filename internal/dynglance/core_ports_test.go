@@ -2,6 +2,7 @@ package dynglance
 
 import (
 	"context"
+	"html/template"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -176,5 +177,30 @@ func TestLobstersDiscussionURLMustBeHTTP(t *testing.T) {
 	}
 	if posts[1].DiscussionUrl != "https://lobste.rs/s/abc" {
 		t.Errorf("https comments_url = %q", posts[1].DiscussionUrl)
+	}
+}
+
+// The login page is shown before sign-in, so it must not carry the custom footer HTML.
+func TestCustomFooterHiddenBeforeSignIn(t *testing.T) {
+	app := newIngressTestApp(t, `
+branding:
+  custom-footer: <p>private-footer-text</p>
+`)
+
+	render := func(tmpl *template.Template, pg *page) string {
+		data := &templateData{App: app, Page: pg}
+		app.populateTemplateRequestData(&data.Request, httptest.NewRequest("GET", "/", nil))
+		var out strings.Builder
+		if err := tmpl.Execute(&out, data); err != nil {
+			t.Fatalf("%s: %v", tmpl.Name(), err)
+		}
+		return out.String()
+	}
+
+	if strings.Contains(render(loginPageTemplate, nil), "private-footer-text") {
+		t.Error("login page shows the custom footer")
+	}
+	if !strings.Contains(render(pageTemplate, &app.Config.Pages[0]), "private-footer-text") {
+		t.Error("signed-in page lost the custom footer")
 	}
 }

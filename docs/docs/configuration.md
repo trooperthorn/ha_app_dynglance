@@ -332,7 +332,7 @@ Hides the footer when set to `true`.
 Hides the logo in the navigation when set to `true`.
 
 #### `custom-footer`
-Specify custom HTML to use for the footer.
+Specify custom HTML to use for the footer. The login and config upload pages, which can be opened before signing in, keep the default footer.
 
 #### `logo-text`
 Specify custom text to use instead of the "G" found in the navigation.
