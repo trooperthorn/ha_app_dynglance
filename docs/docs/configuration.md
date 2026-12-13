@@ -3192,7 +3192,7 @@ Preview:
 
 To display data from a remote server you need to have the monitoring agent running on that server. You can download the agent from [here](https://github.com/glanceapp/agent), though keep in mind that it is still in development and may not work as expected.
 
-Servers already running Prometheus [node_exporter](https://github.com/prometheus/node_exporter) can be used directly with `type: node-exporter`, without installing the agent.
+Servers already running Prometheus [node_exporter](https://github.com/prometheus/node_exporter) can be used directly with `type: node-exporter`, and servers running [Glances](https://glances.readthedocs.io/en/latest/api/restful.html) in web server mode with `type: glances`, without installing the agent.
 
 In the event that the CPU temperature goes over 80°C, a flame icon will appear next to the CPU. The progress indicators will also turn red (or the equivalent of your negative color) to hopefully grab your attention if anything is unusually high:
 
@@ -3215,7 +3215,7 @@ If not provided it will display the statistics of the server DynGlance is runnin
 | hide-swap | boolean | no | false |
 
 ###### `type`
-Whether to display statistics for the local server or a remote server. Possible values are `local`, `remote` (the monitoring agent) and `node-exporter`.
+Whether to display statistics for the local server or a remote server. Possible values are `local`, `remote` (the monitoring agent), `node-exporter` and `glances`.
 
 ###### `name`
 The name of the server which will be displayed on the widget. If not provided it will default to the server's hostname.
@@ -3228,7 +3228,7 @@ Whether to use a compact layout that hides system info, swap usage and the CPU 1
 ###### `hide-swap`
 Whether to hide the swap usage.
 
-##### Properties for `local`, `remote` and `node-exporter` servers
+##### Properties for `local`, `remote`, `node-exporter` and `glances` servers
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | cpu-temp-sensor | string | no |  |
@@ -3236,7 +3236,7 @@ Whether to hide the swap usage.
 | mountpoint-order | string | no | usage |
 | mountpoints | map\[string\]object | no |  |
 
-For a `remote` server, `cpu-temp-sensor` is set on the agent instead; the mountpoint options apply to the mountpoints the agent reports.
+For a `remote` server, `cpu-temp-sensor` is set on the agent instead; the mountpoint options apply to the mountpoints the agent reports. For a `glances` server, `cpu-temp-sensor` is the sensor's label in Glances, such as `Package id 0`, and the temperature is shown only when it is set; a label that doesn't exist is logged with the labels Glances has.
 
 ###### `cpu-temp-sensor`
 The name of the sensor to use for the CPU temperature. When not provided the widget will attempt to find the correct one, if it fails to do so the temperature will not be displayed. To view the available sensors you can use `sensors` command.
@@ -3286,7 +3286,7 @@ The name of the mountpoint which will be displayed on the widget. If not provide
 ###### `hide`
 Whether to hide this mountpoint from the widget.
 
-##### Properties for `remote` and `node-exporter` servers
+##### Properties for `remote`, `node-exporter` and `glances` servers
 | Name | Type | Required | Default |
 | ---- | ---- | -------- | ------- |
 | url | string | yes |  |
@@ -3299,8 +3299,13 @@ The URL and port of the server to fetch the statistics from. For `node-exporter`
 
 DynGlance asks node_exporter only for the `cpu`, `filesystem`, `hwmon`, `loadavg`, `meminfo`, `os`, `stat` and `uname` collectors, and uses the full metrics page if node_exporter refuses that, for example because one of them is disabled. Only Linux hosts are supported. `tmpfs` and `ramfs` mountpoints are hidden unless listed under `mountpoints`.
 
+For `glances`, give the address of the Glances web server, for example `http://192.168.1.10:61208`. DynGlance tries API version 5 first, then 4, and reads the `system`, `load`, `mem`, `memswap`, `fs`, `uptime` and `sensors` plugins; a disabled plugin leaves its part of the widget empty. With API version 4 the uptime is text, so the boot time isn't shown.
+
+###### `username` and `password`
+Only for `glances` servers started with a password: sent as HTTP basic auth. `username` defaults to `glances`. When `password` is set, `token` is not used.
+
 ###### `token`
-The authentication token to use when fetching the statistics.
+The authentication token to use when fetching the statistics. For `glances`, a bearer token from its `/api/5/token` endpoint.
 
 ###### `headers`
 Headers sent with the request, for example when the agent is behind a reverse proxy that needs its own credentials. `token`, when set, replaces any `Authorization` header given here. If the request is redirected to a different host, these headers are not sent there.
