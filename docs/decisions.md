@@ -306,3 +306,16 @@ session that fails a check is deleted, as an expired one is. Removing the
 `oidc:` block and restoring it with the same provider within 14 days brings
 back the old sessions, still subject to the checks. Not tested on a device
 or against a real provider.
+
+## 2026-12-12: passwordless Pi-hole; Reddit rewrite not ported
+
+`internal/dynglance/widget-dns-stats.go`. Ported Panonim/dynacat daadac5
+(Glance 72be293): Pi-hole v6 without a login password skips authentication.
+
+Dynacat 8f1c496 (shared backoff for Reddit RSS rate limits) and the Reddit
+rewrite it builds on were ported and then dropped before merge. On
+2026-12-12, from a residential connection, Reddit answered the subreddit
+RSS feed with 404 and the signed-out JSON listing with 403, and Dynacat
+issue #236 reports the guest-token path returning 403 and Reddit no longer
+accepting new API apps. The fallback could not help, so the Reddit widget
+stays as it was. Not tested against a live Pi-hole.
