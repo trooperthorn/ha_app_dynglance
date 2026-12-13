@@ -164,7 +164,9 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 		return nil, err
 	}
 
-	dynawidgetsCacheDir.Store(config.Server.CacheDir)
+	dynawidgetsCacheDirMu.Lock()
+	defer dynawidgetsCacheDirMu.Unlock()
+	dynawidgetsCacheDir = config.Server.CacheDir
 
 	for p := range config.Pages {
 		for w := range config.Pages[p].HeadWidgets {

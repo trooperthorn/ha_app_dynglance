@@ -140,3 +140,25 @@ func TestDynawidgetsBranchLogsWarning(t *testing.T) {
 		t.Errorf("following a branch did not log a warning: %s", out)
 	}
 }
+
+func TestDynawidgetsWithoutCacheDirUsesAssetsDir(t *testing.T) {
+	assetsDir := t.TempDir()
+	prev := dynawidgetsAssetsDir
+	dynawidgetsAssetsDir = assetsDir
+	t.Cleanup(func() { dynawidgetsAssetsDir = prev })
+	cached := filepath.Join(assetsDir, dynawidgetsPinnedRef, dynawidgetsTestSlug+".txt")
+	if err := os.MkdirAll(filepath.Dir(cached), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cached, []byte(dynawidgetsTestTemplate), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fake := useDynawidgetsFakeNetwork(t, nil)
+
+	if _, err := newDynawidgetsTestConfig("", ""); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	if len(fake.requests) != 0 {
+		t.Errorf("template under %s was not used: %v", assetsDir, fake.requests)
+	}
+}

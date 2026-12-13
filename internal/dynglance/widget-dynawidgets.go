@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -29,8 +29,15 @@ var dynawidgetsRepoPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}
 var dynawidgetsCommitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // Widgets initialize while the config is parsed, before the application exists,
-// so newConfigFromYAML passes server.cache-dir to them through here.
-var dynawidgetsCacheDir atomic.Value
+// so newConfigFromYAML passes server.cache-dir to them through here. It holds the
+// lock while its widgets initialize because a config upload and a reload can parse
+// at the same time.
+var dynawidgetsCacheDirMu sync.Mutex
+var dynawidgetsCacheDir string
+
+// Used when server.cache-dir is unset: Docker installs mount /app/assets, so the
+// cache stays where earlier releases kept it and persists.
+var dynawidgetsAssetsDir = "/app/assets/dynawidgets"
 
 type dynawidgetsWidget struct {
 	widgetBase        `yaml:",inline"`
@@ -78,13 +85,13 @@ func (widget *dynawidgetsWidget) initialize() error {
 		return fmt.Errorf("repo %q is invalid", repo)
 	}
 	if !dynawidgetsCommitPattern.MatchString(repo) {
-		slog.Warn("Dynawidget follows a branch; its template can change upstream and runs unreviewed on the dashboard", "widget", slug, "repo", repo)
+		slog.Warn("Dynawidget template comes from a branch, not a pinned commit; it was not reviewed and runs on the dashboard", "widget", slug, "repo", repo)
 	}
-	cacheDir, _ := dynawidgetsCacheDir.Load().(string)
-	if cacheDir == "" {
-		cacheDir = ".cache"
+	cacheDir := dynawidgetsAssetsDir
+	if dynawidgetsCacheDir != "" {
+		cacheDir = filepath.Join(dynawidgetsCacheDir, "dynawidgets")
 	}
-	templateContent, title, required, err := dynawidgetsResolveTemplate(filepath.Join(cacheDir, "dynawidgets"), slug, repo)
+	templateContent, title, required, err := dynawidgetsResolveTemplate(cacheDir, slug, repo)
 	if err != nil {
 		return fmt.Errorf("resolving dynawidget template: %w", err)
 	}

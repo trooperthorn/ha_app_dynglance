@@ -1268,7 +1268,7 @@ Display widgets from the [Dynawidgets community repository](https://github.com/P
 
 > [!NOTE]
 >
-> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are downloaded from a fixed, reviewed commit of the repository and cached in `server.cache-dir`. A template is HTML that runs on your dashboard, so only set `repo` to a commit or branch you trust.
+> Dynawidgets widgets are built by the community and leverage the custom-api widget system under the hood. Templates are downloaded from a fixed, reviewed commit of the repository and cached locally. A template is HTML that runs on your dashboard, so only set `repo` to a commit or branch you trust.
 
 Examples:
 
@@ -1315,7 +1315,7 @@ Examples:
 | subrequests | map of requests | no | |
 
 ##### `widget`
-The slug of the widget from the dynawidgets repository. This is the only required property. The widget template is fetched once and cached to `{cache-dir}/dynawidgets/{repo}/{widget}.txt`, where `cache-dir` is [`server.cache-dir`](#cache-dir) (default `.cache`). A cached template is used without network access. Example:
+The slug of the widget from the dynawidgets repository. This is the only required property. The widget template is fetched once and cached to `{cache-dir}/dynawidgets/{repo}/{widget}.txt`, where `cache-dir` is [`server.cache-dir`](#cache-dir). If `server.cache-dir` is not set, the cache is `/app/assets/dynawidgets/{repo}/{widget}.txt`, which the Docker install mounts. A cached template is used without network access. Example:
 
 ```yaml
 widget: daily-chess-puzzle
