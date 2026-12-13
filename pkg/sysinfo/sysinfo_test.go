@@ -30,6 +30,24 @@ func TestInferCPUTempSensor(t *testing.T) {
 			want: "coretemp_package_id_0",
 		},
 		{
+			// Tctl carries a fixed offset on these CPUs (10C on a 2700X, 27C on
+			// Threadripper 1000/2000); Tdie is the real die temperature.
+			name: "amd k10temp reports Tdie alongside an offset Tctl",
+			readings: []sensors.TemperatureStat{
+				{SensorKey: "k10temp_tctl", Temperature: 70},
+				{SensorKey: "k10temp_tdie", Temperature: 60},
+			},
+			want: "k10temp_tdie",
+		},
+		{
+			name: "zenpower reports Tctl and Tdie",
+			readings: []sensors.TemperatureStat{
+				{SensorKey: "zenpower_tctl", Temperature: 70},
+				{SensorKey: "zenpower_tdie", Temperature: 60},
+			},
+			want: "zenpower_tdie",
+		},
+		{
 			name: "zenpower reports Tdie",
 			readings: []sensors.TemperatureStat{
 				{SensorKey: "zenpower_tdie", Temperature: 60},

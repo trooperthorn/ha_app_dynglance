@@ -331,8 +331,9 @@ var cpuTempChips = []string{
 }
 
 // Labels preferred when a chip reports several temperatures, e.g. k10temp exposes Tctl
-// alongside a per-die Tccd1 and Tccd2.
-var cpuTempLabels = []string{"package_id_0", "tctl", "tdie", "cpu"}
+// alongside a per-die Tccd1 and Tccd2. Tdie comes before Tctl because when both exist,
+// Tctl carries a fixed offset over the real die temperature.
+var cpuTempLabels = []string{"package_id_0", "tdie", "tctl", "cpu"}
 
 func inferCPUTempSensor(readings []sensors.TemperatureStat) *sensors.TemperatureStat {
 	for _, chip := range cpuTempChips {
