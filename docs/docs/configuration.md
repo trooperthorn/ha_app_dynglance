@@ -772,6 +772,11 @@ columns:
     widgets: ...
 ```
 
+## Quick launch
+Press **Ctrl+K** (**Cmd+K** on a Mac) or **/**, or the magnifier in the header or the mobile bar, and type to jump to a page, a bookmark, a monitored site or a container with a link. Arrow keys choose, Enter opens, Ctrl+Enter opens in a new tab, Esc closes.
+
+The list is built from your config each time it opens, and only from pages you may open: with [login or per-page access](authentication.md), links on pages you can't see are not listed. Pages hidden from the navigation aren't listed themselves, but their links are. Bookmarks and sites open the way they do on the page (a new tab unless `same-tab` is set). Only `http`, `https` and relative links are listed. `/` is left alone on a dashboard that uses it as a page's `key-bind`, and it does nothing while you type in a field.
+
 ## Widgets
 ### Actions
 Buttons that call Home Assistant services, for example to turn on a scene, open the garage or wake a computer. The server calls Home Assistant's REST API (`POST /api/services/<domain>/<service>`) with a long-lived access token, so the token never reaches the browser. The page only says which button was pressed: the service and its data come from the config, so nobody can use the button to call anything else.
