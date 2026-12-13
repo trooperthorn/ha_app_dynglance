@@ -270,8 +270,24 @@ func writeHistoryEntry(dir string, at time.Time, user string, contents []byte) e
 	if len(user) > 64 {
 		user = user[:64]
 	}
-	name := at.UTC().Format(settingsHistoryLayout) + "-" + user + ".yml"
-	return os.WriteFile(filepath.Join(dir, name), contents, 0o600) // #nosec G703 -- dir is ui/.history next to the config; name is a timestamp and a user name reduced to [a-z0-9_-]
+	// Two saves within a millisecond would share a name; step forward instead of overwriting.
+	for range 1000 {
+		name := at.UTC().Format(settingsHistoryLayout) + "-" + user + ".yml"
+		file, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 G703 -- dir is ui/.history next to the config; name is a timestamp and a user name reduced to [a-z0-9_-]
+		if errors.Is(err, os.ErrExist) {
+			at = at.Add(time.Millisecond)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := file.Write(contents); err != nil {
+			file.Close()
+			return err
+		}
+		return file.Close()
+	}
+	return errors.New("no free history file name")
 }
 
 // listHistoryEntries returns history entries, newest first.

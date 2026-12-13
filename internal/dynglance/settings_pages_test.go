@@ -224,7 +224,6 @@ func TestSaveUIPages(t *testing.T) {
 	if got := callSettings(t, app.handleSettingsUIPagesSave, "POST", "/", uiPagesSaveRequest{Content: second, BaseVersion: first.resp.Version}, ""); got.status != http.StatusOK {
 		t.Fatalf("second save: %d %+v", got.status, got.resp)
 	}
-	time.Sleep(2 * time.Millisecond)
 
 	entries, _ = listHistoryEntries(historyDir)
 	if len(entries) != 2 {
@@ -281,6 +280,24 @@ func TestHistoryIsPruned(t *testing.T) {
 	}
 	if want := start.Add(time.Duration(settingsHistoryToKeep+4) * time.Second).Format(settingsHistoryLayout); !strings.HasPrefix(entries[0].ID, want) {
 		t.Errorf("newest entry %s, want it to start with %s", entries[0].ID, want)
+	}
+}
+
+func TestHistoryEntriesInTheSameMillisecondAreKept(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	for _, contents := range []string{"first", "second", "third"} {
+		if err := writeHistoryEntry(dir, at, "alice", []byte(contents)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, _ := listHistoryEntries(dir)
+	if len(entries) != 3 {
+		t.Fatalf("entries = %+v, want 3", entries)
+	}
+	newest, _ := os.ReadFile(filepath.Join(dir, entries[0].ID+".yml"))
+	if string(newest) != "third" {
+		t.Errorf("newest entry holds %q, want third", newest)
 	}
 }
 
