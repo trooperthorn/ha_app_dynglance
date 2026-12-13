@@ -44,10 +44,8 @@ SSE tick for the page indefinitely.
 `internal/dynglance/dynglance.go`, `effectiveBaseURL`: the effective base
 path prefixing every generated link, redirect, and cookie is the Home
 Assistant Ingress path when present, otherwise the statically configured
-`server.base-url` (for manually reverse-proxied setups). The mechanism and
-the bug this fixes are documented in full in `docs/docs/home-assistant.md`
-("Viewing the dashboard via the sidebar (Ingress)"); this note exists only so
-a reader of `dynglance.go` knows to look there.
+`server.base-url` (for manually reverse-proxied setups). The user-facing
+behaviour is described in the introduction of `docs/docs/home-assistant.md`.
 
 `StaticAssetPath` (also in `dynglance.go`) must be called with the
 requesting page's effective base URL (`.Request.BaseURL` in templates), not

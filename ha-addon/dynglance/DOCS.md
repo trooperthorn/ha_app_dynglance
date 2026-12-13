@@ -51,7 +51,7 @@ See the full configuration reference at
    mounts Home Assistant's `/config` read-only at `/homeassistant` inside the
    container, so `dynglance.yml` can `$include` YAML files you keep there
    (e.g. under a `dynglance/` folder), instead of duplicating them. See
-   [docs/docs/home-assistant.md](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#5-referencing-config-files-that-live-in-your-home-assistant-config-folder).
+   [docs/docs/home-assistant.md](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#6-referencing-config-files-that-live-in-your-home-assistant-config-folder).
 2. **Edit the file directly** via the File editor/Studio Code Server add-ons,
    as described above.
 3. **Upload or drag-and-drop from the browser** - see [Config Upload](#config-upload)
@@ -102,10 +102,11 @@ Ingress traffic only reaches the add-on over Supervisor's internal Docker
 network (already gated by your Home Assistant login), most users leave
 DynGlance's own auth disabled and rely on Ingress/HA authentication instead.
 If you do want DynGlance-level auth (e.g. because you also expose port 8080
-directly), generate a key with:
+directly), generate a key on any computer with Docker (Home Assistant OS
+has no `docker exec` into the add-on):
 
 ```
-docker exec -it addon_dynglance dynglance secret:make
+docker run --rm ghcr.io/trooperthorn/ha_app_dynglance secret:make
 ```
 
 and put the result in `auth.secret-key`.
@@ -153,7 +154,8 @@ the port mapping in the add-on's **Network** tab.
 
 - `/config` (mapped to the add-on's `addon_config` share) holds `dynglance.yml`
   and anything else you put next to it (custom CSS, a `favicon`, etc.) - this
-  survives add-on updates/reinstalls.
+  survives add-on updates/reinstalls. To serve your own icons and images, see
+  [Using your own icons, images and CSS](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/home-assistant.md#8-using-your-own-icons-images-and-css).
 - `/data` (always private to the add-on) holds the image cache and the
   to-do widget's SQLite database, so restarting the add-on doesn't lose them.
 
@@ -174,3 +176,9 @@ If you still see the add-on become unresponsive, check the add-on's log for
 widgets that time out repeatedly (a slow RSS feed, an unreachable Docker
 host, etc.) and either fix/remove that widget or increase its `cache`/
 `update-interval` so it's retried less aggressively.
+
+## Troubleshooting
+
+For widget errors, logs, testing whether the add-on can reach a service,
+and how to report a bug, see
+[docs/docs/troubleshooting.md](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/troubleshooting.md).
