@@ -792,3 +792,11 @@ Third of the three Settings PRs.
 - **Network rule.** The page is fetched with private access limited to its own host, like icons in the config. Each icon candidate gets private access only if it's on that same host (`onConfiguredHost`); one on another host must be public. That keeps page content from steering the app at the LAN, as with the image cache SSRF fix.
 - **Rejected.** A third-party favicon service (Homepage uses Google's): it would send every bookmarked address to that service and can't see LAN sites.
 - **Limits.** Discovery runs on each config load with a 5 second budget for the whole widget, in parallel; the icon files themselves are reused from the cache. Self-signed HTTPS sites get no icon, since bookmarks have no `allow-insecure`.
+
+## 2026-12-13: Bookmarks grid style, ported from Glance's dev branch
+
+`internal/dynglance/widget-bookmarks.go`, `templates/bookmarks-grid.html`, `static/css/widget-bookmarks.css`; described in `docs/docs/configuration.md` (Bookmarks, `style`).
+
+- **Source.** Glance `df9b886` on `dev` (unreleased), "Add grid style for bookmarks widget". Same option (`style: grid`), the same one-group rule, and the same tile sizes.
+- **Differences.** The fork has neither Glance's added utility classes nor `ElemWithClass`, so the tile styles live under `.bookmarks-grid-*` in the bookmarks stylesheet and the icon is a plain `<img>` with the `flat-icon` class for auto-invert icons. The grid keeps the fork's per-link target logic and `frameless`. Glance's new "must have at least one group" error isn't ported: an empty list widget has always been allowed here.
+- **Validation.** Any `style` other than `grid` or empty is a config error, so a typo doesn't silently fall back to the list.

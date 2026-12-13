@@ -1,15 +1,20 @@
 package dynglance
 
 import (
+	"errors"
 	"html/template"
 )
 
-var bookmarksWidgetTemplate = mustParseTemplate("bookmarks.html", "widget-base.html")
+var (
+	bookmarksWidgetTemplate     = mustParseTemplate("bookmarks.html", "widget-base.html")
+	bookmarksGridWidgetTemplate = mustParseTemplate("bookmarks-grid.html", "widget-base.html")
+)
 
 type bookmarksWidget struct {
 	widgetBase    `yaml:",inline"`
 	cachedHTML    template.HTML `yaml:"-"`
 	Frameless     bool          `yaml:"frameless"`
+	Style         string        `yaml:"style"`
 	AutoIcons     bool          `yaml:"auto-icons"`
 	defaultTarget string
 	Groups        []struct {
@@ -39,6 +44,16 @@ func (widget *bookmarksWidget) setDefaultLinkTarget(target string) {
 
 func (widget *bookmarksWidget) initialize() error {
 	widget.withTitle("Bookmarks").withError(nil)
+
+	switch widget.Style {
+	case "":
+	case "grid":
+		if len(widget.Groups) != 1 {
+			return errors.New("grid style can only be used with exactly one group")
+		}
+	default:
+		return errors.New("style must be grid or left out")
+	}
 
 	for g := range widget.Groups {
 		group := &widget.Groups[g]
@@ -73,12 +88,19 @@ func (widget *bookmarksWidget) setProviders(providers *widgetProviders) {
 	widget.widgetBase.setProviders(providers)
 	widget.cacheIcons()
 	widget.cacheAutoIcons(providers.imageCache)
-	widget.cachedHTML = widget.renderTemplate(widget, bookmarksWidgetTemplate)
+	widget.cachedHTML = widget.renderTemplate(widget, widget.template())
+}
+
+func (widget *bookmarksWidget) template() *template.Template {
+	if widget.Style == "grid" {
+		return bookmarksGridWidgetTemplate
+	}
+	return bookmarksWidgetTemplate
 }
 
 func (widget *bookmarksWidget) Render() template.HTML {
 	if widget.cachedHTML == "" {
-		widget.cachedHTML = widget.renderTemplate(widget, bookmarksWidgetTemplate)
+		widget.cachedHTML = widget.renderTemplate(widget, widget.template())
 	}
 
 	return widget.cachedHTML
