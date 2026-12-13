@@ -54,10 +54,16 @@ requesting page's effective base URL (`.Request.BaseURL` in templates), not
 the static `server.base-url` config value, so embedded asset links still
 resolve correctly when accessed through Ingress.
 
-The `assetResolver` passed into `widgetProviders` is resolved once per widget
-refresh, not per request (there is no HTTP request in scope at that point),
-so unlike page and asset links it cannot be made Ingress-path aware; it falls
-back to the static `server.base-url` config value.
+Links built outside a request (the `assetResolver` in `widgetProviders`,
+image-cache and image-proxy URLs, icon `/assets/` paths, and the branding
+favicon, app icon and logo set at startup) cannot read `X-Ingress-Path`.
+They go through `appLocalURL`: with no `server.base-url` (the Home
+Assistant app) the link is relative, `./.cache/...`, which the browser
+resolves against the page. Every HTML page is served one level below the
+base (`/`, `/{page}`, `/login`, `/config-upload`), so `./` is always the app
+root, under Ingress and on the direct port. With a `server.base-url` the
+link keeps that prefix. A new HTML route nested deeper than one level would
+break this and must use `.Request.BaseURL` instead.
 
 ## Config file watching
 
