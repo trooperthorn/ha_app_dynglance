@@ -476,6 +476,8 @@ func newApplication(c *config) (*application, error) {
 		app.todoStorage = newTodoStorage(dbPath)
 	}
 
+	setNumberLanguage(c.Locale.Language)
+
 	return app, nil
 }
 

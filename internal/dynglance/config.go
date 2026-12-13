@@ -36,6 +36,7 @@ type config struct {
 	// LinkTarget is the default for pages without their own `link-target`.
 	LinkTarget string `yaml:"link-target"`
 
+	Locale localeConfig `yaml:"locale"`
 	Server struct {
 		Host              string       `yaml:"host"`
 		Port              uint16       `yaml:"port"`
@@ -243,6 +244,7 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 		}
 
 		for w := range config.Pages[p].HeadWidgets {
+			applyLocaleDefaults(config.Pages[p].HeadWidgets[w], config.Locale)
 			if err := config.Pages[p].HeadWidgets[w].initialize(); err != nil {
 				return nil, fmt.Errorf("page %q, head-widgets: %w", config.Pages[p].Title, formatWidgetInitError(err, config.Pages[p].HeadWidgets[w]))
 			}
@@ -250,6 +252,7 @@ func newConfigFromYAML(contents []byte) (*config, error) {
 
 		for c := range config.Pages[p].Columns {
 			for w := range config.Pages[p].Columns[c].Widgets {
+				applyLocaleDefaults(config.Pages[p].Columns[c].Widgets[w], config.Locale)
 				if err := config.Pages[p].Columns[c].Widgets[w].initialize(); err != nil {
 					return nil, fmt.Errorf("page %q, column %d: %w", config.Pages[p].Title, c+1, formatWidgetInitError(err, config.Pages[p].Columns[c].Widgets[w]))
 				}
@@ -922,6 +925,9 @@ func isConfigStateValid(config *config) error {
 		if !validLinkTarget(page.LinkTarget) {
 			return fmt.Errorf("page %q: link-target must be one of _blank, _self, _top or _parent, got %q", page.Title, page.LinkTarget)
 		}
+	}
+	if err := config.Locale.validate(); err != nil {
+		return err
 	}
 
 	if len(config.Pages) == 0 {
