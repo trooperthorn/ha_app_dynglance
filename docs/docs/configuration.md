@@ -1720,6 +1720,8 @@ Preview:
 
 ![](images/group-widget-preview.png)
 
+The selected tab stays selected when the widget refreshes and when the page reloads in the same browser tab. To open a page on a given tab, add the tab's title to the address after a `#`, written in lowercase with spaces and punctuation replaced by `-`. In the example above, `/home#r-games` opens the `r/games` tab. A link to `#r-games` from another widget on the same page switches the tab without reloading.
+
 #### Sharing properties
 
 To avoid repetition you can use [YAML anchors](https://support.atlassian.com/bitbucket-cloud/docs/yaml-anchors/) and share properties between widgets.

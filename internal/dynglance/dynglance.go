@@ -430,31 +430,8 @@ func newApplication(c *config) (*application, error) {
 	// Init todo storage
 	//
 
-	needsTodoDB := false
-	for p := range config.Pages {
-		for _, w := range config.Pages[p].HeadWidgets {
-			if tw, ok := w.(*todoWidget); ok && tw.Storage == "server" {
-				needsTodoDB = true
-				break
-			}
-		}
-		if needsTodoDB {
-			break
-		}
-		for c := range config.Pages[p].Columns {
-			for _, w := range config.Pages[p].Columns[c].Widgets {
-				if tw, ok := w.(*todoWidget); ok && tw.Storage == "server" {
-					needsTodoDB = true
-					break
-				}
-			}
-			if needsTodoDB {
-				break
-			}
-		}
-	}
-
-	if needsTodoDB {
+	// collectTodoListIDs walks groups and split-columns, so nested lists count too.
+	if len(app.todoListIDToPages) > 0 {
 		dbPath := config.Server.DBPath
 		if dbPath == "" {
 			dbPath = "/app/assets/dynglance.db"
