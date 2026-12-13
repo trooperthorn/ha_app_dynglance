@@ -56,3 +56,12 @@ func TestSelfhstIconsPinnedToMainBranch(t *testing.T) {
 		t.Errorf("fallbacks for unpinned URL = %q", got)
 	}
 }
+
+// The Reddit JSON API now rejects these requests, so the step always failed.
+func TestDiagnoseSkipsRedditAPI(t *testing.T) {
+	for _, step := range diagnosticSteps {
+		if step.name == "fetch data from Reddit API" {
+			t.Fatalf("diagnose still runs %q", step.name)
+		}
+	}
+}
