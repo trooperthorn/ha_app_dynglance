@@ -1,5 +1,6 @@
 import { setupPopovers } from './popover.js';
 import { setupMasonries } from './masonry.js';
+import { setupWidgetCollapse } from './widget-collapse.js';
 import { throttledDebounce, isElementVisible, openURLInNewTab } from './utils.js';
 import { elem, find, findAll } from './templating.js';
 
@@ -1369,6 +1370,7 @@ async function setupPage() {
     pageContentElement.innerHTML = pageContent;
 
     try {
+        setupWidgetCollapse();
         setupPopovers();
         setupClocks()
         await setupCalendars();
