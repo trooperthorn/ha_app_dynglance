@@ -885,6 +885,8 @@ Preview:
 | ---- | ---- | -------- | ------- |
 | first-day-of-week | string | no | monday |
 | hosts | array | no | |
+| ics | array | no | |
+| home-assistant | object | no | |
 | update-interval | string | no | 15m |
 
 ##### `first-day-of-week`
@@ -919,6 +921,7 @@ You can configure multiple hosts, including several of the same type (for exampl
 | token | string | yes | |
 | public-url | string | no | value of `url` |
 | allow-insecure | boolean | no | false |
+| headers | key (string) & value (string) | no | |
 
 `url`
 
@@ -936,8 +939,90 @@ Optionally override the URL used for the release links in the popover. Useful wh
 
 Whether to allow invalid/self-signed certificates when making requests to the instance.
 
+`headers`
+
+Extra request headers, for example the headers a reverse proxy in front of the instance needs. The API key is always sent as `X-Api-Key`.
+
+##### `ics`
+Optionally show events from ICS (iCalendar) feeds, such as the secret iCal address of a Google calendar or a Nextcloud calendar subscription link. Feeds are fetched by the server, so they must be reachable from where DynGlance runs. Events are shown the same way as releases, with the time and location in the popover. Anyone who can open the page can read the events, so put the page behind [login or per-page access](authentication.md) if it is reachable without signing in.
+
+```yaml
+- type: calendar
+  ics:
+    - url: ${secret:family_calendar_url}
+      name: Family
+      color: 200 50 50
+    - url: https://cloud.example.com/remote.php/dav/calendars/me/work?export
+      name: Work
+      basic-auth:
+        username: me
+        password: ${secret:nextcloud_app_password}
+```
+
+###### Properties for each feed
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| url | string | yes | |
+| name | string | no | Calendar |
+| color | HSL | no | primary color |
+| headers | key (string) & value (string) | no | |
+| basic-auth | object | no | |
+| allow-insecure | boolean | no | false |
+
+`url`
+
+An `http://`, `https://` or `webcal://` address of the feed. Private feed addresses contain a secret, so keep them in a secret or environment variable rather than in the file. The address is not written to the logs.
+
+`name`
+
+Shown above each event in the popover.
+
+`color`
+
+The color of the source name in the popover, and of the day marker when every event on that day has this color. Uses the same HSL format as the [theme](#theme) colors, for example `200 50 50`.
+
+`basic-auth`
+
+A `username` and `password` sent with the request.
+
+Supported: events (`VEVENT`) with `DTSTART` and `DTEND` as dates (all-day) or date-times (UTC, `TZID` or floating local time), `SUMMARY`, `LOCATION`, `DESCRIPTION`, cancelled events, and repeating events with `RRULE` `FREQ` of `DAILY`, `WEEKLY`, `MONTHLY` or `YEARLY` with `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY` and `WKST`. `EXDATE` and moved instances (`RECURRENCE-ID`) are honoured. Other `RRULE` parts, such as `BYMONTH` or `BYSETPOS`, are ignored (logged at debug level), so those events can show on the wrong days; `BYDAY` is ignored in yearly rules. `TZID` can be an IANA name such as `Europe/Berlin` or a Windows name such as `W. Europe Standard Time` (written by Outlook and Exchange); other names fall back to the server's time zone with a warning in the log, and the feed's `VTIMEZONE` blocks are not read. Days are placed in the server's time zone (the add-on's `timezone` option).
+
+##### `home-assistant`
+Optionally show events from Home Assistant calendar entities, read with Home Assistant's REST API (`/api/calendars/<entity_id>`). See [Home Assistant](home-assistant.md) for creating the long-lived access token.
+
+```yaml
+- type: calendar
+  home-assistant:
+    url: http://homeassistant:8123
+    calendars:
+      - calendar.family
+      - entity: calendar.work
+        name: Work
+        color: 30 80 55
+```
+
+###### Properties
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| url | string | yes | |
+| token | string | no | the `HA_TOKEN` environment variable |
+| allow-insecure | boolean | no | false |
+| calendars | array | yes | |
+
+`url`
+
+The address of Home Assistant as seen from DynGlance. When DynGlance runs as the Home Assistant add-on, `http://homeassistant:8123` reaches Home Assistant on the internal network (use `https://` if Home Assistant itself serves HTTPS). There is no default, so the token is never sent to an address you didn't choose.
+
+`token`
+
+A long-lived access token. When it is not set, the `HA_TOKEN` environment variable is used, which the add-on fills from its **Home Assistant long-lived token** option.
+
+`calendars`
+
+Calendar entity ids, either as plain strings or as objects with `entity`, `name` (default: the entity id) and `color` (same as for `ics`).
+
 ##### `update-interval`
-How often the calendar polls for release updates without reloading the page. The value is a string and must be a number followed by one of s (seconds), m (minutes) or h (hours). Only relevant when `hosts` is configured. Default is `15m`.
+How often the calendar polls for release and event updates without reloading the page. The value is a string and must be a number followed by one of s (seconds), m (minutes) or h (hours). Only relevant when `hosts`, `ics` or `home-assistant` is configured. Default is `15m`.
 
 ### ChangeDetection.io
 Display a list watches from changedetection.io.
