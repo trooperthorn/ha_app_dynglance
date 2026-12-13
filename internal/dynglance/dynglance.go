@@ -14,7 +14,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,8 +32,6 @@ var (
 
 const STATIC_ASSETS_CACHE_DURATION = 24 * time.Hour
 const REMOTE_IMAGE_CACHE_DURATION = 7 * 24 * time.Hour
-
-var reservedPageSlugs = []string{"login", "logout", "callback"}
 
 type imageProxyInfo struct {
 	URL           string
@@ -334,10 +331,6 @@ func newApplication(c *config) (*application, error) {
 		}
 
 		page.NameIcon.prepare(providers)
-
-		if slices.Contains(reservedPageSlugs, page.Slug) {
-			return nil, fmt.Errorf("page slug \"%s\" is reserved", page.Slug)
-		}
 
 		app.slugToPage[page.Slug] = page
 

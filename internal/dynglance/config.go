@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -473,20 +474,45 @@ var configSourceMaps = struct {
 	byHash map[[sha256.Size]byte][]configSourceLine
 }{byHash: make(map[[sha256.Size]byte][]configSourceLine)}
 
-func parseYAMLIncludes(mainFilePath string) ([]byte, map[string]struct{}, error) {
-	contents, sources, includes, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0)
-	if err != nil {
-		return nil, nil, err
-	}
-
+func rememberConfigSourceLines(contents []byte, sources []configSourceLine) {
 	configSourceMaps.Lock()
 	defer configSourceMaps.Unlock()
 	if len(configSourceMaps.byHash) >= 16 {
 		clear(configSourceMaps.byHash)
 	}
 	configSourceMaps.byHash[sha256.Sum256(contents)] = sources
+}
 
+func parseYAMLIncludes(mainFilePath string) ([]byte, map[string]struct{}, error) {
+	contents, sources, includes, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0, os.ReadFile)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	rememberConfigSourceLines(contents, sources)
 	return contents, includes, nil
+}
+
+// parseYAMLIncludesWithOverride resolves the config as if overridePath held contents, so an upload can be
+// checked as part of the whole config before anything is written.
+func parseYAMLIncludesWithOverride(mainFilePath, overridePath string, contents []byte) ([]byte, error) {
+	overridePath, err := filepath.Abs(overridePath)
+	if err != nil {
+		return nil, err
+	}
+
+	expanded, sources, _, err := recursiveParseYAMLIncludes(mainFilePath, nil, 0, func(path string) ([]byte, error) {
+		if abs, err := filepath.Abs(path); err == nil && abs == overridePath {
+			return contents, nil
+		}
+		return os.ReadFile(path) // #nosec G304 -- same trust level as parseYAMLIncludes
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	rememberConfigSourceLines(expanded, sources)
+	return expanded, nil
 }
 
 func lookupConfigSourceLines(contents []byte) []configSourceLine {
@@ -495,12 +521,12 @@ func lookupConfigSourceLines(contents []byte) []configSourceLine {
 	return configSourceMaps.byHash[sha256.Sum256(contents)]
 }
 
-func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{}, depth int) ([]byte, []configSourceLine, map[string]struct{}, error) {
+func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{}, depth int, readFile func(string) ([]byte, error)) ([]byte, []configSourceLine, map[string]struct{}, error) {
 	if depth > CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT {
 		return nil, nil, nil, fmt.Errorf("recursion depth limit of %d reached", CONFIG_INCLUDE_RECURSION_DEPTH_LIMIT)
 	}
 
-	mainFileContents, err := os.ReadFile(mainFilePath) // #nosec G304 G703 -- mainFilePath is the CLI-provided config path or a $include from it; whoever can write dynglance.yml already has full app control, same trust level as Config Upload
+	mainFileContents, err := readFile(mainFilePath) // #nosec G304 G703 -- mainFilePath is the CLI-provided config path or a $include from it; whoever can write dynglance.yml already has full app control, same trust level as Config Upload
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("reading %s: %w", mainFilePath, err)
 	}
@@ -536,7 +562,7 @@ func recursiveParseYAMLIncludes(mainFilePath string, includes map[string]struct{
 
 		var fileContents []byte
 		var fileSources []configSourceLine
-		fileContents, fileSources, includes, err = recursiveParseYAMLIncludes(includeFilePath, includes, depth+1)
+		fileContents, fileSources, includes, err = recursiveParseYAMLIncludes(includeFilePath, includes, depth+1, readFile)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -676,6 +702,11 @@ func configFilesWatcher(
 	}, nil
 }
 
+// reservedPageSlugs were refused before 2026.12.13. warnPageSlugs collide
+// with a built-in route too, but loaded before, so they only warn.
+var reservedPageSlugs = []string{"login", "logout", "callback"}
+var warnPageSlugs = []string{"config-upload", "settings", "api", "static", "assets", ".cache", "manifest.json"}
+
 func isConfigStateValid(config *config) error {
 	if len(config.Pages) == 0 {
 		return fmt.Errorf("no pages configured")
@@ -746,6 +777,18 @@ func isConfigStateValid(config *config) error {
 
 		if page.Title == "" {
 			return fmt.Errorf("page %d has no name", i+1)
+		}
+
+		slug := page.Slug
+		if slug == "" {
+			slug = titleToSlug(page.Title)
+		}
+		if slices.Contains(reservedPageSlugs, slug) {
+			return fmt.Errorf("page %d: slug %q is reserved for a built-in route, set a different slug", i+1, slug)
+		}
+		if slices.Contains(warnPageSlugs, slug) {
+			slog.Warn("Page slug is reserved for a built-in route and may be unreachable now or in a later release; set a different slug",
+				"page", i+1, "slug", slug)
 		}
 
 		if page.Width != "" && (page.Width != "wide" && page.Width != "slim" && page.Width != "default") {

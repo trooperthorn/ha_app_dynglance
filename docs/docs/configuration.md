@@ -560,6 +560,8 @@ pages:
 #### `slug`
 The URL friendly version of the title which is used to access the page. For example if the title of the page is "RSS Feeds" you can make the page accessible via `localhost:8080/feeds` by setting the slug to `feeds`. If not defined, it will automatically be generated from the title.
 
+A page whose slug, set here or generated from the title, is `login`, `logout` or `callback` is rejected. `config-upload`, `settings`, `api`, `static`, `assets`, `.cache` and `manifest.json` collide with built-in routes too: such a page logs a warning and may be unreachable now or in a later release. Give a page titled "Settings" its own slug, for example `slug: my-settings`.
+
 #### `dynamic-updates`
 Controls whether automatic dynamic updates are enabled for this page. Defaults to `true`.
 
