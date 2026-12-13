@@ -214,7 +214,7 @@ func newCustomIconField(value string) customIconField {
 		field.AutoInvert = true
 		field.URL = template.URL("https://cdn.jsdelivr.net/npm/@mdi/svg@latest/svg/" + basename + ".svg") // #nosec G203
 	case "sh":
-		field.URL = template.URL("https://cdn.jsdelivr.net/gh/selfhst/icons/" + ext + "/" + basename + "." + ext) // #nosec G203
+		field.URL = template.URL("https://cdn.jsdelivr.net/gh/selfhst/icons@main/" + ext + "/" + basename + "." + ext) // #nosec G203
 	default:
 		field.URL = template.URL(value) // #nosec G203
 	}
@@ -306,11 +306,12 @@ func iconFallbackURLs(rawURL string) []string {
 		return []string{rewrite("/dashboard-icons/svg/", "/dashboard-icons/webp/", ".webp")}
 	}
 
-	const selfhstIconsPrefix = "/gh/selfhst/icons/svg/"
-	if strings.HasPrefix(path, selfhstIconsPrefix) {
-		return []string{
-			rewrite("/selfhst/icons/svg/", "/selfhst/icons/webp/", ".webp"),
-			rewrite("/selfhst/icons/svg/", "/selfhst/icons/png/", ".png"),
+	for _, selfhstIcons := range []string{"/gh/selfhst/icons@main/", "/gh/selfhst/icons/"} {
+		if strings.HasPrefix(path, selfhstIcons+"svg/") {
+			return []string{
+				rewrite(selfhstIcons+"svg/", selfhstIcons+"webp/", ".webp"),
+				rewrite(selfhstIcons+"svg/", selfhstIcons+"png/", ".png"),
+			}
 		}
 	}
 
