@@ -237,6 +237,44 @@ func TestICSRRuleVariants(t *testing.T) {
 	}
 }
 
+// setLocalZone sets the server time zone for one test; Go on Windows ignores TZ.
+func setLocalZone(t *testing.T, name string) {
+	t.Helper()
+	previous := time.Local
+	time.Local = mustLoadLocation(t, name)
+	t.Cleanup(func() { time.Local = previous })
+}
+
+func TestICSWindowsTZID(t *testing.T) {
+	setLocalZone(t, "America/Chicago")
+	feed := "BEGIN:VEVENT\nUID:x\nSUMMARY:x\nDTSTART;TZID=\"Pacific Standard Time\":20261215T090000\nEND:VEVENT\n"
+
+	events := expandICSEvents(parseICSEvents(feed), localDate(2026, 11, 30), localDate(2027, 1, 11))
+	if len(events) != 1 || !events[0].start.Equal(time.Date(2026, 12, 15, 17, 0, 0, 0, time.UTC)) {
+		t.Fatalf("got %+v, want a start of 2026-12-15 17:00 UTC", events)
+	}
+}
+
+func TestICSWindowsZonesLoad(t *testing.T) {
+	for windows, iana := range icsWindowsZones {
+		if _, err := time.LoadLocation(iana); err != nil {
+			t.Errorf("%s -> %s: %v", windows, iana, err)
+		}
+	}
+}
+
+// RFC 5545 wants a DATE UNTIL for all-day rules, but some producers write a UTC date-time.
+func TestICSAllDayRuleWithUTCUntil(t *testing.T) {
+	setLocalZone(t, "America/Chicago")
+	feed := "BEGIN:VEVENT\nUID:x\nSUMMARY:x\nDTSTART;VALUE=DATE:20261201\nRRULE:FREQ=WEEKLY;UNTIL=20261222T000000Z\nEND:VEVENT\n"
+
+	got := icsOccurrenceDays(t, feed, localDate(2026, 11, 30), localDate(2027, 1, 11), time.Local)
+	want := []string{"2026-12-01", "2026-12-08", "2026-12-15", "2026-12-22"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
 func TestCalendarICSSourceThroughWidget(t *testing.T) {
 	var gotAuth, gotHeader string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

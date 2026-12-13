@@ -356,8 +356,11 @@ func (p *icsTimeParser) location(tzid string) *time.Location {
 	}
 
 	loc, err := time.LoadLocation(tzid)
+	if iana, ok := icsWindowsZones[tzid]; err != nil && ok {
+		loc, err = time.LoadLocation(iana)
+	}
 	if err != nil {
-		slog.Debug("calendar: unknown ICS TZID, using local time", "tzid", tzid)
+		slog.Warn("calendar: unknown ICS TZID, using the server time zone", "tzid", tzid)
 		loc = time.Local
 	}
 	p.locations[tzid] = loc
@@ -508,7 +511,7 @@ func expandICSEvents(events []icsEvent, rangeStart, rangeEnd time.Time) []calend
 			continue
 		}
 
-		rule, err := parseICSRule(event.rrule, event.start)
+		rule, err := parseICSRule(event.rrule, event.start, event.allDay)
 		if err != nil {
 			slog.Debug("calendar: unsupported RRULE, showing the first occurrence only", "rrule", event.rrule, "error", err)
 			if overlaps(event.start, event.end) {
@@ -565,7 +568,7 @@ var icsWeekdays = map[string]time.Weekday{
 	"TH": time.Thursday, "FR": time.Friday, "SA": time.Saturday,
 }
 
-func parseICSRule(value string, dtstart time.Time) (icsRule, error) {
+func parseICSRule(value string, dtstart time.Time, allDay bool) (icsRule, error) {
 	rule := icsRule{interval: 1, weekStart: time.Monday}
 
 	for _, part := range strings.Split(value, ";") {
@@ -589,7 +592,7 @@ func parseICSRule(value string, dtstart time.Time) (icsRule, error) {
 			}
 			rule.count = n
 		case "UNTIL":
-			until, err := parseICSUntil(val, dtstart.Location())
+			until, err := parseICSUntil(val, dtstart.Location(), allDay)
 			if err != nil {
 				return rule, fmt.Errorf("invalid UNTIL %q", val)
 			}
@@ -637,7 +640,13 @@ func parseICSRule(value string, dtstart time.Time) (icsRule, error) {
 	return rule, nil
 }
 
-func parseICSUntil(value string, loc *time.Location) (time.Time, error) {
+func parseICSUntil(value string, loc *time.Location, allDay bool) (time.Time, error) {
+	// A date-time UNTIL on an all-day rule is read as its date, so the last
+	// day does not depend on the server's offset from UTC.
+	if allDay && len(value) > 8 {
+		value = value[:8]
+	}
+
 	switch {
 	case len(value) == 8:
 		date, err := time.ParseInLocation("20060102", value, loc)
