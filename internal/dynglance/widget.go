@@ -36,6 +36,8 @@ func newWidget(widgetType string) (widget, error) {
 		w = &clockWidget{}
 	case "weather":
 		w = &weatherWidget{}
+	case "actions":
+		w = &actionsWidget{}
 	case "bookmarks":
 		w = &bookmarksWidget{}
 	case "iframe":

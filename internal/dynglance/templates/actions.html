@@ -1,0 +1,17 @@
+{{ template "widget-base.html" . }}
+
+{{ define "widget-content-classes" }}{{ if .Frameless }}widget-content-frameless{{ end }}{{ end }}
+
+{{- define "widget-content" }}
+<div class="actions-list">
+    {{- range $i, $action := .Actions }}
+    <button type="button" class="actions-button" data-action-index="{{ $i }}"{{ if .Confirm }} data-action-confirm="{{ .Name }}?"{{ end }}>
+        {{- if .Icon.URL }}
+        <img class="actions-icon{{ if .Icon.AutoInvert }} flat-icon{{ end }}" src="{{ .Icon.URL }}" alt="" loading="lazy">
+        {{- end }}
+        <span class="actions-name">{{ .Name }}</span>
+        <span class="actions-status size-h6" aria-live="polite"></span>
+    </button>
+    {{- end }}
+</div>
+{{- end }}
