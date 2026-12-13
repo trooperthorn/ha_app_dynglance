@@ -3396,6 +3396,7 @@ When `true`, groups sessions by their media server. When `false`, displays all s
 **Navidrome:**
 - Uses the Subsonic/OpenSubsonic API (`getNowPlaying`).
 - Set `username` to your Navidrome username and `token` to your Navidrome password.
+- Paused tracks and the exact playback position need a server that reports the OpenSubsonic `state` and `positionMs` fields. Without them every listed track shows as playing and the position is only accurate to the minute.
 
 ### Latest Media
 
