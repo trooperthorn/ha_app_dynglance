@@ -773,6 +773,68 @@ columns:
 ```
 
 ## Widgets
+### Actions
+Buttons that call Home Assistant services, for example to turn on a scene, open the garage or wake a computer. The server calls Home Assistant's REST API (`POST /api/services/<domain>/<service>`) with a long-lived access token, so the token never reaches the browser. The page only says which button was pressed: the service and its data come from the config, so nobody can use the button to call anything else.
+
+Because these buttons change things, an actions widget is only allowed on pages that need a login: either every page needs one ([authentication](authentication.md) set up and `require-auth` not `false`), or the page has `allowed-users` or `allowed-groups`. Otherwise the config fails to load with an error naming the page.
+
+Example:
+
+```yaml
+- type: actions
+  url: http://homeassistant:8123
+  actions:
+    - name: Movie time
+      icon: mdi:movie-open
+      service: scene.turn_on
+      entity: scene.movie_time
+    - name: Wake desktop
+      icon: mdi:desktop-tower
+      service: wake_on_lan.send_magic_packet
+      data:
+        mac: "aa:bb:cc:dd:ee:ff"
+    - name: Open garage
+      icon: mdi:garage-open
+      service: cover.open_cover
+      entity: cover.garage_door
+      confirm: true
+```
+
+As with the [Home Assistant](#home-assistant) widget, `token` comes from the `HA_TOKEN` environment variable when it is not set, so in the Home Assistant app the example needs no `token` line. The token's user needs permission to call the services. Wake-on-LAN needs the [Wake on LAN integration](https://www.home-assistant.io/integrations/wake_on_lan/) set up in Home Assistant.
+
+#### Properties
+
+| Name | Type | Required | Default |
+| ---- | ---- | -------- | ------- |
+| url | string | yes | |
+| token | string | no | the `HA_TOKEN` environment variable |
+| actions | array | yes | |
+| allow-insecure | boolean | no | false |
+| frameless | boolean | no | false |
+
+##### `url` and `token`
+The same as for the [Home Assistant](#home-assistant) widget. If Home Assistant answers `401`, the buttons stop calling it until the config is reloaded or the app restarts, because Home Assistant counts each rejected request as a failed login.
+
+##### `actions`
+The buttons, in order. Each one has these properties:
+
+| Name | Type | Required | Description |
+| ---- | ---- | -------- | ----------- |
+| service | string | yes | The service as `domain.service`, e.g. `light.toggle` |
+| entity | string | no | The entity to act on; sent as `entity_id` |
+| data | object | no | Service data, as in Home Assistant's Developer tools > Actions in YAML mode |
+| name | string | no | The button's text; defaults to the entity, then the service |
+| icon | string | no | Same format as other icons, e.g. `mdi:lightbulb`. See [Icons](#icons) |
+| confirm | boolean | no | Ask for a second press within 4 seconds before calling |
+
+Set either `entity` or `entity_id` inside `data`, not both. After a press the button shows **Done**, or the reason it failed, such as Home Assistant's own message for wrong service data. Pressing again within a second is ignored, so a double tap calls the service once. Every call is written to the app's log with the button's name and service.
+
+##### `allow-insecure`
+Accept an invalid TLS certificate from Home Assistant.
+
+##### `frameless`
+When set to `true`, removes the border and padding around the widget.
+
 ### Bookmarks
 Display a list of links which can be grouped.
 
