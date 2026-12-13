@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -166,5 +167,26 @@ func TestReservedPageSlugsFailValidation(t *testing.T) {
 
 	if _, err := newConfigFromYAML([]byte("pages:\n  - name: Settings\n    slug: my-settings\n    columns:\n      - size: full\n        widgets: []\n")); err != nil {
 		t.Errorf("a reserved title with its own slug should be allowed: %v", err)
+	}
+}
+
+func TestBackupPruningKeepsFilesThatOnlyLookLikeBackups(t *testing.T) {
+	dir := t.TempDir()
+	fragment := filepath.Join(dir, "pages.yml")
+	lookalike := fragment + ".bak-0-old.yml"
+	writeTestFile(t, fragment, uploadTestPage)
+	writeTestFile(t, lookalike, uploadTestPage)
+	for i := 1; i <= configUploadBackupsToKeep; i++ {
+		writeTestFile(t, fragment+".bak-176500000"+strconv.Itoa(i), uploadTestPage)
+	}
+
+	if err := backupConfigFile(fragment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(lookalike); err != nil {
+		t.Fatalf("pruning removed a file that is not a backup: %v", err)
+	}
+	if _, err := os.Stat(fragment + ".bak-1765000001"); !os.IsNotExist(err) {
+		t.Fatalf("oldest real backup was not pruned: %v", err)
 	}
 }

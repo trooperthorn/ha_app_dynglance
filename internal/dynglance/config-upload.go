@@ -252,12 +252,24 @@ func backupConfigFile(configPath string) error {
 
 	pattern := configPath + ".bak-*"
 	matches, err := filepath.Glob(pattern)
-	if err != nil || len(matches) <= configUploadBackupsToKeep {
+	if err != nil {
 		return nil
 	}
 
-	sort.Strings(matches) // timestamp suffix sorts chronologically
-	for _, old := range matches[:len(matches)-configUploadBackupsToKeep] {
+	// Upload filenames may themselves contain ".bak-", so only all-digit suffixes are our backups.
+	backupPrefix := filepath.Base(configPath) + ".bak-"
+	backups := matches[:0]
+	for _, m := range matches {
+		if _, err := strconv.ParseUint(strings.TrimPrefix(filepath.Base(m), backupPrefix), 10, 64); err == nil {
+			backups = append(backups, m)
+		}
+	}
+	if len(backups) <= configUploadBackupsToKeep {
+		return nil
+	}
+
+	sort.Strings(backups) // timestamp suffix sorts chronologically
+	for _, old := range backups[:len(backups)-configUploadBackupsToKeep] {
 		os.Remove(old)
 	}
 
