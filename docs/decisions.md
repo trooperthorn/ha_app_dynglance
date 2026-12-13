@@ -800,3 +800,12 @@ Third of the three Settings PRs.
 - **Source.** Glance `df9b886` on `dev` (unreleased), "Add grid style for bookmarks widget". Same option (`style: grid`), the same one-group rule, and the same tile sizes.
 - **Differences.** The fork has neither Glance's added utility classes nor `ElemWithClass`, so the tile styles live under `.bookmarks-grid-*` in the bookmarks stylesheet and the icon is a plain `<img>` with the `flat-icon` class for auto-invert icons. The grid keeps the fork's per-link target logic and `frameless`. Glance's new "must have at least one group" error isn't ported: an empty list widget has always been allowed here.
 - **Validation.** Any `style` other than `grid` or empty is a config error, so a typo doesn't silently fall back to the list.
+
+## 2026-12-13: Page background image, ported from Dynacat with blur and opacity
+
+`internal/dynglance/config.go`, `dynglance.go`, `templates/document.html`; described in `docs/docs/configuration.md` (Pages, `page-background`).
+
+- **Source.** Dynacat PR #193 (`17ed6c4`, October 2026): `page-background` and `global-background`, with the same meaning and default. The first page with a background that isn't `global-background: false` lends it to pages without one. Same key names, so a Dynacat config carries over.
+- **Added.** `page-background-blur` (0 to 50 px) and `page-background-opacity` (0 to 100 %), asked for in Homepage's issues. They travel with the background, so a page that borrows the global one also gets its blur and opacity.
+- **How it's drawn.** Dynacat sets `background-image` on `body`, which can't be blurred or faded on its own. Here a fixed `body::before` at `z-index: -1` holds the image: the body's color is painted on the canvas below it, so lowering the opacity mixes in the theme's background color. A blurred image is pulled out past the window by twice the blur, so its edges don't fade.
+- **Escaping.** The URL goes through `html/template`'s CSS `url()` context, not a `safeCSS` string.
