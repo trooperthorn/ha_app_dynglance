@@ -1,0 +1,59 @@
+pages:
+  - name: Apps
+    columns:
+      - size: small
+        widgets:
+          - type: monitor
+            title: Home Assistant
+            sites:
+              - title: Home Assistant
+                url: http://homeassistant:8123
+      - size: full
+        widgets:
+          - type: bookmarks
+            title: Apps
+            groups:
+              - links:
+                  - title: Terminal & SSH
+                    url: https://my.home-assistant.io/redirect/supervisor_app/?app=core_ssh
+                    icon: mdi:console
+                  - title: Studio Code Server
+                    url: https://my.home-assistant.io/redirect/supervisor_app/?app=a0d7b954_vscode
+                    icon: mdi:microsoft-visual-studio-code
+                  - title: Samba share
+                    url: https://my.home-assistant.io/redirect/supervisor_app/?app=core_samba
+                    icon: mdi:folder-network
+                  - title: Mosquitto broker
+                    url: https://my.home-assistant.io/redirect/supervisor_app/?app=core_mosquitto
+                    icon: mdi:message-processing
+  - name: Media
+    columns:
+      - size: full
+        widgets:
+          - type: playing
+            hosts:
+              - url: jellyfin:http://jellyfin.local:8096
+          - type: latest-media
+            hosts:
+              - url: jellyfin:http://jellyfin.local:8096
+      - size: small
+        widgets:
+          - type: torrenting
+            hosts:
+              - url: http://qbittorrent.local:8080
+                username: admin
+  - name: Network
+    columns:
+      - size: full
+        widgets:
+          - type: dns-stats
+            service: pihole-v6
+            url: http://pi.hole
+          - type: monitor
+            title: Network
+            sites:
+              - title: Router
+                url: http://192.168.1.1
+      - size: small
+        widgets:
+          - type: speedtest

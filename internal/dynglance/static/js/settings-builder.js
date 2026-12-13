@@ -9,6 +9,7 @@ const state = {
     version: "",
     schemas: null,
     secrets: [],
+    readyPages: [],
     page: 0,
     editing: null, // {column, widget}
     dirty: false,
@@ -311,6 +312,9 @@ async function load() {
     }
     state.schemas = data.schemas;
     state.secrets = data.secrets;
+    state.readyPages = data.readyPages || [];
+    $("builder-ready-add").replaceChildren(el("option", { value: "" }, "Add a ready-made page..."),
+        ...state.readyPages.map((ready, i) => el("option", { value: i, title: ready.description }, ready.name)));
     state.version = data.version;
     state.pages = data.pages;
     state.page = Math.min(state.page, Math.max(0, state.pages.length - 1));
@@ -363,6 +367,24 @@ $("builder-page-add").addEventListener("click", () => {
     state.editing = null;
     markDirty();
     render();
+});
+
+// A ready-made page is inserted like a new one: nothing is written until Save, which checks it.
+$("builder-ready-add").addEventListener("change", (event) => {
+    const ready = state.readyPages[Number(event.target.value)];
+    event.target.value = "";
+    if (!ready) return;
+    const page = structuredClone(ready.page);
+    const taken = new Set(state.pages.map((p) => scalarOf(p.fields, "name")));
+    let name = ready.name;
+    for (let n = 2; taken.has(name); n++) name = `${ready.name} ${n}`;
+    setValue(page.fields, "name", { s: name, t: "str" });
+    state.pages.push(page);
+    state.page = state.pages.length - 1;
+    state.editing = null;
+    markDirty();
+    render();
+    show(`Added the ${name} page. ${ready.description} Then Check and Save.`);
 });
 
 $("builder-page-up").addEventListener("click", () => { move(state.pages, state.page, state.page - 1); state.page = Math.max(0, state.page - 1); render(); });
