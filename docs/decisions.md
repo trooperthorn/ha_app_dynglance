@@ -927,3 +927,7 @@ Everything, slug included, at the owner's choice: `ha-addon/nuglance/config.yaml
 
 - **Not `newApplication` itself:** building the widgets fetches every icon over the network and initialising OIDC calls the provider, which a check shouldn't do.
 - **Still checked only at load:** the other errors `newApplication` can return, among them `secret-key` length, `config-upload` password rules, `trusted-proxies` entries, `allowed-hosts`, theme presets and OIDC. An upload that breaks one of them is written and then refused by the reload, which keeps serving the previous config.
+
+## 2026-12-14: Technitium errors are shown, without the token
+
+`fetchTechnitiumStats` in `internal/nuglance/widget-dns-stats.go`. Technitium answers a failed call with HTTP 200 and a `status` such as `invalid-token` (seen live, and in `ha_app_technitium_dns`'s CI), which the widget ignored, so a rejected token showed zeros. A `status` other than `ok` is now the widget's error, with Technitium's `errorMessage`. The token is in the query string, so a transport error, which repeats the URL, is redacted before it reaches the dashboard or the log. Pi-hole v5's `auth=` parameter has the same exposure and is left for a separate change.
