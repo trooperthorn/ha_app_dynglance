@@ -273,6 +273,9 @@ func newApplication(c *config) (*application, error) {
 	config.Server.BaseURL = strings.TrimRight(config.Server.BaseURL, "/")
 	if config.Server.CacheDir == "" {
 		config.Server.CacheDir = ".cache"
+		if dataDir := os.Getenv("NUGLANCE_DATA_DIR"); dataDir != "" {
+			config.Server.CacheDir = filepath.Join(dataDir, "cache")
+		}
 	}
 	cacheDir := config.Server.CacheDir
 	if !filepath.IsAbs(cacheDir) {
@@ -471,7 +474,11 @@ func newApplication(c *config) (*application, error) {
 	if len(app.todoListIDToPages) > 0 {
 		dbPath := config.Server.DBPath
 		if dbPath == "" {
-			dbPath = defaultTodoDBPath("/app/assets")
+			dbDir := "/app/assets"
+			if dataDir := os.Getenv("NUGLANCE_DATA_DIR"); dataDir != "" {
+				dbDir = dataDir
+			}
+			dbPath = defaultTodoDBPath(dbDir)
 		}
 		app.todoStorage = newTodoStorage(dbPath)
 	}
@@ -1361,8 +1368,8 @@ func (a *application) prewarmWidgets() {
 // defaultTodoDBPath keeps using a to-do database from before the rename to NuGlance.
 func defaultTodoDBPath(dir string) string {
 	path := filepath.Join(dir, "nuglance.db")
-	if _, err := os.Stat(path); err != nil {
-		if _, err := os.Stat(filepath.Join(dir, "dynglance.db")); err == nil {
+	if _, err := os.Stat(path); err != nil { // #nosec G703 -- dir is /app/assets or NUGLANCE_DATA_DIR, set by the app's run.sh
+		if _, err := os.Stat(filepath.Join(dir, "dynglance.db")); err == nil { // #nosec G703 -- as above
 			return filepath.Join(dir, "dynglance.db")
 		}
 	}

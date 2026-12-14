@@ -275,10 +275,10 @@ Only responses whose bytes are an image are stored (SVG counts when the server o
 
 Images are never fetched from the app's own container (`localhost`), link-local addresses or cloud metadata endpoints. An image may come from a private address (such as `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x` or `100.64-127.x.x`) only when its host and port match a URL you wrote in that widget's config: an icon URL, the `url` of a `custom-api` request or subrequest, a `latest-media` or `playing` server, an RSS feed `url`, or an `<img>` in an `html` widget. Images whose addresses come from feed items or API responses on any other host must be public.
 
-If the path is relative, it will be resolved relative to the NuGlance working directory. The directory will be created if it does not exist.
+If the path is relative, it will be resolved relative to the NuGlance working directory. The directory will be created if it does not exist. In the Home Assistant app the default is `/data/cache`.
 
 #### `db-path`
-Path to the SQLite database file used for server-side todo storage. Only required when at least one `to-do` widget has `storage: server` set. If the path is relative, it will be resolved relative to the NuGlance working directory. The file will be created if it does not exist.
+Path to the SQLite database file used for server-side todo storage. Only required when at least one `to-do` widget has `storage: server` set. If the path is relative, it will be resolved relative to the NuGlance working directory. The file will be created if it does not exist. In the Home Assistant app the default is `/data/nuglance.db`.
 
 #### `allowed-embed-hosts`
 A list of origins that are allowed to embed NuGlance in an `<iframe>`. By default, only the same origin is allowed (`frame-ancestors 'self'`). This is useful when you want to display NuGlance inside another dashboard such as Homepage.
