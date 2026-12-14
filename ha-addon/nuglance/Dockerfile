@@ -9,7 +9,7 @@ ARG NUGLANCE_REF
 ARG TARGETARCH
 # Keep in sync with the `version:` field in config.yaml.
 ARG TARGETVARIANT
-ARG APP_VERSION="2026.12.13.20"
+ARG APP_VERSION="2026.12.13.21"
 
 RUN apk add --no-cache git
 
