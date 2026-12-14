@@ -34,7 +34,7 @@ func checkTopBlockedDomains(t *testing.T, got []dnsStatsBlockedDomain) {
 
 // An unnamed entry ahead of named ones used to index past the end of the result and panic.
 func TestTechnitiumTopDomainsSkipUnnamedEntry(t *testing.T) {
-	url := dnsStatsTestServer(t, "/api/dashboard/stats/get", `{"response":{
+	url := dnsStatsTestServer(t, "/api/dashboard/stats/get", `{"status":"ok","response":{
 		"stats":{"totalQueries":1000,"totalBlocked":100},
 		"topBlockedDomains":[{"name":"","hits":50},{"name":"ads.example","hits":40},{"name":"track.example","hits":20}]
 	}}`)
