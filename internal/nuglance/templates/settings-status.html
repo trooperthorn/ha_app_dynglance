@@ -39,7 +39,7 @@
                         <td>{{ .Title }}</td>
                         <td><a class="color-primary" href="{{ $.Request.BaseURL }}/{{ .Slug }}">/{{ .Slug }}</a></td>
                         <td>{{ len .Columns }}</td>
-                        <td>{{ if .ManagedBySettings }}ui/pages.yml{{ else }}your config (read-only here){{ end }}</td>
+                        <td>{{ if .ManagedBySettings }}ui/pages.yml{{ else }}your config (read-only here until you move it in the page builder){{ end }}</td>
                     </tr>
                     {{- end }}
                 </table>
@@ -64,6 +64,9 @@
                         </select>
                         <select id="builder-copy-add" aria-label="Copy a page from your config">
                             <option value="">Copy a page from your config...</option>
+                        </select>
+                        <select id="builder-move-add" aria-label="Move a page from your config here">
+                            <option value="">Move a page from your config here...</option>
                         </select>
                     </div>
                     <div id="builder-page-form" class="builder-form margin-top-10"></div>

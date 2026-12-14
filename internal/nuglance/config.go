@@ -449,9 +449,12 @@ func appendUIPages(root *yaml.Node, uiPages *yaml.Node) error {
 		return nil // root.Decode reports the type error
 	}
 	pages := yamlMappingValue(doc, "pages")
-	if pages == nil || (pages.Kind == yaml.ScalarNode && pages.Tag == "!!null") {
+	if pages == nil {
 		pages = &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 		doc.Content = append(doc.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pages"}, pages)
+	} else if pages.Kind == yaml.ScalarNode && pages.Tag == "!!null" {
+		// An empty pages: becomes the list, rather than a second pages key.
+		*pages = yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
 	}
 	if pages.Kind != yaml.SequenceNode {
 		return nil // root.Decode reports the type error
@@ -763,14 +766,25 @@ func expandConfigFiles(mainFilePath string, readFile func(string) ([]byte, error
 // parseYAMLIncludesWithOverride resolves the config as if overridePath held contents, so an upload can be
 // checked as part of the whole config before anything is written.
 func parseYAMLIncludesWithOverride(mainFilePath, overridePath string, contents []byte) ([]byte, error) {
-	overridePath, err := filepath.Abs(overridePath)
-	if err != nil {
-		return nil, err
+	return parseYAMLIncludesWithOverrides(mainFilePath, map[string][]byte{overridePath: contents})
+}
+
+// parseYAMLIncludesWithOverrides is parseYAMLIncludesWithOverride for several files at once.
+func parseYAMLIncludesWithOverrides(mainFilePath string, overrides map[string][]byte) ([]byte, error) {
+	byAbs := make(map[string][]byte, len(overrides))
+	for path, contents := range overrides {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		byAbs[abs] = contents
 	}
 
 	expanded, sources, _, err := expandConfigFiles(mainFilePath, func(path string) ([]byte, error) {
-		if abs, err := filepath.Abs(path); err == nil && abs == overridePath {
-			return contents, nil
+		if abs, err := filepath.Abs(path); err == nil {
+			if contents, ok := byAbs[abs]; ok {
+				return contents, nil
+			}
 		}
 		return os.ReadFile(path) // #nosec G304 -- same trust level as parseYAMLIncludes
 	})

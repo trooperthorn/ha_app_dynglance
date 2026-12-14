@@ -210,7 +210,12 @@ func (a *application) handleConfigUploadReplace(w http.ResponseWriter, req confi
 // validateConfigUpload runs the startup checks on the whole config as it would be with path holding contents.
 // A fragment that nothing includes yet can't change the result, so it gets only the caller's YAML syntax check.
 func (a *application) validateConfigUpload(path string, contents []byte) error {
-	expanded, err := parseYAMLIncludesWithOverride(a.ConfigPath, path, contents)
+	return a.validateConfigFiles(map[string][]byte{path: contents})
+}
+
+// validateConfigFiles checks the config as if each path held the given contents.
+func (a *application) validateConfigFiles(overrides map[string][]byte) error {
+	expanded, err := parseYAMLIncludesWithOverrides(a.ConfigPath, overrides)
 	if err != nil {
 		return err
 	}

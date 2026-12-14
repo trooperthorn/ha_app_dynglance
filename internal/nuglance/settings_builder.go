@@ -635,6 +635,8 @@ type builderResponse struct {
 	Recipes []widgetRecipe `json:"recipes"`
 	// Pages of the hand-written config, for copying into ui/pages.yml.
 	CopyablePages []builderPage `json:"copyablePages"`
+	// Pages that Move to Settings can take out of nuglance.yml; see settings_move.go.
+	MovablePages []movablePage `json:"movablePages"`
 
 	Theme    []builderField `json:"theme"`
 	Branding []builderField `json:"branding"`
@@ -746,6 +748,14 @@ func (a *application) handleSettingsBuilderGet(w http.ResponseWriter, _ *http.Re
 		slog.Warn("Reading the hand-written pages for copying failed", "error", err)
 	} else {
 		response.CopyablePages = copyable
+	}
+	if sources, _, err := movablePageSources(a.ConfigPath); err != nil {
+		slog.Warn("Listing the pages Settings can move failed", "error", err)
+	} else {
+		response.MovablePages = make([]movablePage, len(sources))
+		for i, source := range sources {
+			response.MovablePages[i] = source.movablePage
+		}
 	}
 	if file, err := uiFileToBuilder(raw); err != nil {
 		response.Problem = err.Error()
