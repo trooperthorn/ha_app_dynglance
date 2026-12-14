@@ -715,7 +715,9 @@ func checkPiholeSessionIDIsValid(instanceURL string, client *http.Client, sessio
 }
 
 type technitiumStatsResponse struct {
-	Response struct {
+	Status       string `json:"status"`
+	ErrorMessage string `json:"errorMessage"`
+	Response     struct {
 		Stats struct {
 			TotalQueries   int `json:"totalQueries"`
 			BlockedQueries int `json:"totalBlocked"`
@@ -740,7 +742,7 @@ func fetchTechnitiumStats(instanceUrl string, allowInsecure bool, token string, 
 		return nil, errors.New("missing API token")
 	}
 
-	requestURL := strings.TrimRight(instanceUrl, "/") + "/api/dashboard/stats/get?token=" + token + "&type=LastDay"
+	requestURL := strings.TrimRight(instanceUrl, "/") + "/api/dashboard/stats/get?" + url.Values{"token": {token}, "type": {"LastDay"}}.Encode()
 
 	request, err := http.NewRequest("GET", requestURL, nil)
 	if err != nil {
@@ -756,7 +758,12 @@ func fetchTechnitiumStats(instanceUrl string, allowInsecure bool, token string, 
 
 	responseJson, err := decodeJsonFromRequest[technitiumStatsResponse](client, request)
 	if err != nil {
-		return nil, err
+		// The token is in the query string, which transport errors repeat.
+		return nil, errors.New(redactTestError(err.Error(), []string{token, url.QueryEscape(token)}))
+	}
+	// Technitium answers HTTP 200 with a status such as invalid-token when a call fails.
+	if responseJson.Status != "ok" {
+		return nil, fmt.Errorf("technitium: %s: %s", responseJson.Status, responseJson.ErrorMessage)
 	}
 
 	var topBlockedDomainsCount = min(len(responseJson.Response.TopBlockedDomains), 5)
