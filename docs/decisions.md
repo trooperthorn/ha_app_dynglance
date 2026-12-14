@@ -916,3 +916,10 @@ Everything, slug included, at the owner's choice: `ha-addon/nuglance/config.yaml
 - **Fallbacks, as for the Dynacat rename.** `resolveConfigPath` reads `dynglance.yml` before `dynacat.yml` and `glance.yml`; Docker labels fall back to `dynglance.*` before `dynacat.*` and `glance.*`; the default to-do database keeps an existing `dynglance.db`. Environment variables have no fallback, as `DYNACAT_*` had none.
 - **History left as written.** Earlier entries in this file and `ha-addon/nuglance/CHANGELOG.md` keep the old name and paths.
 - **Repository.** `GITHUB_REPOSITORY` names the image, so the GitHub repository is renamed to `trooperthorn/ha_app_nuglance` before this change merges.
+
+## 2026-12-14: The upload check and config:validate create cache-dir
+
+`prepareCacheDir` in `internal/nuglance/nuglance.go`, called by `newApplication`, `validateConfigUpload` (`config-upload.go`) and `config:validate` (`main.go`). Before, both checks stopped after `newConfigFromYAML`, so an upload whose `cache-dir` couldn't be created was written and then failed at the reload.
+
+- **Not `newApplication` itself:** building the widgets fetches every icon over the network and initialising OIDC calls the provider, which a check shouldn't do.
+- **Still checked only at load:** the other errors `newApplication` can return, among them `secret-key` length, `config-upload` password rules, `trusted-proxies` entries, `allowed-hosts`, theme presets and OIDC. An upload that breaks one of them is written and then refused by the reload, which keeps serving the previous config.

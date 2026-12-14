@@ -271,21 +271,9 @@ func newApplication(c *config) (*application, error) {
 	}
 
 	config.Server.BaseURL = strings.TrimRight(config.Server.BaseURL, "/")
-	if config.Server.CacheDir == "" {
-		config.Server.CacheDir = ".cache"
+	if err := prepareCacheDir(config); err != nil {
+		return nil, err
 	}
-	cacheDir := config.Server.CacheDir
-	if !filepath.IsAbs(cacheDir) {
-		absCacheDir, err := filepath.Abs(cacheDir)
-		if err != nil {
-			return nil, fmt.Errorf("resolving cache-dir: %v", err)
-		}
-		cacheDir = absCacheDir
-	}
-	if err := os.MkdirAll(cacheDir, 0o750); err != nil {
-		return nil, fmt.Errorf("creating cache-dir: %v", err)
-	}
-	config.Server.CacheDir = cacheDir
 
 	for _, cidr := range config.Server.TrustedProxies {
 		cidr = strings.TrimSpace(cidr)
@@ -1367,4 +1355,25 @@ func defaultTodoDBPath(dir string) string {
 		}
 	}
 	return path
+}
+
+// prepareCacheDir makes config.Server.CacheDir absolute and creates it. The config upload check
+// calls it too, so an upload is refused when the reload would fail here.
+func prepareCacheDir(config *config) error {
+	if config.Server.CacheDir == "" {
+		config.Server.CacheDir = ".cache"
+	}
+	cacheDir := config.Server.CacheDir
+	if !filepath.IsAbs(cacheDir) {
+		absCacheDir, err := filepath.Abs(cacheDir)
+		if err != nil {
+			return fmt.Errorf("resolving cache-dir: %v", err)
+		}
+		cacheDir = absCacheDir
+	}
+	if err := os.MkdirAll(cacheDir, 0o750); err != nil {
+		return fmt.Errorf("creating cache-dir: %v", err)
+	}
+	config.Server.CacheDir = cacheDir
+	return nil
 }
