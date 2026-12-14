@@ -1,14 +1,14 @@
 # Home Assistant integration
 
-This page covers running DynGlance as the Home Assistant app and showing
+This page covers running NuGlance as the Home Assistant app and showing
 Home Assistant data on a dashboard. If something doesn't work, see
 [Troubleshooting](troubleshooting.md).
 
 Open the dashboard from the Home Assistant sidebar (Ingress, served on port
-8099 inside the app) or directly on port 8080. Under Ingress, DynGlance reads the `X-Ingress-Path` header that
+8099 inside the app) or directly on port 8080. Under Ingress, NuGlance reads the `X-Ingress-Path` header that
 Supervisor sends and builds its links under that path, so Ingress needs no
 configuration. Leave `server.base-url` unset in the app: it is meant for a
-reverse proxy that serves DynGlance under a fixed sub-path, and links built
+reverse proxy that serves NuGlance under a fixed sub-path, and links built
 at startup (icons, cached images) would carry that prefix under Ingress too.
 To use your own icons, images and CSS, see
 [section 9](#9-using-your-own-icons-images-and-css).
@@ -20,9 +20,31 @@ For layouts it can't do, pull data out of Home Assistant's REST API into the
 `custom-api` widget instead (steps 2 and 3).
 Both fetch and render server-side, so your Home Assistant token is never
 sent to the browser - anyone viewing the dashboard sees only the rendered
-HTML, so this works even with DynGlance's own authentication turned off
+HTML, so this works even with NuGlance's own authentication turned off
 (e.g. behind the Home Assistant add-on's Ingress, or on a kiosk display that
 has no login of its own). Both are read-only.
+
+## Moving from DynGlance
+
+This app was called DynGlance until 2026-12-13. Its slug changed from
+`dynglance` to `nuglance` with the name, so Home Assistant lists NuGlance as a
+new app next to the old one, with its own options and config folder. Nothing
+carries over by itself:
+
+1. Install NuGlance and start it once, which writes a starter `nuglance.yml`.
+2. Copy your files from the old app's folder under `/addon_configs/` (the one
+   ending in `_dynglance`) to the new one (ending in `_nuglance`), with the
+   File editor or Studio Code Server. Rename `dynglance.yml` to
+   `nuglance.yml`, replacing the starter file.
+3. Enter the options again on NuGlance's Configuration tab: the token,
+   Secrets, Config Upload, and Settings users.
+4. Restart NuGlance, check it, then uninstall DynGlance.
+
+If you run the image on its own instead, NuGlance still reads a
+`dynglance.yml` when there is no `nuglance.yml`, `dynglance.*` Docker labels
+when there is no `nuglance.*` label, and the to-do database `dynglance.db` when
+there is no `nuglance.db`. Environment variables that started with
+`DYNGLANCE_` now start with `NUGLANCE_`, with no fallback.
 
 ## 1. Create a long-lived access token in Home Assistant
 
@@ -32,15 +54,15 @@ won't be able to see it again.
 
 **Running as the Home Assistant add-on:** paste the token into the add-on's
 **Configuration** tab, under **Home Assistant long-lived token** - it's never
-typed into `dynglance.yml` at all. The add-on passes it through as the
+typed into `nuglance.yml` at all. The add-on passes it through as the
 `HA_TOKEN` environment variable, so your widgets reference it the same way
 either way (see step 2).
 
 **Running standalone (Docker/binary):** pass it in as an environment
 variable yourself and reference it with `${env:HA_TOKEN}` (see
-[Templating / variables](configuration.md#configuring-dynglance) for the
+[Templating / variables](configuration.md#configuring-nuglance) for the
 `${env:...}`/`${secret:...}` syntax) rather than pasting it directly into
-`dynglance.yml`.
+`nuglance.yml`.
 
 Either way, treat this token like a password: anyone who has it can read
 (and, depending on scope, control) your Home Assistant instance. Don't
@@ -99,7 +121,7 @@ The widget can't switch anything: it makes no service calls.
 ```
 
 Replace `homeassistant.local:8123` with your instance's address. If
-DynGlance is running as the Home Assistant app, `http://homeassistant:8123`
+NuGlance is running as the Home Assistant app, `http://homeassistant:8123`
 reaches Home Assistant over the internal app network; see
 [Troubleshooting](troubleshooting.md#home-assistant-data).
 
@@ -170,13 +192,13 @@ step (pasting a token into the Configuration tab) instead of a permanent
 grant. Use `${env:HA_TOKEN}` against your instance's normal address
 (`http://homeassistant.local:8123/api/...` or similar) as shown above.
 
-## 5. Uploading/replacing dynglance.yml from the Configuration tab
+## 5. Uploading/replacing nuglance.yml from the Configuration tab
 
 The `/config-upload` page (see [Config Upload](authentication.md#config-upload))
 is also a Configuration-tab toggle when running as the add-on: turn on
 **Config Upload** and set a **Config Upload passphrase** (12+ characters),
 and the passphrase-gated page becomes available with no YAML editing at all
-- the add-on manages the `config-upload:` section of `dynglance.yml` for
+- the add-on manages the `config-upload:` section of `nuglance.yml` for
 you. Leaving the passphrase blank (or under 12 characters) keeps it disabled
 even if the toggle is on, so a half-filled-in option can't accidentally
 start the app with a broken config.
@@ -189,26 +211,26 @@ upload leaves your files as they were.
 ## 6. Referencing config files that live in your Home Assistant config folder
 
 The add-on maps Home Assistant's own config directory into the container,
-read-only, at `/homeassistant`. Combined with `dynglance.yml`'s `$include`
+read-only, at `/homeassistant`. Combined with `nuglance.yml`'s `$include`
 directive, this lets you keep widget definitions alongside the rest of your
-Home Assistant config (e.g. under a `dynglance/` folder you already sync or
+Home Assistant config (e.g. under a `nuglance/` folder you already sync or
 back up) instead of duplicating them into the add-on's own `/config`:
 
 ```yaml
-# in /addon_configs/<slug>/dynglance.yml
+# in /addon_configs/<slug>/nuglance.yml
 pages:
   - name: Home
     columns:
       - size: full
         widgets:
-          - $include: /homeassistant/dynglance/home-widgets.yml
+          - $include: /homeassistant/nuglance/home-widgets.yml
 ```
 
-`/homeassistant/dynglance/home-widgets.yml` is then just a plain YAML list of
+`/homeassistant/nuglance/home-widgets.yml` is then just a plain YAML list of
 widgets (or any other includable fragment), edited directly from the Home
 Assistant `/config` folder via the File editor/Studio Code Server add-ons,
 Samba, or an automation that regenerates it. Included files are watched the
-same as `dynglance.yml` itself, so edits apply automatically without
+same as `nuglance.yml` itself, so edits apply automatically without
 restarting the add-on.
 
 If you're running the standalone Docker container instead of the add-on,
@@ -217,25 +239,25 @@ the equivalent is mounting the folder yourself, e.g.
 
 ### The add-on's three mapped directories
 
-- `app_config` → `/config`, read-write: where `dynglance.yml`, custom
+- `app_config` → `/config`, read-write: where `nuglance.yml`, custom
   CSS/assets and themes live. Editable from the Studio Code Server or File
   editor add-ons. See section 9 for serving files from it.
 - `share` → `/share`, read-only: only useful if a widget needs to read files
   that already live in Home Assistant's shared folder (e.g. bookmarked local
-  docs). Nothing in DynGlance writes to `/share`, hence read-only.
+  docs). Nothing in NuGlance writes to `/share`, hence read-only.
 - `homeassistant_config` → `/homeassistant`, read-only: see section 6 above.
 
 ### The starter configuration
 
-When the app starts and `/config/dynglance.yml` doesn't exist, it creates two
+When the app starts and `/config/nuglance.yml` doesn't exist, it creates two
 files:
 
-- `dynglance.yml` with only the `server:` settings. `cache-dir` and `db-path`
+- `nuglance.yml` with only the `server:` settings. `cache-dir` and `db-path`
   point into `/data`, so the image cache and to-do lists survive updates.
 - `ui/pages.yml` with a Home page: a clock, the weather for your Home
   Assistant home location, a search bar and links to Home Assistant's
   Overview, Energy, Map, Logbook, History and Settings. The links open in
-  the Home Assistant window rather than inside DynGlance; they use paths
+  the Home Assistant window rather than inside NuGlance; they use paths
   on Home Assistant's own address, so from the direct port (8080) they
   lead nowhere.
 
@@ -243,14 +265,14 @@ The page is in `ui/pages.yml` so that Settings (section 10) can edit it.
 The weather shows an error until you set the `home_assistant_token` option;
 remove the widget if you don't want to. An existing `ui/pages.yml` is never
 overwritten. Existing installs aren't changed: the files are created only
-when `dynglance.yml` is missing.
+when `nuglance.yml` is missing.
 
 ## 7. Pushing data from Home Assistant instead of polling
 
-The recipes above are pull-based: DynGlance polls Home Assistant on
+The recipes above are pull-based: NuGlance polls Home Assistant on
 `cache`'s schedule (as low as a few seconds, though very short intervals add
 load to both sides). There is currently no push/webhook-receiver widget that
-would let a Home Assistant automation notify DynGlance the instant something
+would let a Home Assistant automation notify NuGlance the instant something
 changes - polling with a short `cache` is the supported approach today. A
 generic webhook-ingest widget is a reasonable feature request; see the
 project's issue tracker if you'd like to propose one.
@@ -259,7 +281,7 @@ project's issue tracker if you'd like to propose one.
 
 The app's **Secrets** option is a list of name and value pairs. At every
 start, `run.sh` writes each value to `/run/secrets/<name>` inside the
-container, and `dynglance.yml` reads it with the same `${secret:name}` syntax
+container, and `nuglance.yml` reads it with the same `${secret:name}` syntax
 as Docker secrets in the standalone image (see
 [Other ways of providing tokens/passwords/secrets](configuration.md#other-ways-of-providing-tokenspasswordssecrets)):
 
@@ -287,7 +309,7 @@ as Docker secrets in the standalone image (see
   parsed. Write it as `"${secret:name}"` so a value with `#` or `: ` stays
   one string; use single quotes for a value that contains `"` or `\`.
 - **Missing names:** a `${secret:name}` without a matching entry stops
-  `dynglance.yml` from loading, with a `reading secret file` error in the log.
+  `nuglance.yml` from loading, with a `reading secret file` error in the log.
 
 The values are stored with the app's options, like the token and the Config
 Upload passphrase, so they are in the app's backups.
@@ -304,14 +326,14 @@ secrets:
 
 ## 9. Using your own icons, images and CSS
 
-DynGlance serves one folder of your own files under `/assets/`. In the app,
+NuGlance serves one folder of your own files under `/assets/`. In the app,
 keep that folder in the app's config folder, which survives restarts and
 updates:
 
-1. Create a folder named `assets` next to `dynglance.yml`. From the File
+1. Create a folder named `assets` next to `nuglance.yml`. From the File
    editor or Studio Code Server apps it is
    `/addon_configs/<slug>/assets/`; inside the app it is `/config/assets`.
-2. Add `assets-path` to the existing `server:` section of `dynglance.yml`:
+2. Add `assets-path` to the existing `server:` section of `nuglance.yml`:
 
    ```yaml
    server:
@@ -347,11 +369,11 @@ pages:
 
 `icon`, `title-icon` and the page `name-icon` take `/assets/...` paths, and
 so do `logo-url`, `favicon-url`, `app-icon-url` and `custom-css-file`.
-Write the leading `/` as in the example: DynGlance rewrites paths that
+Write the leading `/` as in the example: NuGlance rewrites paths that
 start with `/assets/` for Ingress and for `server.base-url`.
 
 These links work from the sidebar and on port 8080 alike. With
-`server.base-url` unset, DynGlance writes them relative to the page
+`server.base-url` unset, NuGlance writes them relative to the page
 (`./assets/...`), and the browser resolves that to the app under Ingress
 too. Versions before 2026.12.13.1 wrote them from the site root, so icons
 and images from `/assets/` were missing in the sidebar.
@@ -359,7 +381,7 @@ and images from `/assets/` were missing in the sidebar.
 Things to know:
 
 - `custom-css-file` has to be a file in this folder. The dashboard's
-  Content-Security-Policy only allows stylesheets served by DynGlance
+  Content-Security-Policy only allows stylesheets served by NuGlance
   itself, so the browser blocks a stylesheet from another site.
 - Files under `/assets/` are sent with a two-hour browser cache. After you
   replace a file, reload the page without the cache or give the file a new
@@ -368,7 +390,7 @@ Things to know:
 - Anyone who can open the dashboard can read every file in the folder,
   including a listing of its contents. Don't keep secrets there, and never
   set `assets-path` to `/config` or `/homeassistant` themselves: that would
-  publish `dynglance.yml` or your Home Assistant `secrets.yaml`. With an
+  publish `nuglance.yml` or your Home Assistant `secrets.yaml`. With an
   `auth:` section configured, `/assets/` requires a login unless
   `require-auth: false` is set; in that case the folder is public even if
   some pages are restricted.
@@ -377,18 +399,18 @@ Things to know:
 
 `icon`, `title-icon` and `name-icon` also accept library names (`si:`,
 `mdi:`, `di:`, `sh:`) and full URLs; see [Icons](configuration.md#icons).
-DynGlance downloads each of these once, on the server, and serves its own
+NuGlance downloads each of these once, on the server, and serves its own
 copy from `/.cache/`, so the browser doesn't contact the icon host.
 
 - The copies live in `cache-dir`. The starter config the app creates sets
   `cache-dir: /data/cache`, which survives restarts and updates. If your
-  `dynglance.yml` has no `cache-dir`, the cache is kept inside the
+  `nuglance.yml` has no `cache-dir`, the cache is kept inside the
   container and is downloaded again after each update.
 - A cached icon is never downloaded again. To pick up a changed image at
   the same URL, change the URL, for example by adding `?v=2`.
 - If the download fails (host unreachable, not an image, or a self-signed
   certificate: the cache always checks certificates), the page links to the
-  original URL and the browser loads it itself. DynGlance tries the
+  original URL and the browser loads it itself. NuGlance tries the
   download again the next time the config loads.
 - `logo-url`, `favicon-url` and `app-icon-url` don't go through the cache.
   A remote URL there is loaded by the browser directly, so prefer a file in
@@ -404,7 +426,7 @@ configuration and edit pages that Settings keeps in its own file.
 app's **Configuration** tab and restart the app. Use the login name (on
 **Settings > People**, open the user and look at **Username**), not the
 display name; case doesn't matter. Those users get a **Settings** link in
-the dashboard's navigation when they open DynGlance from the Home Assistant
+the dashboard's navigation when they open NuGlance from the Home Assistant
 sidebar. Everyone else, Home Assistant administrators included, sees the
 dashboard without it, and `/settings` answers `404 Page not found`. Each
 refused user is logged once, with their username and user ID:
@@ -422,18 +444,18 @@ serves Settings. 8099 is fixed by `ingress_port` in the app's
 `config.yaml`; it is not on your network, so it can't clash with anything.
 Port 8080 stays the direct port: change it or turn it off on the app's
 **Network** tab. Because Ingress no longer uses `server.port`, changing
-`server.port` in `dynglance.yml` no longer breaks the sidebar; it does
+`server.port` in `nuglance.yml` no longer breaks the sidebar; it does
 change where the direct port's traffic has to go, so keep it at 8080 unless
 you also change the mapping on the **Network** tab. Don't set `server.port`
 to 8099.
 
 **Pages managed in Settings.** Settings keeps its pages in its own file,
-`ui/pages.yml` next to `dynglance.yml` (`/addon_configs/<slug>/ui/pages.yml`
-in the File editor). It never writes `dynglance.yml` or your included
+`ui/pages.yml` next to `nuglance.yml` (`/addon_configs/<slug>/ui/pages.yml`
+in the File editor). It never writes `nuglance.yml` or your included
 files: the pages table marks those pages "read-only here". The file holds
 a `pages:` list and, optionally, `theme:` and `branding:`, all in the same
-format as in `dynglance.yml`. Its pages come after yours in the navigation.
-An option that `dynglance.yml` sets under `theme:` or `branding:` wins over
+format as in `nuglance.yml`. Its pages come after yours in the navigation.
+An option that `nuglance.yml` sets under `theme:` or `branding:` wins over
 the same option here, so your hand-written file always has the last word.
 It is read whenever it exists; no `$include` line is needed.
 
@@ -474,9 +496,9 @@ theme's colors and options and the branding options (logo, app name,
 footer and so on), saved by the same **Save**. **auto-light** and
 **auto-dark** pick the presets used while the visitor's device is in light
 or dark mode: the presets in your config, plus `default`. Leave both empty
-to keep one theme for everyone. Options your `dynglance.yml` already sets
+to keep one theme for everyone. Options your `nuglance.yml` already sets
 in `locale:`, `theme:` or `branding:` are listed above the forms; changing
-them in a form has no effect until you remove them from `dynglance.yml`.
+them in a form has no effect until you remove them from `nuglance.yml`.
 
 **Moving a page you wrote by hand.** **Copy a page from your config**
 puts a copy of one of your hand-written pages into the builder, with its
@@ -586,14 +608,14 @@ to the history. The files are part of the app's configuration folder, so
 they are in Home Assistant backups.
 
 **What it shows.** The configuration file, when it was loaded, the app
-version and the list of pages, with the file each page comes from. When a change to `dynglance.yml` (or a file
+version and the list of pages, with the file each page comes from. When a change to `nuglance.yml` (or a file
 it includes) fails to load, the app keeps serving the previous
 configuration, as before, and editors also see a banner on the dashboard
 and on Settings:
 
 ```
 The configuration change at 14:02:11 wasn't applied.
-dynglance.yml line 12: ...
+nuglance.yml line 12: ...
 Still showing the configuration loaded at 13:40:05.
 ```
 
@@ -601,7 +623,7 @@ The banner goes away when a fixed file loads.
 
 **When the configuration is broken at startup.** Before, the app stopped,
 and the error was only in the log. Now the app keeps running and the
-sidebar shows "DynGlance can't load its configuration". Editors see the
+sidebar shows "NuGlance can't load its configuration". Editors see the
 error on that page; other users are pointed to the log. Port 8080 doesn't
 answer until the file is fixed. Save a fixed file and the dashboard starts
 by itself (if the app couldn't even read the file list, for example because
@@ -647,7 +669,7 @@ number while this override is in effect. There is no config.yaml option,
 schema field, or Supervisor REST API that makes `docker_api` conditional -
 it's read once from the add-on's manifest at install/update time. Two
 things worth knowing if you go this route:
-- **Protection mode** (Settings → Add-ons → DynGlance → Info tab, or
+- **Protection mode** (Settings → Add-ons → NuGlance → Info tab, or
   `POST /apps/{slug}/security` / `POST /addons/{slug}/security` with
   `{"protected": false}`) is a real, existing, per-installation toggle -
   but it does **not** affect the rating number, which reflects what the
@@ -698,10 +720,10 @@ two real options, in order of preference:
 
 With the above confirmed, the AppArmor profile and `map:` list were
 tightened further to match reality rather than being defensively broad:
-- `share:rw` → `share:ro` in `config.yaml` (nothing in DynGlance writes to
+- `share:rw` → `share:ro` in `config.yaml` (nothing in NuGlance writes to
   `/share`), and the matching AppArmor rule for it and `/homeassistant`
   narrowed to read-only.
-- Removed `/etc/passwd r,` and the `dynglance_bin` profile's `/tmp/** rw,`
+- Removed `/etc/passwd r,` and the `nuglance_bin` profile's `/tmp/** rw,`
   from `apparmor.txt` - verified via source (no `os/user` import, no
   `/etc/passwd` or `os.TempDir`/`/tmp` reference anywhere in the Go code)
   that the running binary never touches either.
@@ -721,12 +743,12 @@ Supervisor 2026.12 stops granting `NET_RAW`, `MKNOD`, `AUDIT_WRITE` and
 `SETFCAP` to app containers on new installations unless the app lists them
 in `privileged`, and applies that to all installations no later than
 Supervisor 2027.05 (developer blog, "Apps will lose four default Linux
-capabilities", 2026-11-06). DynGlance requests none of them, and
+capabilities", 2026-11-06). NuGlance requests none of them, and
 `config.yaml` is unchanged: the audit of 2026-12-03 found nothing that
 needs one. The security rating above does not change.
 
 The main evidence is the AppArmor profile. Neither the bootstrap profile
-`dynglance` nor the `dynglance_bin` profile for the running binary has a
+`nuglance` nor the `nuglance_bin` profile for the running binary has a
 `capability` rule, and the only network rules are `inet`/`inet6` `stream`
 and `dgram` (no `raw` or `packet`). A profile that does not allow a
 capability already blocks it today, so dropping the four from the bounding
@@ -734,16 +756,16 @@ set changes nothing for either process.
 
 | Capability | Result | Evidence |
 | --- | --- | --- |
-| `NET_RAW` | Not needed | No `SOCK_RAW`, ICMP or `ip4:` listener in the Go source. The `monitor` widget checks sites with HTTP requests (`internal/dynglance/widget-monitor.go`), not ping. The only other dials are TCP (`widget-reddit.go`) and the Docker unix socket. |
+| `NET_RAW` | Not needed | No `SOCK_RAW`, ICMP or `ip4:` listener in the Go source. The `monitor` widget checks sites with HTTP requests (`internal/nuglance/widget-monitor.go`), not ping. The only other dials are TCP (`widget-reddit.go`) and the Docker unix socket. |
 | `MKNOD` | Not needed | No `mknod` in `run.sh` or either Dockerfile. |
 | `AUDIT_WRITE` | Not needed | No `sshd`, `su`, `login` or PAM in the image; `run.sh` `exec`s the binary directly as root. |
 | `SETFCAP` | Not needed | No `setcap` anywhere; the image adds only `tzdata` and `curl` to the Alpine base. |
 
 The multicast plugin deprecation (developer blog, "The multicast plugin is
-being deprecated", 2026-11-17) does not apply. DynGlance runs on the
+being deprecated", 2026-11-17) does not apply. NuGlance runs on the
 internal network and does no mDNS, SSDP or multicast discovery: the only
 multicast reference in the source is `isDisallowedIP` in
-`internal/dynglance/sse.go`, which rejects multicast addresses.
+`internal/nuglance/sse.go`, which rejects multicast addresses.
 
 Not verified: file capabilities on binaries in the built image. No
 Dockerfile sets one and `iputils` is not installed, but the image itself
