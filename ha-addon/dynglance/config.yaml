@@ -15,6 +15,10 @@ arch:
 # docker-controller widgets need it. See docs/docs/home-assistant.md.
 docker_api: false
 
+# Settings lists the installed apps from /supervisor/info. The default role reads only
+# info endpoints and keeps the security rating; see docs/decisions.md.
+hassio_api: true
+
 ingress: true
 # Ingress has its own listener so Settings is never reachable on the direct
 # port. run.sh passes the same number to the app; change both together.

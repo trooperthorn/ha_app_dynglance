@@ -487,6 +487,16 @@ show, and the copy is served at a numbered address such as `/home-2`. Pages
 that use YAML anchors or aliases aren't offered, because the builder can't
 keep them as they are.
 
+**Your Home Assistant apps.** The first entry of **Add a ready-made
+widget** lists the apps installed in Home Assistant, with their state and
+whether an update is waiting. Tick the ones you want, and **Add to column**
+puts a Bookmarks widget named Apps in the column, with a link to each
+app's page in your Home Assistant (through `my.home-assistant.io`, like the
+ready-made Apps page). The list comes from the Supervisor when you open it;
+the bookmarks don't change when you install or remove apps later, so add
+them again then. Each link has a generic icon, since the app's permission
+can't read app icons.
+
 **Ready-made widgets.** Each column has **Add a ready-made widget**, a list
 of 24 `custom-api` recipes from
 [glanceapp/community-widgets](https://github.com/glanceapp/community-widgets)
@@ -612,6 +622,12 @@ With `docker_api` off, an AppArmor profile shipped (`apparmor.txt`), and
 Ingress enabled, the add-on reaches the maximum score under Home Assistant
 Supervisor's own rating logic (`supervisor/apps/utils.py`): baseline 5 +
 Ingress's +2 + AppArmor's +1 = **8 of 8**.
+
+`hassio_api: true` (for **Your Home Assistant apps** in Settings) keeps
+the 8: it uses the default `hassio_role`, which can read only the
+Supervisor's info endpoints, and only the `manager` and `admin` roles lower
+the rating. The Supervisor token stays out of reach of the config: `${SUPERVISOR_TOKEN}`
+is refused like the other app secrets.
 
 If you want the Docker widgets instead, set `docker_api: true` back in
 `config.yaml` and rebuild a local copy of the add-on (also uncomment the
