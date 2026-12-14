@@ -204,29 +204,10 @@ func (a *application) saveUIPages(w http.ResponseWriter, editor *settingsEditor,
 	}
 
 	now := time.Now().UTC()
-	if err := os.MkdirAll(historyDir, 0o750); err != nil {
-		slog.Error("Creating the Settings history folder failed", "error", err)
-		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not create " + historyDir})
+	if err := writeUIPagesWithHistory(path, historyDir, current, exists, contents, editor.Name, now); err != nil {
+		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: err.Error()})
 		return
 	}
-	if exists {
-		// The first save keeps what was there before, so it can be restored.
-		if entries, _ := listHistoryEntries(historyDir); len(entries) == 0 {
-			if err := writeHistoryEntry(historyDir, now.Add(-time.Millisecond), "before-settings", current); err != nil {
-				slog.Error("Writing a Settings history entry failed", "error", err)
-			}
-		}
-	}
-
-	if err := writeFileAtomically(path, contents); err != nil {
-		slog.Error("Writing ui/pages.yml failed", "error", err)
-		writeSettingsJSON(w, http.StatusInternalServerError, settingsJSONResponse{Error: "Could not write ui/pages.yml"})
-		return
-	}
-	if err := writeHistoryEntry(historyDir, now, editor.Name, contents); err != nil {
-		slog.Error("Writing a Settings history entry failed", "error", err)
-	}
-	pruneHistory(historyDir, settingsHistoryToKeep)
 
 	slog.Info("Settings saved ui/pages.yml", "user", editor.Name, "user_id", editor.ID, "action", action, "bytes", len(contents))
 
@@ -240,6 +221,32 @@ func (a *application) saveUIPages(w http.ResponseWriter, editor *settingsEditor,
 		Version: contentVersion(contents, true),
 		SavedAt: now.Format(time.RFC3339Nano),
 	})
+}
+
+// writeUIPagesWithHistory writes ui/pages.yml and records it in the history folder. The
+// first save also keeps what was there before, so it can be restored. The error is for the user.
+func writeUIPagesWithHistory(path, historyDir string, current []byte, exists bool, contents []byte, editorName string, now time.Time) error {
+	if err := os.MkdirAll(historyDir, 0o750); err != nil {
+		slog.Error("Creating the Settings history folder failed", "error", err)
+		return errors.New("Could not create " + historyDir)
+	}
+	if exists {
+		if entries, _ := listHistoryEntries(historyDir); len(entries) == 0 {
+			if err := writeHistoryEntry(historyDir, now.Add(-time.Millisecond), "before-settings", current); err != nil {
+				slog.Error("Writing a Settings history entry failed", "error", err)
+			}
+		}
+	}
+
+	if err := writeFileAtomically(path, contents); err != nil {
+		slog.Error("Writing ui/pages.yml failed", "error", err)
+		return errors.New("Could not write ui/pages.yml")
+	}
+	if err := writeHistoryEntry(historyDir, now, editorName, contents); err != nil {
+		slog.Error("Writing a Settings history entry failed", "error", err)
+	}
+	pruneHistory(historyDir, settingsHistoryToKeep)
+	return nil
 }
 
 // writeFileAtomically renames a fully written temp file over path, so the watcher never

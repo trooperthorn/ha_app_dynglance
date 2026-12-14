@@ -258,6 +258,7 @@ func (a *application) ingressServer(dashboardMux http.Handler) *http.Server {
 	mux.HandleFunc("GET /api/settings/builder", a.requireSettingsEditor(a.handleSettingsBuilderGet))
 	mux.HandleFunc("POST /api/settings/builder", a.requireSettingsEditor(a.handleSettingsBuilderSave))
 	mux.HandleFunc("POST /api/settings/builder/check", a.requireSettingsEditor(a.handleSettingsBuilderCheck))
+	mux.HandleFunc("POST /api/settings/builder/move", a.requireSettingsEditor(a.handleSettingsBuilderMove))
 	mux.HandleFunc("POST /api/settings/builder/test", a.requireSettingsEditor(a.handleSettingsWidgetTest))
 	mux.HandleFunc("POST /api/settings/builder/ha-locale", a.requireSettingsEditor(a.handleSettingsHomeAssistantLocale))
 	mux.HandleFunc("GET /api/settings/builder/apps", a.requireSettingsEditor(a.handleSettingsAppsList))

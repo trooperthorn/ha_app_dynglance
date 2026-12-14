@@ -18,6 +18,7 @@ const state = {
     recipeForm: null, // {column, recipe} while a ready-made widget is being filled in
     appsForm: null, // {column, apps, error} while Home Assistant apps are being picked
     copyablePages: [],
+    movablePages: [],
     page: 0,
     editing: null, // {column, widget}
     dirty: false,
@@ -566,6 +567,10 @@ async function load() {
     $("builder-copy-add").replaceChildren(el("option", { value: "" }, "Copy a page from your config..."),
         ...state.copyablePages.map((page, i) => el("option", { value: i }, scalarOf(page.fields, "name") || `Page ${i + 1}`)));
     $("builder-copy-add").hidden = state.copyablePages.length === 0;
+    state.movablePages = data.movablePages || [];
+    $("builder-move-add").replaceChildren(el("option", { value: "" }, "Move a page from your config here..."),
+        ...state.movablePages.map((page, i) => el("option", { value: i }, page.name || `Page ${page.index + 1}`)));
+    $("builder-move-add").hidden = state.movablePages.length === 0;
     $("builder-ready-add").replaceChildren(el("option", { value: "" }, "Add a ready-made page..."),
         ...state.readyPages.map((ready, i) => el("option", { value: i, title: ready.description }, ready.name)));
     state.version = data.version;
@@ -658,6 +663,30 @@ $("builder-copy-add").addEventListener("change", (event) => {
     render();
     const name = scalarOf(source.fields, "name") || "the page";
     show(`Copied ${name} from your config. To move it here, delete it from your config and Save here. Until you delete it, both show, and this copy gets a numbered address.`);
+});
+
+// Moving deletes the page from nuglance.yml (the server keeps a .bak copy) and adds it to
+// ui/pages.yml in one step, so the page shows once and is edited here from then on.
+$("builder-move-add").addEventListener("change", async (event) => {
+    const source = state.movablePages[Number(event.target.value)];
+    event.target.value = "";
+    if (!source) return;
+    if (state.dirty) {
+        show("Save or reload first: moving a page saves ui/pages.yml and reloads the page builder.", true);
+        return;
+    }
+    const name = source.name || "the page";
+    const note = state.siteData && state.siteData.comments ? " Comments in ui/pages.yml are not kept." : "";
+    if (!confirm(`Move ${name} here? It is deleted from nuglance.yml, which keeps a .bak copy, and what it includes is copied into the page. The included files stay as they are.${note}`)) return;
+    const data = await request("builder/move", { index: source.index, name: source.name, baseVersion: state.version });
+    if (data.error) {
+        show(data.error, true);
+        return;
+    }
+    await load();
+    state.page = state.pages.length - 1;
+    render();
+    show(data.message);
 });
 
 $("builder-page-up").addEventListener("click", () => { move(state.pages, state.page, state.page - 1); state.page = Math.max(0, state.page - 1); render(); });
