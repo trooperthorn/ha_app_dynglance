@@ -916,3 +916,7 @@ Everything, slug included, at the owner's choice: `ha-addon/nuglance/config.yaml
 - **Fallbacks, as for the Dynacat rename.** `resolveConfigPath` reads `dynglance.yml` before `dynacat.yml` and `glance.yml`; Docker labels fall back to `dynglance.*` before `dynacat.*` and `glance.*`; the default to-do database keeps an existing `dynglance.db`. Environment variables have no fallback, as `DYNACAT_*` had none.
 - **History left as written.** Earlier entries in this file and `ha-addon/nuglance/CHANGELOG.md` keep the old name and paths.
 - **Repository.** `GITHUB_REPOSITORY` names the image, so the GitHub repository is renamed to `trooperthorn/ha_app_nuglance` before this change merges.
+
+## 2026-12-14: The app's cache-dir and db-path default to /data
+
+`ha-addon/nuglance/run.sh` exports `NUGLANCE_DATA_DIR=/data`; `newApplication` in `internal/nuglance/nuglance.go` then defaults `cache-dir` to `/data/cache` and `db-path` to `/data/nuglance.db`. Without it the defaults were `.cache` under the working directory `/app` and `/app/assets/nuglance.db`, which the app's AppArmor profile doesn't let it write: an uploaded `nuglance.yml` without a `server:` section stopped loading with `creating cache-dir: mkdir /app/.cache: permission denied`. Set values still win, and the standalone image keeps its defaults.

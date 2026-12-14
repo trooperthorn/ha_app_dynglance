@@ -41,6 +41,8 @@ write_secrets() {
 }
 
 mkdir -p "${CONFIG_DIR}" "${DATA_DIR}/cache"
+# The defaults for cache-dir and db-path; the app can write only to /data and /config.
+export NUGLANCE_DATA_DIR="${DATA_DIR}"
 
 if bashio::config.has_value 'timezone'; then
     export TZ

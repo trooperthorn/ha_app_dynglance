@@ -402,10 +402,9 @@ Things to know:
 NuGlance downloads each of these once, on the server, and serves its own
 copy from `/.cache/`, so the browser doesn't contact the icon host.
 
-- The copies live in `cache-dir`. The starter config the app creates sets
-  `cache-dir: /data/cache`, which survives restarts and updates. If your
-  `nuglance.yml` has no `cache-dir`, the cache is kept inside the
-  container and is downloaded again after each update.
+- The copies live in `cache-dir`, which defaults to `/data/cache` in the
+  app and survives restarts and updates. The app can write only to `/data`
+  and `/config`, so a `cache-dir` elsewhere stops the config from loading.
 - A cached icon is never downloaded again. To pick up a changed image at
   the same URL, change the URL, for example by adding `?v=2`.
 - If the download fails (host unreachable, not an image, or a self-signed
