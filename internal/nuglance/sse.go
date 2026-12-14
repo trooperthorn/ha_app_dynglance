@@ -1,0 +1,323 @@
+package nuglance
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sync"
+	"time"
+)
+
+type sseClient struct {
+	ch   chan string
+	done <-chan struct{}
+	user *authenticatedUser
+}
+
+// Dropped once full, widgets re-register their images on the next update.
+const imageProxyMaxEntries = 10000
+
+// Replaced in tests, whose servers are on loopback.
+var imageProxyFetch = fetchImage
+
+func (a *application) registerImageProxy(hash string, url string, allowInsecure bool, allowPrivate bool) {
+	a.imageProxyMu.Lock()
+	defer a.imageProxyMu.Unlock()
+
+	if len(a.imageProxyURLs) >= imageProxyMaxEntries {
+		clear(a.imageProxyURLs)
+	}
+
+	a.imageProxyURLs[hash] = imageProxyInfo{URL: url, AllowInsecure: allowInsecure, AllowPrivate: allowPrivate}
+}
+
+func (a *application) getImageProxyInfo(hash string) (imageProxyInfo, bool) {
+	a.imageProxyMu.RLock()
+	defer a.imageProxyMu.RUnlock()
+	info, ok := a.imageProxyURLs[hash]
+	return info, ok
+}
+
+func (a *application) handleImageProxyRequest(w http.ResponseWriter, r *http.Request) {
+	if a.handleUnauthorizedResponse(w, r, showUnauthorizedJSON) {
+		return
+	}
+
+	hash := r.PathValue("hash")
+	if hash == "" {
+		http.Error(w, "Missing hash parameter", http.StatusBadRequest)
+		return
+	}
+
+	info, exists := a.getImageProxyInfo(hash)
+	if !exists {
+		http.NotFound(w, r)
+		return
+	}
+
+	resp, err := imageProxyFetch(r.Context(), info.URL, info.AllowInsecure, info.AllowPrivate)
+	if errors.Is(err, errDisallowedAddress) {
+		http.Error(w, "Forbidden URL", http.StatusForbidden)
+		return
+	}
+	if err != nil {
+		http.Error(w, "Failed to fetch image", http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		http.Error(w, "Image not found", http.StatusNotFound)
+		return
+	}
+
+	// Set appropriate headers for the response
+	// The proxied URL comes from remote widget content, so reflecting its content type would
+	// let an upstream serve HTML from this origin.
+	declaredExt := extensionFromContentType(resp.Header.Get("Content-Type"))
+	body := bufio.NewReaderSize(io.LimitReader(resp.Body, maxResponseBytes), imageSniffBytes)
+	head, err := body.Peek(imageSniffBytes)
+	if err != nil && err != io.EOF {
+		http.Error(w, "Failed to fetch image", http.StatusInternalServerError)
+		return
+	}
+	contentType := sniffImageType(head, declaredExt)
+	if declaredExt == "" || contentType == "" {
+		http.Error(w, "Not an image", http.StatusUnsupportedMediaType)
+		return
+	}
+
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	w.Header().Set("Cache-Control", "public, max-age=2592000, immutable") // 30 days
+	w.WriteHeader(http.StatusOK)
+
+	// Stream the image to the client, bounded like every other upstream body
+	io.Copy(w, body)
+}
+
+func (a *application) handleSearchAutocompleteRequest(w http.ResponseWriter, r *http.Request) {
+	if a.handleUnauthorizedResponse(w, r, showUnauthorizedJSON) {
+		return
+	}
+
+	query := r.URL.Query().Get("q")
+	if query == "" {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte("[]"))
+		return
+	}
+
+	provider := r.URL.Query().Get("provider")
+
+	w.Header().Set("Content-Type", "application/json")
+
+	if provider == "brave" {
+		braveURL := "https://search.brave.com/api/suggest?" + url.Values{"q": {query}, "rich": {"false"}}.Encode()
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, braveURL, nil)
+		if err != nil {
+			http.Error(w, "Failed to create request", http.StatusInternalServerError)
+			return
+		}
+		setBrowserUserAgentHeader(req)
+
+		resp, err := defaultHTTPClient.Do(req)
+		if err != nil {
+			http.Error(w, "Failed to fetch suggestions", http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+
+		// Brave returns OpenSearch format: ["query", ["s1", "s2", ...]]
+		var raw []json.RawMessage
+		if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil || len(raw) < 2 {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("[]"))
+			return
+		}
+
+		var suggestions []string
+		if err := json.Unmarshal(raw[1], &suggestions); err != nil {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("[]"))
+			return
+		}
+
+		type phrase struct {
+			Phrase string `json:"phrase"`
+		}
+		result := make([]phrase, len(suggestions))
+		for i, s := range suggestions {
+			result[i] = phrase{Phrase: s}
+		}
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(result)
+		return
+	}
+
+	ddgURL := "https://duckduckgo.com/ac/?" + url.Values{"q": {query}}.Encode()
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, ddgURL, nil)
+	if err != nil {
+		http.Error(w, "Failed to create request", http.StatusInternalServerError)
+		return
+	}
+	setBrowserUserAgentHeader(req)
+
+	resp, err := publicOnlyHTTPClient.Do(req)
+	if err != nil {
+		http.Error(w, "Failed to fetch suggestions", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+
+	w.WriteHeader(http.StatusOK)
+	io.Copy(w, io.LimitReader(resp.Body, maxResponseBytes))
+}
+
+func (a *application) handleSSEUpdates(w http.ResponseWriter, r *http.Request) {
+	if a.handleUnauthorizedResponse(w, r, showUnauthorizedJSON) {
+		return
+	}
+
+	user := a.getAuthenticatedUser(w, r)
+
+	if !a.DynamicUpdateEnabled {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "SSE not supported", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	fmt.Fprintf(w, ": connected\n\n")
+	flusher.Flush()
+
+	client := &sseClient{
+		ch:   make(chan string, 16),
+		done: r.Context().Done(),
+		user: user,
+	}
+	a.sseRegisterClient(client)
+	defer a.sseUnregisterClient(client)
+
+	authRecheck := time.NewTicker(15 * time.Second)
+	defer authRecheck.Stop()
+
+	for {
+		select {
+		case msg := <-client.ch:
+			fmt.Fprintf(w, "event: widget-update\ndata: %s\n\n", msg)
+			flusher.Flush()
+		case <-authRecheck.C:
+			if a.RequiresAuth && a.getAuthenticatedUser(w, r) == nil {
+				return
+			}
+			// Keeps proxies like Cloudflare from dropping the idle stream.
+			fmt.Fprintf(w, ": ping\n\n")
+			flusher.Flush()
+		case <-r.Context().Done():
+			return
+		}
+	}
+}
+
+func (a *application) sseUpdateLoop(ctx context.Context) {
+	if !a.DynamicUpdateEnabled {
+		return
+	}
+
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.sseCheckAndPushUpdates(ctx)
+		}
+	}
+}
+
+func (a *application) sseBroadcastWidgetUpdate(pg *page, msg string) {
+	a.sseMu.RLock()
+	defer a.sseMu.RUnlock()
+
+	for c := range a.sseClients {
+		if !a.canUserAccessPage(c.user, pg) {
+			continue
+		}
+
+		select {
+		case c.ch <- msg:
+		default:
+		}
+	}
+}
+
+func (a *application) sseCheckAndPushUpdates(ctx context.Context) {
+	a.sseMu.RLock()
+	clientCount := len(a.sseClients)
+	a.sseMu.RUnlock()
+	if clientCount == 0 {
+		return
+	}
+
+	now := time.Now()
+
+	var wg sync.WaitGroup
+	for widgetID, w := range a.widgetByID {
+		if !w.requiresUpdate(&now) {
+			continue
+		}
+
+		pg, exists := a.widgetToPage[widgetID]
+		if !exists {
+			continue
+		}
+
+		if !pg.DynamicUpdatesEnabled() {
+			continue
+		}
+
+		// A widget whose slot is busy (a page request or a slow update) is left for the next tick.
+		slot := a.widgetSlots[widgetID]
+		if !slot.mu.TryLock() {
+			continue
+		}
+
+		wg.Add(1)
+		go func(w widget, pg *page) {
+			defer wg.Done()
+			defer slot.mu.Unlock()
+
+			recheckNow := time.Now()
+			if !w.requiresUpdate(&recheckNow) {
+				return
+			}
+
+			// Bound the update so a stalled widget can't hold its slot indefinitely.
+			updateCtx, cancel := context.WithTimeout(ctx, widgetUpdateTimeout)
+			defer cancel()
+
+			w.update(withSharedFetchMaxAge(updateCtx, w.getCacheDuration()))
+			html := w.Render()
+			slot.store()
+			a.broadcastWidgetHTML(pg, w.GetID(), html)
+		}(w, pg)
+	}
+	wg.Wait()
+}

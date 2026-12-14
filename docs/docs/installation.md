@@ -2,17 +2,17 @@
 
 ## Docker compose using provided directory structure (recommended)
 
-Create a new directory called `dynglance` as well as the template files within it by running:
+Create a new directory called `nuglance` as well as the template files within it by running:
 
 ```bash
-mkdir dynglance && cd dynglance && \
+mkdir nuglance && cd nuglance && \
 curl -sL https://github.com/glanceapp/docker-compose-template/archive/refs/heads/main.tar.gz | tar -xzf - --strip-components 2 && \
 sed -i \
-  -e 's/^  glance:/  dynglance:/' \
-  -e 's/^    container_name: glance/    container_name: dynglance/' \
-  -e 's/^    image: glanceapp\/glance/    image: ghcr.io\/trooperthorn\/ha_app_dynglance/' \
+  -e 's/^  glance:/  nuglance:/' \
+  -e 's/^    container_name: glance/    container_name: nuglance/' \
+  -e 's/^    image: glanceapp\/glance/    image: ghcr.io\/trooperthorn\/ha_app_nuglance/' \
   docker-compose.yml && \
-mv config/glance.yml config/dynglance.yml
+mv config/glance.yml config/nuglance.yml
 ```
 
 > [!IMPORTANT]
@@ -23,7 +23,7 @@ mv config/glance.yml config/dynglance.yml
 Then, edit the following files as desired:
 * `docker-compose.yml` to configure the port, volumes and other containery things
 * `config/home.yml` to configure the widgets or layout of the home page
-* `config/dynglance.yml` if you want to change the theme or add more pages
+* `config/nuglance.yml` if you want to change the theme or add more pages
 
 ### Other files you may want to edit
 
@@ -48,9 +48,9 @@ Create a `docker-compose.yml` file with the following contents:
 
 ```yaml
 services:
-  dynglance:
-    container_name: dynglance
-    image: ghcr.io/trooperthorn/ha_app_dynglance
+  nuglance:
+    container_name: nuglance
+    image: ghcr.io/trooperthorn/ha_app_nuglance
     restart: unless-stopped
     volumes:
       - ./config:/app/config
@@ -63,13 +63,13 @@ services:
     env_file: .env
 ```
 
-Then, create a new directories called `config` & `assets` and download the example starting [`dynglance.yml`](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/dynglance.yml) file into it by running:
+Then, create a new directories called `config` & `assets` and download the example starting [`nuglance.yml`](https://github.com/trooperthorn/ha_app_nuglance/blob/main/docs/docs/nuglance.yml) file into it by running:
 
 ```bash
-mkdir config && wget -O config/dynglance.yml https://raw.githubusercontent.com/trooperthorn/ha_app_dynglance/refs/heads/main/docs/docs/dynglance.yml
+mkdir config && wget -O config/nuglance.yml https://raw.githubusercontent.com/trooperthorn/ha_app_nuglance/refs/heads/main/docs/docs/nuglance.yml
 ```
 
-Feel free to edit the `dynglance.yml` file to your liking, and when ready run:
+Feel free to edit the `nuglance.yml` file to your liking, and when ready run:
 
 ```bash
 docker compose up -d
@@ -78,24 +78,24 @@ docker compose up -d
 If you encounter any issues, you can check the logs by running:
 
 ```bash
-docker logs dynglance
+docker logs nuglance
 ```
 
 ## Coming from Glance
 
-If you have already set up glance you're only one step away from switching to DynGlance!
+If you have already set up glance you're only one step away from switching to NuGlance!
 
 All you have to do is replace your current image (`glanceapp/glance:latest`) with one from below:
 
 ```yaml
-ghcr.io/trooperthorn/ha_app_dynglance:latest
+ghcr.io/trooperthorn/ha_app_nuglance:latest
 ```
 
 <details>
-<summary>I get the following error: dynglance.yml: no such file or directory</summary>
+<summary>I get the following error: nuglance.yml: no such file or directory</summary>
 
 <br>
-Make sure to rename your `glance.yml` file into `dynglance.yml`.
+Make sure to rename your `glance.yml` file into `nuglance.yml`.
 </details>
 
 ### Disable automatic updates
@@ -112,13 +112,13 @@ Requirements: [Go](https://go.dev/dl/) >= v1.23
 To build the project for your current OS and architecture, run:
 
 ```bash
-mkdir -p build && go build -o build/dynglance .
+mkdir -p build && go build -o build/nuglance .
 ```
 
 To build for a specific OS and architecture, run:
 
 ```bash
-mkdir -p build && GOOS=linux GOARCH=amd64 go build -o build/dynglance .
+mkdir -p build && GOOS=linux GOARCH=amd64 go build -o build/nuglance .
 ```
 
 [*click here for a full list of GOOS and GOARCH combinations*](https://go.dev/doc/install/source#:~:text=$GOOS%20and%20$GOARCH)

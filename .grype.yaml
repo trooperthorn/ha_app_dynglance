@@ -7,7 +7,7 @@ ignore:
   # are flagged High for five OpenSSL CVEs with no fixed release anywhere:
   # 3.5.9 is the newest upstream OpenSSL 3.5 release, and Alpine 3.24 and
   # edge both ship 3.5.9-r1 (checked against both APKINDEX files and the
-  # 3.24 secdb that day; Grype shows no "fixed in" version). The dynglance
+  # 3.24 secdb that day; Grype shows no "fixed in" version). The nuglance
   # binary is built with CGO_ENABLED=0 and uses Go's own TLS, so it never
   # loads these libraries; in the image they serve apk, other Alpine tools and
   # the curl HEALTHCHECK, which only requests http://127.0.0.1:8080/. The

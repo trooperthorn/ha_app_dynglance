@@ -2,7 +2,7 @@
 
 This page is for the Home Assistant app. Home Assistant OS has no built-in
 way to open a shell inside the app's container, so `docker exec`, running
-`curl` from inside the container and `dynglance diagnose` are normally not
+`curl` from inside the container and `nuglance diagnose` are normally not
 available. The steps below use
 what you do have: the widgets themselves, the app's log, and a test widget.
 
@@ -14,7 +14,7 @@ what you do have: the widgets themselves, the app's log, and a test widget.
    in its header; hover over the dot to see the error. A red ring instead of
    a dot means part of the data couldn't be loaded (`failed to retrieve
    some of the content`).
-2. **The app's log**, under **Settings** > **Apps** > **DynGlance** >
+2. **The app's log**, under **Settings** > **Apps** > **NuGlance** >
    **Log**. It has config errors, startup failures, and fetch errors from
    some widgets (RSS, releases, videos, markets and others). Many widgets
    report a failed fetch only on the widget, not in the log. If the app
@@ -34,7 +34,7 @@ afterwards.
 
 ## Config errors
 
-DynGlance reloads `dynglance.yml` and its `$include` files when you save
+NuGlance reloads `nuglance.yml` and its `$include` files when you save
 them. If the new config has an error, the log shows `Config has errors` with
 the reason, and the dashboard keeps running the previous config until you
 fix it.
@@ -80,8 +80,8 @@ Remove the widget when you are done.
 | `x509:` or `tls: failed to verify certificate` | The service uses a self-signed certificate, or one issued for a different name. | Set `allow-insecure: true` on that widget (or `monitor` site). It turns off certificate checks for that widget only. |
 | `401 Unauthorized` | The token or password is missing or wrong. | See [Home Assistant data](#home-assistant-data) for Home Assistant tokens. |
 | `invalid response JSON` | The URL answered with something other than JSON, often an HTML login or error page. | Check the URL path. The log shows the start of the reply. |
-| `response exceeds the maximum size of 16MB` | The reply is larger than DynGlance accepts. | Use an API endpoint that returns less data. |
-| `cross-origin request rejected` | DynGlance refused a change (saving a to-do, logging in, uploading a config) because the request's `Origin` didn't match the host. This happens behind a reverse proxy that changes the `Host` header without setting `X-Forwarded-Host`. | Have the proxy keep the `Host` header or set `X-Forwarded-Host`. |
+| `response exceeds the maximum size of 16MB` | The reply is larger than NuGlance accepts. | Use an API endpoint that returns less data. |
+| `cross-origin request rejected` | NuGlance refused a change (saving a to-do, logging in, uploading a config) because the request's `Origin` didn't match the host. This happens behind a reverse proxy that changes the `Host` header without setting `X-Forwarded-Host`. | Have the proxy keep the `Host` header or set `X-Forwarded-Host`. |
 
 ## Home Assistant data
 
@@ -114,13 +114,13 @@ Remove the widget when you are done.
 
 Both open the same dashboard. The sidebar is behind your Home Assistant
 login. Port 8080 has no login unless you add an `auth:` section to
-`dynglance.yml` (with `require-auth: false`, only restricted pages need a
+`nuglance.yml` (with `require-auth: false`, only restricted pages need a
 login); turn the port off on the app's **Network** tab if you don't
 need it.
 
 - **Port 8080 doesn't answer.** Check that the port is set on the app's
   **Network** tab, and use `http://`, not `https://`: the app serves plain
-  HTTP on that port. If the sidebar shows "DynGlance can't load its
+  HTTP on that port. If the sidebar shows "NuGlance can't load its
   configuration", the configuration has errors and port 8080 stays off
   until they are fixed; see
   [Settings](home-assistant.md#10-settings-for-chosen-home-assistant-users).
@@ -138,9 +138,9 @@ need it.
 
 First update to the latest version; the fix may already be in the
 [changelog](changelog.md). If not, open an issue at
-<https://github.com/trooperthorn/ha_app_dynglance/issues> with:
+<https://github.com/trooperthorn/ha_app_nuglance/issues> with:
 
-- the DynGlance version (on the app's **Info** tab, and in the dashboard's
+- the NuGlance version (on the app's **Info** tab, and in the dashboard's
   footer unless you hid it) and your Home Assistant version;
 - whether you opened the dashboard from the sidebar or on port 8080;
 - the widget's YAML and the exact error text;

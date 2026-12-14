@@ -1,14 +1,14 @@
 <p align="center"><img width="250px" src="docs/docs/logo.png"></p>
-<h1 align="center">DynGlance</h1>
+<h1 align="center">NuGlance</h1>
 <p align="center">
-  <a href="https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/configuration.md">Configuration</a> •
-  <a href="https://github.com/trooperthorn/ha_app_dynglance/issues">Issues</a> •
-  <a href="https://github.com/trooperthorn/ha_app_dynglance/wiki">Wiki</a> 
+  <a href="https://github.com/trooperthorn/ha_app_nuglance/blob/main/docs/docs/configuration.md">Configuration</a> •
+  <a href="https://github.com/trooperthorn/ha_app_nuglance/issues">Issues</a> •
+  <a href="https://github.com/trooperthorn/ha_app_nuglance/wiki">Wiki</a> 
 </p>
 <p align="center">
   <a href="https://github.com/Panonim/dynawidgets">Dynawidgets repo</a> •
-  <a href="https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/preconfigured-pages.md">Preconfigured pages</a> •
-  <a href="https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/themes.md">Themes</a> 
+  <a href="https://github.com/trooperthorn/ha_app_nuglance/blob/main/docs/docs/preconfigured-pages.md">Preconfigured pages</a> •
+  <a href="https://github.com/trooperthorn/ha_app_nuglance/blob/main/docs/docs/themes.md">Themes</a> 
 </p>
 
 <p align="center">Self-hosted dashboard built for people who want their information in one place.<br>Forked from Glance - it focuses on dynamic content updates and seamless integration with external applications.</p>
@@ -27,7 +27,7 @@
 * Docker containers status
 * Server stats
 * Custom widgets
-* [and many more...](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/configuration.md#configuring-dynglance)
+* [and many more...](https://github.com/trooperthorn/ha_app_nuglance/blob/main/docs/docs/configuration.md#configuring-nuglance)
 
 ### Fast and lightweight
 * Low memory usage
@@ -49,14 +49,14 @@ Because you'll want to take it with you on the go.
 ![](docs/docs/images/mobile-preview.png)
 
 ### Themeable
-Easily create your own theme by tweaking a few numbers or choose from one of the [already available themes](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/themes.md).
+Easily create your own theme by tweaking a few numbers or choose from one of the [already available themes](https://github.com/trooperthorn/ha_app_nuglance/blob/main/docs/docs/themes.md).
 
 ![](docs/docs/images/themes-example.png)
 
 <br>
 
 ## Configuration
-Configuration is done through YAML files, to learn more about how the layout works, how to add more pages and how to configure widgets, visit the [configuration documentation](https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/configuration.md#configuring-dynglance).
+Configuration is done through YAML files, to learn more about how the layout works, how to add more pages and how to configure widgets, visit the [configuration documentation](https://github.com/trooperthorn/ha_app_nuglance/blob/main/docs/docs/configuration.md#configuring-nuglance).
 
 <details>
 <summary><strong>Preview example configuration file</strong></summary>
@@ -141,7 +141,7 @@ Configuration is done through YAML files, to learn more about how the layout wor
           - type: releases
             cache: 1d
             repositories:
-              - trooperthorn/ha_app_dynglance
+              - trooperthorn/ha_app_nuglance
               - go-gitea/gitea
               - immich-app/immich
               - syncthing/syncthing
@@ -149,7 +149,7 @@ Configuration is done through YAML files, to learn more about how the layout wor
 </details>
 
 ## Home Assistant add-on
-DynGlance can also be installed as a Home Assistant add-on, running the same container under Supervisor with Ingress support. See [`ha-addon/dynglance/DOCS.md`](ha-addon/dynglance/DOCS.md) for installation steps and add-on specific configuration.
+NuGlance can also be installed as a Home Assistant add-on, running the same container under Supervisor with Ingress support. See [`ha-addon/nuglance/DOCS.md`](ha-addon/nuglance/DOCS.md) for installation steps and add-on specific configuration.
 
 ## Maintainer notes
 Release process, architecture rationale, dated design decisions, and the TODO backlog for this fork live in [`docs/operations.md`](docs/operations.md), [`docs/design.md`](docs/design.md), [`docs/decisions.md`](docs/decisions.md), and [`docs/backlog.md`](docs/backlog.md).
@@ -171,20 +171,20 @@ networks:
 <details>
 <summary><strong>Broken layout for markets, bookmarks or other widgets</strong></summary>
 
-This is almost always caused by the browser extension Dark Reader. To fix this, disable dark mode for the domain where DynGlance is hosted.
+This is almost always caused by the browser extension Dark Reader. To fix this, disable dark mode for the domain where NuGlance is hosted.
 </details>
 
 <details>
-<summary><strong>cannot unmarshal !!map into []dynglance.page</strong></summary>
+<summary><strong>cannot unmarshal !!map into []nuglance.page</strong></summary>
 
-The most common cause of this is having a `pages` key in your `dynglance.yml` and then also having a `pages` key inside one of your included pages. To fix this, remove the `pages` key from the top of your included pages.
+The most common cause of this is having a `pages` key in your `nuglance.yml` and then also having a `pages` key inside one of your included pages. To fix this, remove the `pages` key from the top of your included pages.
 
 </details>
 
 <details>
-<summary><strong>Cannot embed DynGlance in an iframe</strong></summary>
+<summary><strong>Cannot embed NuGlance in an iframe</strong></summary>
 
-By default DynGlance only allows itself to be embedded on the same origin (`frame-ancestors 'self'`). To allow embedding from another host such as Homepage, add the `allowed-embed-hosts` option under `server` in your `dynglance.yml`:
+By default NuGlance only allows itself to be embedded on the same origin (`frame-ancestors 'self'`). To allow embedding from another host such as Homepage, add the `allowed-embed-hosts` option under `server` in your `nuglance.yml`:
 
 ```yaml
 server:
@@ -202,11 +202,11 @@ You can list multiple origins. Each entry must be a full origin including the sc
 
 **If you like this project, please consider starring it, and also check out the original [Dynacat](https://github.com/Panonim/dynacat) and [Glance](https://github.com/glanceapp/glance) projects it builds on.**
 
-<a href="https://www.star-history.com/?repos=trooperthorn%2Fha_app_dynglance&type=date&legend=bottom-right">
+<a href="https://www.star-history.com/?repos=trooperthorn%2Fha_app_nuglance&type=date&legend=bottom-right">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/image?repos=trooperthorn/ha_app_dynglance&type=date&theme=dark&legend=bottom-right" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/image?repos=trooperthorn/ha_app_dynglance&type=date&legend=bottom-right" />
-   <img alt="Star History Chart" src="https://api.star-history.com/image?repos=trooperthorn/ha_app_dynglance&type=date&legend=bottom-right" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/image?repos=trooperthorn/ha_app_nuglance&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/image?repos=trooperthorn/ha_app_nuglance&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/image?repos=trooperthorn/ha_app_nuglance&type=date&legend=bottom-right" />
  </picture>
 </a>
 </div>

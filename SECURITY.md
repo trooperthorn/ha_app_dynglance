@@ -11,7 +11,7 @@ Include the affected version/commit, prerequisites, impact, a minimal
 reproduction, and suggested remediation. Remove tokens, API keys, cookies,
 and private network details.
 
-Vulnerabilities in DynGlance's upstream (github.com/glanceapp/glance) that
+Vulnerabilities in NuGlance's upstream (github.com/glanceapp/glance) that
 are not specific to this fork's changes should also be reported upstream,
 since this fork does not control that codebase's release cadence.
 
@@ -25,12 +25,12 @@ are prioritized by exploitability and impact.
 ## Supported version
 
 Only the latest published release and the default branch receive security
-fixes. Operators should keep Home Assistant and the DynGlance app updated
+fixes. Operators should keep Home Assistant and the NuGlance app updated
 and retain a tested rollback.
 
 ## Security boundaries
 
-DynGlance is a self-hosted dashboard, not a sandbox. Running it as a Home
+NuGlance is a self-hosted dashboard, not a sandbox. Running it as a Home
 Assistant app grants it, by default, read-only access to the Home Assistant
 config directory (for `$include` references) and read-only access to the
 share directory; it has no write access to Home Assistant's own config.
@@ -47,8 +47,8 @@ Config Upload feature, when enabled, gates config replacement behind a
 passphrase (minimum 12 characters) rather than requiring no authentication;
 it is off by default. `custom-api` and `dynawidgets` widgets make outbound
 HTTP requests to whatever URL is configured, including internal network
-addresses if DynGlance itself can reach them; there is no built-in
-allowlist, so anyone who can edit `dynglance.yml` can direct the app's
+addresses if NuGlance itself can reach them; there is no built-in
+allowlist, so anyone who can edit `nuglance.yml` can direct the app's
 network access.
 
 These findings and controls are evidence for an operator's own risk

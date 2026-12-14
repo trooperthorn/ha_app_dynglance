@@ -1,4 +1,4 @@
-module github.com/Panonim/dynglance
+module github.com/trooperthorn/ha_app_nuglance
 
 go 1.26.11
 

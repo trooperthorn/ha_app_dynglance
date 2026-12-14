@@ -15,8 +15,8 @@ COPY . .
 # Build with cache
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build \
-    -ldflags="-X github.com/Panonim/dynglance/internal/dynglance.buildVersion=${APP_VERSION}" .
+    CGO_ENABLED=0 go build -o nuglance \
+    -ldflags="-X github.com/trooperthorn/ha_app_nuglance/internal/nuglance.buildVersion=${APP_VERSION}" .
 
 FROM alpine:3.24
 
@@ -29,10 +29,10 @@ FROM alpine:3.24
 RUN apk upgrade --no-cache && apk add --no-cache zfs curl
 
 WORKDIR /app
-COPY --from=builder /app/dynglance .
+COPY --from=builder /app/nuglance .
 RUN mkdir -p /app/config
 
 EXPOSE 8080/tcp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD curl -fsS http://127.0.0.1:8080/ -o /dev/null || exit 1
-ENTRYPOINT ["/app/dynglance", "--config", "/app/config/dynglance.yml"]
+ENTRYPOINT ["/app/nuglance", "--config", "/app/config/nuglance.yml"]

@@ -1,6 +1,6 @@
 # Search
 
-This documentation file describes the search functionality available in the DynGlance Docs. 
+This documentation file describes the search functionality available in the NuGlance Docs. 
 It explains optional operators that can be used for more precise information retrieval.
 
 ## Operators

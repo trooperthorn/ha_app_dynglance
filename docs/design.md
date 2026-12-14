@@ -2,13 +2,13 @@
 
 This file documents architecture and implementation rationale for the fork's
 Go and JavaScript source, the "why" behind non-obvious code shapes, that
-doesn't belong in the user-facing DynGlance documentation under `docs/docs/`
+doesn't belong in the user-facing NuGlance documentation under `docs/docs/`
 or in `docs/operations.md` (release and CI mechanics). It is a maintainer
 reference, not part of the published docs site.
 
 ## Shared HTTP request layer
 
-`internal/dynglance/request-share.go` collapses concurrent, identical GET
+`internal/nuglance/request-share.go` collapses concurrent, identical GET
 requests from different widgets into a single fetch. Multiple widgets often
 request the same external endpoint, for example two repository widgets
 watching the same repo. Routing their GET requests through
@@ -31,7 +31,7 @@ should only unmarshal it.
 
 ## Widget slots and page loads
 
-`internal/dynglance/widget-slots.go`. Each top-level widget of a page has a
+`internal/nuglance/widget-slots.go`. Each top-level widget of a page has a
 `widgetSlot`: a mutex that guards the widget and every widget inside it (group,
 split column), plus the HTML it last rendered. A widget's `update()` and
 `Render()` run only with its slot held. Nothing holds a lock across a page, so
@@ -74,13 +74,13 @@ starts on something that scrolls sideways, or on a form field, is left to it.
 
 ## Ingress base URL resolution
 
-`internal/dynglance/dynglance.go`, `effectiveBaseURL`: the effective base
+`internal/nuglance/nuglance.go`, `effectiveBaseURL`: the effective base
 path prefixing every generated link, redirect, and cookie is the Home
 Assistant Ingress path when present, otherwise the statically configured
 `server.base-url` (for manually reverse-proxied setups). The user-facing
 behaviour is described in the introduction of `docs/docs/home-assistant.md`.
 
-`StaticAssetPath` (also in `dynglance.go`) must be called with the
+`StaticAssetPath` (also in `nuglance.go`) must be called with the
 requesting page's effective base URL (`.Request.BaseURL` in templates), not
 the static `server.base-url` config value, so embedded asset links still
 resolve correctly when accessed through Ingress.
@@ -98,7 +98,7 @@ break this and must use `.Request.BaseURL` instead.
 
 ## Config file watching
 
-`internal/dynglance/config.go`, the fsnotify watch loop: on a `Rename` event,
+`internal/nuglance/config.go`, the fsnotify watch loop: on a `Rename` event,
 Linux stops watching the renamed file, but Windows continues watching it
 under the new name with no way to read that new name from the event. To keep
 behavior consistent with Linux, the old path is removed from the manually
@@ -110,8 +110,8 @@ that keep the file within a watched include tree. See
 
 ### Config variable substitution
 
-`internal/dynglance/config.go`, `parseConfigVariables` supports four forms
-inside `dynglance.yml` values and keys:
+`internal/nuglance/config.go`, `parseConfigVariables` supports four forms
+inside `nuglance.yml` values and keys:
 
 | Syntax | Behavior |
 | --- | --- |
@@ -145,7 +145,7 @@ variable errors to `<file> line M:`.
 
 ## Custom API template functions
 
-`internal/dynglance/widget-custom-api.go`:
+`internal/nuglance/widget-custom-api.go`:
 
 - `customAPITemplateData.Subrequest` panics when the requested key was not
   defined, rather than returning a zero value. There is nothing sensible to
@@ -163,7 +163,7 @@ variable errors to `<file> line M:`.
 
 ## DNS stats widget (Pi-hole)
 
-`internal/dynglance/widget-dns-stats.go`:
+`internal/nuglance/widget-dns-stats.go`:
 
 - `pihole5QueriesSeries.UnmarshalJSON` falls back to an empty map because
   when the user has query logging disabled, Pi-hole can return

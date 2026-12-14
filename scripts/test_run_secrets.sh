@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests write_secrets from ha-addon/dynglance/run.sh against a fake
+# Tests write_secrets from ha-addon/nuglance/run.sh against a fake
 # options.json. Needs bash and jq. Run: bash scripts/test_run_secrets.sh
 set -euo pipefail
 
@@ -11,7 +11,7 @@ log="${work}/log"
 bashio::log.warning() { printf '%s\n' "$*" >> "${log}"; }
 
 # shellcheck source=/dev/null
-source <(sed -n '/^write_secrets() {$/,/^}$/p' "${repo_root}/ha-addon/dynglance/run.sh")
+source <(sed -n '/^write_secrets() {$/,/^}$/p' "${repo_root}/ha-addon/nuglance/run.sh")
 
 failures=0
 fail() { printf 'FAIL: %s\n' "$*"; failures=$((failures + 1)); }
