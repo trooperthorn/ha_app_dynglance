@@ -450,8 +450,9 @@ to 8099.
 
 **Pages managed in Settings.** Settings keeps its pages in its own file,
 `ui/pages.yml` next to `nuglance.yml` (`/addon_configs/<slug>/ui/pages.yml`
-in the File editor). It never writes `nuglance.yml` or your included
-files: the pages table marks those pages "read-only here". The file holds
+in the File editor). It never writes your included files, and it changes
+`nuglance.yml` only when you move a page out of it (below). The pages table
+marks the pages still in `nuglance.yml` "read-only here". The file holds
 a `pages:` list and, optionally, `theme:` and `branding:`, all in the same
 format as in `nuglance.yml`. Its pages come after yours in the navigation.
 An option that `nuglance.yml` sets under `theme:` or `branding:` wins over
@@ -499,14 +500,24 @@ to keep one theme for everyone. Options your `nuglance.yml` already sets
 in `locale:`, `theme:` or `branding:` are listed above the forms; changing
 them in a form has no effect until you remove them from `nuglance.yml`.
 
-**Moving a page you wrote by hand.** **Copy a page from your config**
-puts a copy of one of your hand-written pages into the builder, with its
-options as written, so `${secret:...}` and `${env:...}` stay references.
-Settings never changes your own files, so moving it takes two steps: save
-the copy here, then delete the page from your config. Until you do, both
-show, and the copy is served at a numbered address such as `/home-2`. Pages
-that use YAML anchors or aliases aren't offered, because the builder can't
-keep them as they are.
+**Moving a page you wrote by hand.** To edit a page from `nuglance.yml`
+here, pick it in **Move a page from your config here**. Settings adds it to
+`ui/pages.yml` with its options as written, so `${secret:...}` and
+`${env:...}` stay references, and deletes its lines from `nuglance.yml`,
+keeping a timestamped `nuglance.yml.bak-<unix-timestamp>` copy. Both files
+are checked together first, and nothing is written if the result wouldn't
+load. What the page includes with `$include` is copied into it; the included
+files stay as they are, for the other pages that use them. Save or reload
+the builder first, because the move saves `ui/pages.yml`. To undo a move,
+put the `.bak` copy back with Config Upload and remove the page here.
+
+Only pages written directly in the `pages:` list of `nuglance.yml` are
+offered. If the list itself uses a page-level `$include`, none are, because
+which lines hold which page is then unclear. **Copy a page from your config**
+puts a copy in the builder without touching `nuglance.yml`; until you delete
+the original, both show, and the copy is served at a numbered address such
+as `/home-2`. Pages that use YAML anchors or aliases are offered for neither,
+because the builder can't keep them as they are.
 
 **Your Home Assistant apps.** The first entry of **Add a ready-made
 widget** lists the apps installed in Home Assistant, with their state and
