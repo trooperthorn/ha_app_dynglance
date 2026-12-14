@@ -2,7 +2,7 @@
 /build
 /playground
 /.idea
-/dynglance*.yml
+/nuglance*.yml
 /dynacat*.yml
 /glance*.yml
 docs/dynadev.yml

@@ -6,7 +6,7 @@ FROM alpine:3.24
 RUN apk upgrade --no-cache
 
 WORKDIR /app
-COPY dynglance .
+COPY nuglance .
 
 EXPOSE 8080/tcp
-ENTRYPOINT ["/app/dynglance", "--config", "/app/config/dynglance.yml"]
+ENTRYPOINT ["/app/nuglance", "--config", "/app/config/nuglance.yml"]

@@ -3,9 +3,9 @@ package main
 import (
 	"os"
 
-	"github.com/Panonim/dynglance/internal/dynglance"
+	"github.com/trooperthorn/ha_app_nuglance/internal/nuglance"
 )
 
 func main() {
-	os.Exit(dynglance.Main())
+	os.Exit(nuglance.Main())
 }

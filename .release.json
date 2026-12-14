@@ -12,13 +12,13 @@
   ],
   "version_fields": [
     {
-      "path": "ha-addon/dynglance/config.yaml",
+      "path": "ha-addon/nuglance/config.yaml",
       "kind": "regex",
       "pattern": "^version:\\s*\"([^\"]+)\"",
       "template": "version: \"{version}\""
     },
     {
-      "path": "ha-addon/dynglance/Dockerfile",
+      "path": "ha-addon/nuglance/Dockerfile",
       "kind": "regex",
       "pattern": "^ARG APP_VERSION=\"([^\"]+)\"",
       "template": "ARG APP_VERSION=\"{version}\""

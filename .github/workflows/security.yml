@@ -60,7 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - name: Check shell programs
-        run: find ha-addon/dynglance -type f \( -name '*.sh' -o -name 'run' \) -print0 | xargs -0 shellcheck --shell=bash
+        run: find ha-addon/nuglance -type f \( -name '*.sh' -o -name 'run' \) -print0 | xargs -0 shellcheck --shell=bash
 
   image-security:
     name: Container image build and vulnerability scan

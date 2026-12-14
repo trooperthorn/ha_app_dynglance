@@ -1,6 +1,6 @@
 # Authentication
 
-DynGlance supports two authentication methods: username/password and OIDC (Single Sign-On). Both methods can be active at the same time.
+NuGlance supports two authentication methods: username/password and OIDC (Single Sign-On). Both methods can be active at the same time.
 
 ## Password Authentication
 
@@ -8,7 +8,7 @@ Protect your dashboard with username and password login. Configure via the top-l
 
 ```yaml
 auth:
-  secret-key: # generate with: ./dynglance secret:make
+  secret-key: # generate with: ./nuglance secret:make
   users:
     admin:
       password: mysecretpassword
@@ -19,13 +19,13 @@ auth:
 To generate a secret key:
 
 ```sh
-./dynglance secret:make
+./nuglance secret:make
 ```
 
 Or with Docker:
 
 ```sh
-docker run --rm ghcr.io/trooperthorn/ha_app_dynglance secret:make
+docker run --rm ghcr.io/trooperthorn/ha_app_nuglance secret:make
 ```
 
 ### Hashed passwords
@@ -33,13 +33,13 @@ docker run --rm ghcr.io/trooperthorn/ha_app_dynglance secret:make
 Avoid storing plain passwords in your config by hashing them first:
 
 ```sh
-./dynglance password:hash mysecretpassword
+./nuglance password:hash mysecretpassword
 ```
 
 Or with Docker:
 
 ```sh
-docker run --rm ghcr.io/trooperthorn/ha_app_dynglance password:hash mysecretpassword
+docker run --rm ghcr.io/trooperthorn/ha_app_nuglance password:hash mysecretpassword
 ```
 
 Then use `password-hash` instead of `password`:
@@ -54,20 +54,20 @@ auth:
 
 ### Brute-force protection
 
-DynGlance automatically blocks IPs that fail to authenticate 5 times within 5 minutes. For this to work correctly behind a reverse proxy, set:
+NuGlance automatically blocks IPs that fail to authenticate 5 times within 5 minutes. For this to work correctly behind a reverse proxy, set:
 
 ```yaml
 server:
   proxied: true
 ```
 
-This tells DynGlance to read the real client IP from the `X-Forwarded-For` header.
+This tells NuGlance to read the real client IP from the `X-Forwarded-For` header.
 
 ---
 
 ## Config Upload
 
-Lets you replace `dynglance.yml`, or save a new `$include` fragment, from the
+Lets you replace `nuglance.yml`, or save a new `$include` fragment, from the
 browser (`/config-upload`) - a file picker and a drag-and-drop zone, gated by
 its own passphrase, independent of `auth` above. This is useful when the
 config file isn't conveniently reachable for editing, e.g. running as a
@@ -83,33 +83,33 @@ config-upload:
 **Running as the Home Assistant add-on:** you don't need to write this
 section by hand at all - turn on **Config Upload** and set a **Config
 Upload passphrase** on the add-on's Configuration tab instead. The add-on
-passes them to the app at start, without writing to `dynglance.yml`. If
-`dynglance.yml` has its own `config-upload:` section that sets `enabled`,
+passes them to the app at start, without writing to `nuglance.yml`. If
+`nuglance.yml` has its own `config-upload:` section that sets `enabled`,
 `password` or `password-hash`, that section is used and the option is
 ignored - remove it to use the option. Versions before 2026.12.13 wrote a
-managed block between `# BEGIN-DYNGLANCE-CONFIG-UPLOAD` and
-`# END-DYNGLANCE-CONFIG-UPLOAD` into the file; the add-on removes it once.
+managed block between `# BEGIN-NUGLANCE-CONFIG-UPLOAD` and
+`# END-NUGLANCE-CONFIG-UPLOAD` into the file; the add-on removes it once.
 
 Like `auth.users[].password`, you can supply a bcrypt hash instead with
-`password-hash` (generate one with `./dynglance password:hash <passphrase>`),
-so the plaintext never needs to sit in `dynglance.yml`.
+`password-hash` (generate one with `./nuglance password:hash <passphrase>`),
+so the plaintext never needs to sit in `nuglance.yml`.
 
 Uploading works in two modes:
-- **Replace `dynglance.yml`**: the uploaded file is validated (same checks as
+- **Replace `nuglance.yml`**: the uploaded file is validated (same checks as
   `config:validate`, including resolving any `$include`s it contains) before
   it's applied. The previous version is kept as a timestamped
-  `dynglance.yml.bak-<unix-timestamp>` (the last 5 are kept, older ones are
+  `nuglance.yml.bak-<unix-timestamp>` (the last 5 are kept, older ones are
   pruned automatically) so a bad upload can always be rolled back by hand.
   Once written, the existing config file watcher picks up the change and
   hot-reloads automatically - no restart needed.
 - **Save as an include fragment**: the file is written to an `uploads/`
-  folder next to `dynglance.yml`. It doesn't have to be a complete config on
+  folder next to `nuglance.yml`. It doesn't have to be a complete config on
   its own: it's checked for valid YAML syntax, and the whole config is then
   validated as it would be with the new fragment in place, so a re-upload of
-  a fragment that `dynglance.yml` already includes is checked where it's used.
+  a fragment that `nuglance.yml` already includes is checked where it's used.
   The previous version of the fragment is kept as
   `uploads/<filename>.bak-<unix-timestamp>` (the last 5). You then add the
-  returned `$include: uploads/<filename>` line into `dynglance.yml` yourself
+  returned `$include: uploads/<filename>` line into `nuglance.yml` yourself
   - uploading never silently rewrites your hand-authored config.
 
 Both modes write to a temporary file and rename it into place, so the config
@@ -136,10 +136,10 @@ Integrate with any OpenID Connect identity provider (Authentik, Authelia, Pocket
 
 ```yaml
 auth:
-  secret-key: # generate with: ./dynglance secret:make
+  secret-key: # generate with: ./nuglance secret:make
   oidc:
     issuer-url: https://auth.example.com
-    client-id: dynglance
+    client-id: nuglance
     client-secret: ${secret:oidc_client_secret}
     redirect-url: https://dashboard.example.com/api/oidc/callback
 ```
@@ -151,7 +151,7 @@ auth:
   secret-key: ...
   oidc:
     issuer-url: https://auth.example.com       # required: OpenID Connect issuer URL
-    client-id: dynglance                          # required
+    client-id: nuglance                          # required
     client-secret: ${OIDC_CLIENT_SECRET}        # required
     redirect-url: https://dashboard.example.com/api/oidc/callback  # required
     scopes:                                     # optional, defaults shown
@@ -178,7 +178,7 @@ auth:
   disable-password: true
   oidc:
     issuer-url: https://auth.example.com
-    client-id: dynglance
+    client-id: nuglance
     client-secret: ${OIDC_CLIENT_SECRET}
     redirect-url: https://dashboard.example.com/api/oidc/callback
 ```
@@ -192,7 +192,7 @@ Register a new OAuth2/OIDC application in your identity provider:
 - **Grant type**: Authorization Code
 - **Scopes**: `openid profile email` (add `groups` if your provider supports it)
 
-Then configure DynGlance with the issuer URL, client ID, and client secret from your provider.
+Then configure NuGlance with the issuer URL, client ID, and client secret from your provider.
 
 #### Authentik
 
@@ -200,7 +200,7 @@ Then configure DynGlance with the issuer URL, client ID, and client secret from 
 2. Set **Redirect URIs** to `https://dashboard.example.com/api/oidc/callback`
 3. Set **Scopes** to include `openid`, `profile`, `email`, and optionally `groups`
 4. Copy the **Client ID** and **Client Secret**
-5. Use the provider's OIDC issuer URL, not the bare Authentik instance URL. In Authentik this usually looks like `https://auth.example.com/application/o/<provider-slug>/` and is the URL DynGlance should use for discovery.
+5. Use the provider's OIDC issuer URL, not the bare Authentik instance URL. In Authentik this usually looks like `https://auth.example.com/application/o/<provider-slug>/` and is the URL NuGlance should use for discovery.
 
 ```yaml
 auth:
@@ -225,7 +225,7 @@ auth:
 identity_providers:
   oidc:
     clients:
-      - client_id: dynglance
+      - client_id: nuglance
         client_secret: '$pbkdf2-sha512$...'  # hashed secret
         redirect_uris:
           - https://dashboard.example.com/api/oidc/callback
@@ -238,13 +238,13 @@ identity_providers:
           - authorization_code
 ```
 
-2. In DynGlance:
+2. In NuGlance:
 
 ```yaml
 auth:
   oidc:
     issuer-url: https://auth.example.com
-    client-id: dynglance
+    client-id: nuglance
     client-secret: ${OIDC_CLIENT_SECRET}
     redirect-url: https://dashboard.example.com/api/oidc/callback
     scopes:
@@ -319,7 +319,7 @@ auth:
   require-auth: false
   oidc:
     issuer-url: https://auth.example.com
-    client-id: dynglance
+    client-id: nuglance
     client-secret: ${secret:oidc_secret}
     redirect-url: https://dashboard.example.com/api/oidc/callback
     groups-claim: groups
@@ -363,13 +363,13 @@ Docker Compose example:
 
 ```yaml
 services:
-  dynglance:
-    image: ghcr.io/trooperthorn/ha_app_dynglance
+  nuglance:
+    image: ghcr.io/trooperthorn/ha_app_nuglance
     volumes:
       - ./config:/app/config
     environment:
       - OIDC_ISSUER_URL=https://auth.example.com
-      - OIDC_CLIENT_ID=dynglance
+      - OIDC_CLIENT_ID=nuglance
       - OIDC_REDIRECT_URL=https://dashboard.example.com/api/oidc/callback
     secrets:
       - auth_secret

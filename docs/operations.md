@@ -1,7 +1,7 @@
 # Operations
 
 This file documents operational knowledge for maintaining this fork (release
-process, CI) that doesn't belong in the user-facing DynGlance documentation
+process, CI) that doesn't belong in the user-facing NuGlance documentation
 under `docs/docs/`.
 
 ## Release path
@@ -10,7 +10,7 @@ A merge to `main` is the only release path. Nobody edits the version fields or p
 tag by hand.
 
 1. `Release` runs on every push to `main` that touches anything outside `docs/`. It calls
-   the Test workflow, then reads the version from `ha-addon/dynglance/config.yaml`
+   the Test workflow, then reads the version from `ha-addon/nuglance/config.yaml`
    through `.release.json` (the app Dockerfile's `APP_VERSION` default must match). If a
    published release for that version exists it stops. Otherwise it creates the tag,
    drafts the release, calls `deploy.yml` with that version to build and push the
@@ -48,15 +48,15 @@ Read and write) installed on this repository, plus the repository variable
 ## Image scan scope
 
 `security.yml` scans the image built from the root `Dockerfile`, which builds from the
-local checkout. The app Dockerfile under `ha-addon/dynglance` clones `DYNGLANCE_REF`
+local checkout. The app Dockerfile under `ha-addon/nuglance` clones `NUGLANCE_REF`
 (`main`) from GitHub by design, so the Supervisor can build it locally; scanning that one
 in CI would scan `main` rather than the change under review.
 
 ## Build-time version injection
 
-`internal/dynglance/main.go`'s `buildVersion` variable is set at build time
+`internal/nuglance/main.go`'s `buildVersion` variable is set at build time
 via an `-X` ldflag (see `.goreleaser.yaml`, `Dockerfile`,
-`ha-addon/dynglance/Dockerfile`, and `.github/workflows/deploy.yml`), using
+`ha-addon/nuglance/Dockerfile`, and `.github/workflows/deploy.yml`), using
 the same `YYYY.MM.DD.V` scheme as the release tags above. A plain `go
 build`/`go run` with no ldflags leaves `buildVersion` empty; `resolveVersion`
 falls back to today's date with a `.0` build number in that case, so the

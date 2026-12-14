@@ -2,7 +2,7 @@
 
 Usage: python scripts/import_recipes.py <commit-sha>
 
-Writes internal/dynglance/recipes/<slug>.yml for each slug in RECIPES, taken from the
+Writes internal/nuglance/recipes/<slug>.yml for each slug in RECIPES, taken from the
 README and meta.yml of that widget at the given commit. Review every changed template
 for script, event handlers and outside URLs before committing; see docs/decisions.md
 ("Bundled widget recipes").
@@ -65,7 +65,7 @@ def widget_block(readme, index):
     if index is None and len(blocks) > 1:
         raise ValueError(f"{len(blocks)} custom-api blocks; set the index in RECIPES")
     block = blocks[index or 0]
-    # DynGlance swaps ${...} out before parsing, so a variable inside a flow mapping is fine.
+    # NuGlance swaps ${...} out before parsing, so a variable inside a flow mapping is fine.
     parsed = yaml.safe_load(re.sub(r"\$\{[^}]*\}", "x", block))
     if isinstance(parsed, list):
         if len(parsed) != 1:
@@ -80,7 +80,7 @@ def main():
     if len(sys.argv) != 2 or not re.fullmatch(r"[0-9a-f]{40}", sys.argv[1]):
         sys.exit(__doc__)
     commit = sys.argv[1]
-    out = pathlib.Path(__file__).resolve().parent.parent / "internal" / "dynglance" / "recipes"
+    out = pathlib.Path(__file__).resolve().parent.parent / "internal" / "nuglance" / "recipes"
     out.mkdir(exist_ok=True)
     failed = []
     for slug, index in RECIPES.items():

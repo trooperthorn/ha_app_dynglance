@@ -128,7 +128,7 @@ jobs:
           VERSION="$(python3 scripts/set_version.py --next-from-tags)"
           git config user.name "$BOT_NAME"
           git config user.email "$BOT_EMAIL"
-          git add -- ha-addon/dynglance/config.yaml ha-addon/dynglance/Dockerfile
+          git add -- ha-addon/nuglance/config.yaml ha-addon/nuglance/Dockerfile
           git commit -m "Release ${VERSION}"
 
           if [ -z "$REMOTE_SHA" ]; then

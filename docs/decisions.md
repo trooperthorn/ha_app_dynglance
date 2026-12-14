@@ -907,3 +907,12 @@ Third of the three Settings PRs.
 - **Source and its risk.** The list is the `addons` field of `GET /supervisor/info`, which the Supervisor API marks deprecated with no removal date. If a Supervisor drops it, Settings says so and suggests adding links by hand; it doesn't fall back to a wider role.
 - **Safety.** The token goes to `http://supervisor` through a client that ignores `HTTP_PROXY`, and is redacted from errors. The server builds the widget from a fresh list, so only installed apps, under the Supervisor's names, are written; slugs must match `^[a-z0-9_]{1,64}$`, and `${...}` in a name is escaped so it can't read a secret when the config loads. Config text still can't read `SUPERVISOR_TOKEN`.
 - **Not included.** Icons (`/addons/<app>/icon` isn't an info path, so the default role can't read it) and a direct link to an app's web UI (no documented path; the app page has its Open web UI button). The bookmarks are a snapshot: they don't change as apps are installed or removed.
+
+## 2026-12-13: Renamed to NuGlance
+
+Everything, slug included, at the owner's choice: `ha-addon/nuglance/config.yaml` (`name`, `slug`, `panel_title`), `internal/nuglance`, the Go module `github.com/trooperthorn/ha_app_nuglance`, the config file `nuglance.yml`, `NUGLANCE_*` variables, the JavaScript globals and events, the image and binary names; described in `docs/docs/home-assistant.md` ("Moving from DynGlance").
+
+- **Slug.** A new slug is a new app to the Supervisor: options and `/addon_configs/<repo>_dynglance` don't carry over. Chosen over keeping `dynglance` so no internal name is left behind. The docs give the move by hand.
+- **Fallbacks, as for the Dynacat rename.** `resolveConfigPath` reads `dynglance.yml` before `dynacat.yml` and `glance.yml`; Docker labels fall back to `dynglance.*` before `dynacat.*` and `glance.*`; the default to-do database keeps an existing `dynglance.db`. Environment variables have no fallback, as `DYNACAT_*` had none.
+- **History left as written.** Earlier entries in this file and `ha-addon/nuglance/CHANGELOG.md` keep the old name and paths.
+- **Repository.** `GITHUB_REPOSITORY` names the image, so the GitHub repository is renamed to `trooperthorn/ha_app_nuglance` before this change merges.

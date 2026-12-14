@@ -1,9 +1,0 @@
-# Written by the app on first start. Your pages live in ui/pages.yml next to this
-# file: edit them in Settings (Configuration tab > Settings editors) or by hand.
-# Pages added below this file's server: section show up before those.
-# Reference: https://github.com/trooperthorn/ha_app_dynglance/blob/main/docs/docs/configuration.md
-server:
-  host: 0.0.0.0
-  port: 8080
-  cache-dir: /data/cache
-  db-path: /data/dynglance.db

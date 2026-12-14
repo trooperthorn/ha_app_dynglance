@@ -1,0 +1,24 @@
+{{ if not .App.Config.Branding.HideFooter }}
+<footer class="footer flex items-center flex-column">
+{{/* The login and config upload pages have no .Page and can be opened before sign-in, so they show the default footer, not the custom footer HTML. */}}
+{{ if or (eq "" .App.Config.Branding.CustomFooter) (not .Page) }}
+    <div>
+        <a class="size-h3" href="https://github.com/trooperthorn/ha_app_nuglance" target="_blank" rel="noreferrer">NuGlance</a> 
+        {{ if not (hasSuffix .App.Version ".0") }}
+            {{ if containsStr .App.Version "beta" }}
+                <a class="visited-indicator" title="Beta packages" href="https://github.com/trooperthorn/ha_app_nuglance/pkgs/container/nuglance/" target="_blank" rel="noreferrer">{{ .App.Version }}</a>
+            {{ else }}
+                <a class="visited-indicator" title="Release notes" href="https://github.com/trooperthorn/ha_app_nuglance/releases/tag/{{ .App.Version }}" target="_blank" rel="noreferrer">{{ .App.Version }}</a>
+            {{ end }}
+        {{ else }}
+            ({{ .App.Version }})
+        {{ end }}
+        {{ if .App.ConfigUploadEnabled }}
+            • <a class="visited-indicator" href="{{ .Request.BaseURL }}/config-upload">Upload config</a>
+        {{ end }}
+    </div>
+{{ else }}
+    {{ .App.Config.Branding.CustomFooter }}
+{{ end }}
+</footer>
+{{ end }}

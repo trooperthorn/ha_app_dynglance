@@ -1,10 +1,10 @@
-project_name: dynglance
+project_name: nuglance
 
 checksum:
   disable: true
 
 builds:
-  - binary: dynglance
+  - binary: nuglance
     env:
       - CGO_ENABLED=0
     goos:
@@ -21,11 +21,11 @@ builds:
     goarm:
       - 7
     ldflags:
-      - -s -w -X github.com/Panonim/dynglance/internal/dynglance.buildVersion={{ .Tag }}
+      - -s -w -X github.com/trooperthorn/ha_app_nuglance/internal/nuglance.buildVersion={{ .Tag }}
 
 archives:
   -
-    name_template: "dynglance-{{ .Os }}-{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}"
+    name_template: "nuglance-{{ .Os }}-{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}"
     files:
       - nothing*
     format_overrides:

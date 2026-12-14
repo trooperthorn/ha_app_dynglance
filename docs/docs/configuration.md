@@ -1,6 +1,6 @@
-# Configuring DynGlance
+# Configuring NuGlance
 ## Preconfigured page
-If you don't want to spend time reading through all the available configuration options and just want something to get you going quickly you can use [this `dynglance.yml` file](dynglance.yml) and make changes to it as you see fit. It will give you a page that looks like the following:
+If you don't want to spend time reading through all the available configuration options and just want something to get you going quickly you can use [this `nuglance.yml` file](nuglance.yml) and make changes to it as you see fit. It will give you a page that looks like the following:
 
 ![](images/preconfigured-page-preview.png)
 
@@ -13,14 +13,14 @@ Automatic config reload is supported, meaning that you can make changes to the c
 
 > [!NOTE]
 >
-> If you attempt to start DynGlance with an invalid config it will exit with an error outright. If you successfully started DynGlance with a valid config and then made changes to it which result in an error, you'll see that error in the console and DynGlance will continue to run with the old configuration. You can then continue to make changes and when there are no errors the new configuration will be loaded.
+> If you attempt to start NuGlance with an invalid config it will exit with an error outright. If you successfully started NuGlance with a valid config and then made changes to it which result in an error, you'll see that error in the console and NuGlance will continue to run with the old configuration. You can then continue to make changes and when there are no errors the new configuration will be loaded.
 
 > [!CAUTION]
 >
 > Reloading the configuration file clears your cached data, meaning that you have to request the data anew each time you do this. This can lead to rate limiting for some APIs if you do it too frequently. Having a cache that persists between reloads will be added in the future.
 
 ### Environment variables
-Inserting environment variables is supported anywhere in the config. This is done via the `${ENV_VAR}` syntax. Attempting to use an environment variable that doesn't exist will result in an error and DynGlance will either not start or load your new config on save. Example:
+Inserting environment variables is supported anywhere in the config. This is done via the `${ENV_VAR}` syntax. Attempting to use an environment variable that doesn't exist will result in an error and NuGlance will either not start or load your new config on save. Example:
 
 ```yaml
 server:
@@ -71,15 +71,15 @@ Alternatively, you can load the contents of a file who's path is provided by an 
 `docker-compose.yml`
 ```yaml
 services:
-  dynglance:
-    image: ghcr.io/trooperthorn/ha_app_dynglance
+  nuglance:
+    image: ghcr.io/trooperthorn/ha_app_nuglance
     environment:
       - TOKEN_FILE=/home/user/token
     volumes:
       - /home/user/token:/home/user/token
 ```
 
-`dynglance.yml`
+`nuglance.yml`
 ```yaml
 token: ${readFileFromEnv:TOKEN_FILE}
 ```
@@ -100,7 +100,7 @@ pages:
 
 The file you are including should not have any additional indentation, its values should be at the top level and the appropriate amount of indentation will be added automatically depending on where the file is included. Example:
 
-`dynglance.yml`
+`nuglance.yml`
 
 ```yaml
 pages:
@@ -134,16 +134,16 @@ The `$include` directive can be used anywhere in the config file, not just in th
 Config errors name the file and line they come from, including lines inside included files, and errors from a widget name its page, column, type and title. To see the full config file with includes resolved, you can use the `config:print` command and pipe it into `less -N` to add line numbers:
 
 ```sh
-dynglance --config /path/to/dynglance.yml config:print | less -N
+nuglance --config /path/to/nuglance.yml config:print | less -N
 ```
 
-This is a bit more convoluted when running DynGlance inside a Docker container:
+This is a bit more convoluted when running NuGlance inside a Docker container:
 
 ```sh
-docker run --rm -v ./dynglance.yml:/app/config/dynglance.yml ghcr.io/trooperthorn/ha_app_dynglance config:print | less -N
+docker run --rm -v ./nuglance.yml:/app/config/nuglance.yml ghcr.io/trooperthorn/ha_app_nuglance config:print | less -N
 ```
 
-This assumes that the config you want to print is in your current working directory and is named `dynglance.yml`.
+This assumes that the config you want to print is in your current working directory and is named `nuglance.yml`.
 
 ## Icons
 
@@ -179,18 +179,18 @@ Icons from the Simple icons library as well as Material Design icons will automa
 
 ```yaml
 icon: auto-invert https://example.com/path/to/icon.png # with a URL
-icon: auto-invert sh:dynglance-dark # with a selfh.st icon
+icon: auto-invert sh:nuglance-dark # with a selfh.st icon
 ```
 
 This expects the icon to be black and will automatically invert it to white when using a dark theme.
 
 The same icon syntax and prefixes also work for `title-icon` as well as the page `name-icon` (see [Pages](#pages)), which places an icon to the left of the page name in the navigation bar.
 
-If an icon URL cannot be loaded (for example, the file does not exist or the host is unreachable), DynGlance will hide the icon and render the widget as if no icon was configured.
+If an icon URL cannot be loaded (for example, the file does not exist or the host is unreachable), NuGlance will hide the icon and render the widget as if no icon was configured.
 
 ## Config schema
 
-For property descriptions, validation and autocompletion of the config within your IDE, @not-first has kindly created a [schema](https://github.com/not-first/dynglance-schema). Massive thanks to them for this, go check it out and give them a star!
+For property descriptions, validation and autocompletion of the config within your IDE, @not-first has kindly created a [schema](https://github.com/not-first/nuglance-schema). Massive thanks to them for this, go check it out and give them a star!
 
 ## Server
 Server configuration is done through a top level `server` property. Example:
@@ -198,7 +198,7 @@ Server configuration is done through a top level `server` property. Example:
 ```yaml
 server:
   port: 8080
-  assets-path: /home/user/dynglance-assets
+  assets-path: /home/user/nuglance-assets
 ```
 
 ### Properties
@@ -211,7 +211,7 @@ server:
 | base-url | string | no | |
 | assets-path | string | no | /app/assets |
 | cache-dir | string | no | .cache |
-| db-path | string | no | /app/assets/dynglance.db |
+| db-path | string | no | /app/assets/nuglance.db |
 | allowed-embed-hosts | array of strings | no | |
 | allowed-hosts | array of strings | no | |
 
@@ -222,13 +222,13 @@ The address which the server will listen on. Setting it to `localhost` means tha
 A number between 1 and 65,535, so long as that port isn't already used by anything else.
 
 #### `proxied`
-Set to `true` if you're using a reverse proxy in front of DynGlance. This will make DynGlance use the `X-Forwarded-*` headers to determine the original request details.
+Set to `true` if you're using a reverse proxy in front of NuGlance. This will make NuGlance use the `X-Forwarded-*` headers to determine the original request details.
 
 #### `base-url`
-The base URL that DynGlance is hosted under. No need to specify this unless you're using a reverse proxy and are hosting DynGlance under a directory. If that's the case then you can set this value to `/dynglance` or whatever the directory is called. Note that the forward slash (`/`) in the beginning is required unless you specify the full domain and path.
+The base URL that NuGlance is hosted under. No need to specify this unless you're using a reverse proxy and are hosting NuGlance under a directory. If that's the case then you can set this value to `/nuglance` or whatever the directory is called. Note that the forward slash (`/`) in the beginning is required unless you specify the full domain and path.
 
 > [!IMPORTANT]
-> You need to strip the `base-url` prefix before forwarding the request to the DynGlance server.
+> You need to strip the `base-url` prefix before forwarding the request to the NuGlance server.
 > In Caddy you can do this using [`handle_path`](https://caddyserver.com/docs/caddyfile/directives/handle_path) or [`uri strip_prefix`](https://caddyserver.com/docs/caddyfile/directives/uri).
 
 #### `assets-path`
@@ -241,12 +241,12 @@ The path to a directory that will be served by the server under the `/assets/` p
 >
 > If your assets are in:
 > ```
-> /home/user/dynglance-assets
+> /home/user/nuglance-assets
 > ```
 >
 > You should mount:
 > ```
-> /home/user/dynglance-assets:/app/assets
+> /home/user/nuglance-assets:/app/assets
 > ```
 >
 > And your config should contain:
@@ -256,10 +256,10 @@ The path to a directory that will be served by the server under the `/assets/` p
 
 ##### Examples
 
-Say you have a directory `dynglance-assets` with a file `gitea-icon.png` in it and you specify your assets path like:
+Say you have a directory `nuglance-assets` with a file `gitea-icon.png` in it and you specify your assets path like:
 
 ```yaml
-assets-path: /home/user/dynglance-assets
+assets-path: /home/user/nuglance-assets
 ```
 
 To be able to point to an asset from your assets path, use the `/assets/` path like such:
@@ -269,19 +269,19 @@ icon: /assets/gitea-icon.png
 ```
 
 #### `cache-dir`
-Directory where DynGlance stores cached remote images (for example, widget icons). Cached files are served from `/.cache/` with long cache headers so browsers reuse them without refetching from the original host.
+Directory where NuGlance stores cached remote images (for example, widget icons). Cached files are served from `/.cache/` with long cache headers so browsers reuse them without refetching from the original host.
 
 Only responses whose bytes are an image are stored (SVG counts when the server or the URL says it is one). A cached image older than 7 days is fetched again the next time its widget updates (or, for icons and `html` widgets, the next time the config loads); if that fails, the old copy keeps being served. Files no widget has used and no browser has loaded for 30 days are deleted, except icons and images in `html` widgets, which are only fetched when the config loads.
 
 Images are never fetched from the app's own container (`localhost`), link-local addresses or cloud metadata endpoints. An image may come from a private address (such as `192.168.x.x`, `10.x.x.x`, `172.16-31.x.x` or `100.64-127.x.x`) only when its host and port match a URL you wrote in that widget's config: an icon URL, the `url` of a `custom-api` request or subrequest, a `latest-media` or `playing` server, an RSS feed `url`, or an `<img>` in an `html` widget. Images whose addresses come from feed items or API responses on any other host must be public.
 
-If the path is relative, it will be resolved relative to the DynGlance working directory. The directory will be created if it does not exist.
+If the path is relative, it will be resolved relative to the NuGlance working directory. The directory will be created if it does not exist.
 
 #### `db-path`
-Path to the SQLite database file used for server-side todo storage. Only required when at least one `to-do` widget has `storage: server` set. If the path is relative, it will be resolved relative to the DynGlance working directory. The file will be created if it does not exist.
+Path to the SQLite database file used for server-side todo storage. Only required when at least one `to-do` widget has `storage: server` set. If the path is relative, it will be resolved relative to the NuGlance working directory. The file will be created if it does not exist.
 
 #### `allowed-embed-hosts`
-A list of origins that are allowed to embed DynGlance in an `<iframe>`. By default, only the same origin is allowed (`frame-ancestors 'self'`). This is useful when you want to display DynGlance inside another dashboard such as Homepage.
+A list of origins that are allowed to embed NuGlance in an `<iframe>`. By default, only the same origin is allowed (`frame-ancestors 'self'`). This is useful when you want to display NuGlance inside another dashboard such as Homepage.
 
 Example:
 
@@ -295,7 +295,7 @@ server:
 This sets the `Content-Security-Policy: frame-ancestors` directive to include the listed origins in addition to `'self'`.
 
 #### `allowed-hosts`
-Host names, besides the ones DynGlance allows on its own, that the dashboard may be reached by. DynGlance checks the `Host` header of every request and answers any other name with `421 Misdirected Request`. This blocks DNS rebinding, where a website you visit points its own name at your server so your browser talks to DynGlance on the attacker's behalf.
+Host names, besides the ones NuGlance allows on its own, that the dashboard may be reached by. NuGlance checks the `Host` header of every request and answers any other name with `421 Misdirected Request`. This blocks DNS rebinding, where a website you visit points its own name at your server so your browser talks to NuGlance on the attacker's behalf.
 
 These are always allowed, so most home setups need nothing here:
 
@@ -306,7 +306,7 @@ These are always allowed, so most home setups need nothing here:
 - the host of `auth.oidc.redirect-url`
 - requests from Home Assistant Ingress
 
-If you reach DynGlance by any other name, such as a public domain through a reverse proxy, add it. Ports are ignored, and so is letter case. To turn the check off, use a list with `*` as its only item: `allowed-hosts: ["*"]`. A bare `allowed-hosts: "*"` is not a list and is rejected as a config error.
+If you reach NuGlance by any other name, such as a public domain through a reverse proxy, add it. Ports are ignored, and so is letter case. To turn the check off, use a list with `*` as its only item: `allowed-hosts: ["*"]`. A bare `allowed-hosts: "*"` is not a list and is rejected as a config error.
 
 ```yaml
 server:
@@ -331,7 +331,7 @@ You can adjust the various parts of the branding through a top level `branding` 
 ```yaml
 branding:
   custom-footer: |
-    <p>Powered by <a href="https://github.com/trooperthorn/ha_app_dynglance">DynGlance</a></p>
+    <p>Powered by <a href="https://github.com/trooperthorn/ha_app_nuglance">NuGlance</a></p>
   hide-logo: true
   logo-url: /assets/logo.png
   favicon-url: /assets/logo.png
@@ -352,9 +352,9 @@ branding:
 | logo-text | string | no | G |
 | logo-url | string | no | |
 | favicon-url | string | no | |
-| app-name | string | no | DynGlance |
-| app-icon-url | string | no | DynGlance's default icon |
-| app-background-color | string | no | DynGlance's default background color |
+| app-name | string | no | NuGlance |
+| app-icon-url | string | no | NuGlance's default icon |
+| app-background-color | string | no | NuGlance's default background color |
 | show-desktop-navigation-on-hover | boolean | no | false |
 | center-desktop-navigation | boolean | no | false |
 
@@ -471,7 +471,7 @@ theme:
 
 > [!TIP]
 >
-> Because DynGlance uses a lot of utility classes it might be difficult to target some elements. To make it easier to style specific widgets, each widget has a `widget-type-{name}` class, so for example if you wanted to make the links inside just the RSS widget bigger you could use the following selector:
+> Because NuGlance uses a lot of utility classes it might be difficult to target some elements. To make it easier to style specific widgets, each widget has a `widget-type-{name}` class, so for example if you wanted to make the links inside just the RSS widget bigger you could use the following selector:
 >
 > ```css
 > .widget-type-rss a {
@@ -742,7 +742,7 @@ Which column a phone shows first, counted from 1 on the left. By default it's th
 ```
 
 #### `link-target`
-Where links on this page open when they don't say themselves: `_blank` (a new tab), `_self` (the same tab), `_top` (the whole window) or `_parent`. It applies to bookmarks, monitor sites and docker-containers links that set neither `same-tab` nor `target` (or the `dynglance.same-tab` label). Without it they open in a new tab, as before. Feed links such as RSS, Reddit and releases always open in a new tab.
+Where links on this page open when they don't say themselves: `_blank` (a new tab), `_self` (the same tab), `_top` (the whole window) or `_parent`. It applies to bookmarks, monitor sites and docker-containers links that set neither `same-tab` nor `target` (or the `nuglance.same-tab` label). Without it they open in a new tab, as before. Feed links such as RSS, Reddit and releases always open in a new tab.
 
 A top-level `link-target` sets the default for every page that doesn't have its own:
 
@@ -861,7 +861,7 @@ The list is built from your config each time it opens, and only from pages you m
 ### Actions
 Buttons that call Home Assistant services, for example to turn on a scene, open the garage or wake a computer. The server calls Home Assistant's REST API (`POST /api/services/<domain>/<service>`) with a long-lived access token, so the token never reaches the browser. The page only says which button was pressed: the service and its data come from the config, so nobody can use the button to call anything else.
 
-Anyone who can open the page sees the widget, but only signed-in users can use it: users signed in to DynGlance ([authentication](authentication.md)), and Home Assistant users who open DynGlance from the sidebar. Everyone else gets a read-only view: the buttons are dimmed and say **Sign in to use this** when pressed, and the server refuses their requests too. Without authentication set up, only sidebar users can use it.
+Anyone who can open the page sees the widget, but only signed-in users can use it: users signed in to NuGlance ([authentication](authentication.md)), and Home Assistant users who open NuGlance from the sidebar. Everyone else gets a read-only view: the buttons are dimmed and say **Sign in to use this** when pressed, and the server refuses their requests too. Without authentication set up, only sidebar users can use it.
 
 Example:
 
@@ -976,11 +976,11 @@ Preview:
 An array of groups which can optionally have a title and a custom color.
 
 ##### `auto-icons`
-When `true`, links without an `icon` show their site's own icon. DynGlance opens the link's page when the config loads, uses the icon the page declares (`<link rel="icon">` or `apple-touch-icon`), or else `/favicon.ico`, and keeps it in the image cache. Links that aren't `http` or `https` addresses, such as `/lovelace`, are skipped, and a site that doesn't answer within 5 seconds gets no icon.
+When `true`, links without an `icon` show their site's own icon. NuGlance opens the link's page when the config loads, uses the icon the page declares (`<link rel="icon">` or `apple-touch-icon`), or else `/favicon.ico`, and keeps it in the image cache. Links that aren't `http` or `https` addresses, such as `/lovelace`, are skipped, and a site that doesn't answer within 5 seconds gets no icon.
 
 The icon is used as the site serves it, so a dark icon can be hard to see on a dark theme; give that link an `icon` to override it.
 
-The page and its icon may be on your local network. An icon the page points to on a different host is fetched only if that host is public, so a page can't make DynGlance reach other devices on your network.
+The page and its icon may be on your local network. An icon the page points to on a different host is fetched only if that host is public, so a page can't make NuGlance reach other devices on your network.
 
 ```yaml
 - type: bookmarks
@@ -1112,7 +1112,7 @@ You can configure multiple hosts, including several of the same type (for exampl
 
 `url`
 
-The base URL of the Sonarr/Radarr instance, prefixed with the service type, for example `radarr:https://radarr.domain.com` or `sonarr:https://sonarr.domain.com`. The instance must be reachable from the server that DynGlance is running on. Used both for the API requests and, unless `public-url` is set, for the links in the popover.
+The base URL of the Sonarr/Radarr instance, prefixed with the service type, for example `radarr:https://radarr.domain.com` or `sonarr:https://sonarr.domain.com`. The instance must be reachable from the server that NuGlance is running on. Used both for the API requests and, unless `public-url` is set, for the links in the popover.
 
 `token`
 
@@ -1120,7 +1120,7 @@ The API key, found in `Settings -> General -> Security` in Sonarr/Radarr. Option
 
 `public-url`
 
-Optionally override the URL used for the release links in the popover. Useful when DynGlance reaches the instance via an internal address but you browse it through a different (for example reverse-proxied) address.
+Optionally override the URL used for the release links in the popover. Useful when NuGlance reaches the instance via an internal address but you browse it through a different (for example reverse-proxied) address.
 
 `allow-insecure`
 
@@ -1131,7 +1131,7 @@ Whether to allow invalid/self-signed certificates when making requests to the in
 Extra request headers, for example the headers a reverse proxy in front of the instance needs. The API key is always sent as `X-Api-Key`.
 
 ##### `ics`
-Optionally show events from ICS (iCalendar) feeds, such as the secret iCal address of a Google calendar or a Nextcloud calendar subscription link. Feeds are fetched by the server, so they must be reachable from where DynGlance runs. Events are shown the same way as releases, with the time and location in the popover. Anyone who can open the page can read the events, so put the page behind [login or per-page access](authentication.md) if it is reachable without signing in.
+Optionally show events from ICS (iCalendar) feeds, such as the secret iCal address of a Google calendar or a Nextcloud calendar subscription link. Feeds are fetched by the server, so they must be reachable from where NuGlance runs. Events are shown the same way as releases, with the time and location in the popover. Anyone who can open the page can read the events, so put the page behind [login or per-page access](authentication.md) if it is reachable without signing in.
 
 ```yaml
 - type: calendar
@@ -1198,7 +1198,7 @@ Optionally show events from Home Assistant calendar entities, read with Home Ass
 
 `url`
 
-The address of Home Assistant as seen from DynGlance. When DynGlance runs as the Home Assistant add-on, `http://homeassistant:8123` reaches Home Assistant on the internal network (use `https://` if Home Assistant itself serves HTTPS). There is no default, so the token is never sent to an address you didn't choose.
+The address of Home Assistant as seen from NuGlance. When NuGlance runs as the Home Assistant add-on, `http://homeassistant:8123` reaches Home Assistant on the internal network (use `https://` if Home Assistant itself serves HTTPS). There is no default, so the token is never sent to an address you didn't choose.
 
 `token`
 
@@ -1263,7 +1263,7 @@ By default all of the configured watches will be shown. Optionally, you can spec
 ```
 
 ### Camera
-Show snapshots from Home Assistant cameras, refreshed every few seconds. The browser asks DynGlance for each snapshot, and DynGlance fetches it from Home Assistant's camera proxy (`GET /api/camera_proxy/<entity_id>`) with a long-lived access token, so the token never reaches the browser. Snapshots follow the same page access as the rest of the page: anyone who can open the page can see the cameras, so put it behind [login or per-page access](authentication.md) if it is reachable without signing in.
+Show snapshots from Home Assistant cameras, refreshed every few seconds. The browser asks NuGlance for each snapshot, and NuGlance fetches it from Home Assistant's camera proxy (`GET /api/camera_proxy/<entity_id>`) with a long-lived access token, so the token never reaches the browser. Snapshots follow the same page access as the rest of the page: anyone who can open the page can see the cameras, so put it behind [login or per-page access](authentication.md) if it is reachable without signing in.
 
 Example:
 
@@ -1360,14 +1360,14 @@ Display data from a JSON API using a custom template.
 
 > [!NOTE]
 >
-> The configuration of this widget requires some basic knowledge of programming, HTML, CSS, the Go template language and DynGlance-specific concepts.
+> The configuration of this widget requires some basic knowledge of programming, HTML, CSS, the Go template language and NuGlance-specific concepts.
 
 Examples:
 
 ![](images/custom-api-preview-1.png)
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -1384,7 +1384,7 @@ Examples:
 ![](images/custom-api-preview-2.png)
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -1417,7 +1417,7 @@ Examples:
 ![](images/custom-api-preview-3.png)
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -1459,7 +1459,7 @@ Examples:
 | subrequests | map of requests | no | |
 
 ##### `url`
-The URL to fetch the data from. It must be accessible from the server that DynGlance is running on.
+The URL to fetch the data from. It must be accessible from the server that NuGlance is running on.
 
 ##### `headers`
 Optionally specify the headers that will be sent with the request. Example:
@@ -1665,7 +1665,7 @@ Display widgets from the [Dynawidgets community repository](https://github.com/P
 Examples:
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -1677,7 +1677,7 @@ Examples:
 <br>
 
 <details>
-<summary>View <code>dynglance.yml</code> with custom title and options</summary>
+<summary>View <code>nuglance.yml</code> with custom title and options</summary>
 <br>
 
 ```yaml
@@ -1722,7 +1722,7 @@ widget: daily-chess-puzzle
 repo: 4970a4d4dd5602bf275cba37de1ece4322f71e0f
 ```
 
-A branch name such as `main` or `testing` follows that branch, so the template can change upstream without review. DynGlance logs a warning for each widget that does this. The template is cached the first time it is fetched, so delete its cache file to pick up a newer version of the branch.
+A branch name such as `main` or `testing` follows that branch, so the template can change upstream without review. NuGlance logs a warning for each widget that does this. The template is cached the first time it is fetched, so delete its cache file to pick up a newer version of the branch.
 
 ```yaml
 widget: daily-chess-puzzle
@@ -1822,12 +1822,12 @@ Display the status of your Docker containers along with an icon and an optional 
 
 > [!NOTE]
 >
-> The widget requires access to `docker.sock`. If you're running DynGlance inside a container, this can be done by mounting the socket as a volume:
+> The widget requires access to `docker.sock`. If you're running NuGlance inside a container, this can be done by mounting the socket as a volume:
 >
 > ```yaml
 > services:
->   dynglance:
->     image: ghcr.io/trooperthorn/ha_app_dynglance
+>   nuglance:
+>     image: ghcr.io/trooperthorn/ha_app_nuglance
 >     volumes:
 >       - /var/run/docker.sock:/var/run/docker.sock
 > ```
@@ -1838,13 +1838,13 @@ Configuration of the containers is done via labels applied to each container:
   jellyfin:
     image: jellyfin/jellyfin:latest
     labels:
-      dynglance.name: Jellyfin
-      dynglance.icon: si:jellyfin
-      dynglance.url: https://jellyfin.domain.com
-      dynglance.description: Movies & shows
+      nuglance.name: Jellyfin
+      nuglance.icon: si:jellyfin
+      nuglance.url: https://jellyfin.domain.com
+      nuglance.description: Movies & shows
 ```
 
-Alternatively, you can also define the values within your `dynglance.yml` via the `containers` property, where the key is the container name and each value is the same as the labels but without the "dynglance." prefix:
+Alternatively, you can also define the values within your `nuglance.yml` via the `containers` property, where the key is the container name and each value is the same as the labels but without the "nuglance." prefix:
 
 ```yaml
 - type: docker-containers
@@ -1857,7 +1857,7 @@ Alternatively, you can also define the values within your `dynglance.yml` via th
       hide: false
 ```
 
-For services with multiple containers you can specify a `dynglance.id` on the "main" container and `dynglance.parent` on each "child" container:
+For services with multiple containers you can specify a `nuglance.id` on the "main" container and `nuglance.parent` on each "child" container:
 
 <details>
 <summary>View <code>docker-compose.yml</code></summary>
@@ -1868,29 +1868,29 @@ services:
   immich-server:
     image: ghcr.io/immich-app/immich-server
     labels:
-      dynglance.name: Immich
-      dynglance.icon: si:immich
-      dynglance.url: https://immich.domain.com
-      dynglance.description: Image & video management
-      dynglance.id: immich
+      nuglance.name: Immich
+      nuglance.icon: si:immich
+      nuglance.url: https://immich.domain.com
+      nuglance.description: Image & video management
+      nuglance.id: immich
 
   redis:
     image: docker.io/redis:6.2-alpine
     labels:
-      dynglance.parent: immich
-      dynglance.name: Redis
+      nuglance.parent: immich
+      nuglance.name: Redis
 
   database:
     image: docker.io/tensorchord/pgvecto-rs:pg14-v0.2.0
     labels:
-      dynglance.parent: immich
-      dynglance.name: DB
+      nuglance.parent: immich
+      nuglance.name: DB
 
   proxy:
     image: nginx:stable
     labels:
-      dynglance.parent: immich
-      dynglance.name: Proxy
+      nuglance.parent: immich
+      nuglance.name: Proxy
 ```
 </details>
 <br>
@@ -1918,7 +1918,7 @@ Containers with a Docker health check show their health as well. An `unhealthy` 
 | update-interval | string | no | 2m |
 
 ##### `hide-by-default`
-Whether to hide the containers by default. If set to `true` you'll have to manually add a `dynglance.hide: false` label to each container you want to display. By default all containers will be shown and if you want to hide a specific container you can add a `dynglance.hide: true` label.
+Whether to hide the containers by default. If set to `true` you'll have to manually add a `nuglance.hide: false` label to each container you want to display. By default all containers will be shown and if you want to hide a specific container you can add a `nuglance.hide: true` label.
 
 ##### `format-container-names`
 When set to `true`, automatically converts container names such as `container_name_1` into `Container Name 1`.
@@ -1950,7 +1950,7 @@ Reads the containers through [Portainer](https://docs.portainer.io/api/examples)
 ```
 
 ###### `category`
-Filter to only the containers which have this category specified via the `dynglance.category` label. Useful if you want to have multiple containers widgets, each showing a different set of containers. Child containers (`dynglance.parent`) follow their parent's category and don't need the label themselves.
+Filter to only the containers which have this category specified via the `nuglance.category` label. Useful if you want to have multiple containers widgets, each showing a different set of containers. Child containers (`nuglance.parent`) follow their parent's category and don't need the label themselves.
 
 <details>
 <summary>View example</summary>
@@ -1962,26 +1962,26 @@ services:
   jellyfin:
     image: jellyfin/jellyfin:latest
     labels:
-      dynglance.name: Jellyfin
-      dynglance.icon: si:jellyfin
-      dynglance.url: https://jellyfin.domain.com
-      dynglance.category: media
+      nuglance.name: Jellyfin
+      nuglance.icon: si:jellyfin
+      nuglance.url: https://jellyfin.domain.com
+      nuglance.category: media
 
   gitea:
     image: gitea/gitea:latest
     labels:
-      dynglance.name: Gitea
-      dynglance.icon: si:gitea
-      dynglance.url: https://gitea.domain.com
-      dynglance.category: dev-tools
+      nuglance.name: Gitea
+      nuglance.icon: si:gitea
+      nuglance.url: https://gitea.domain.com
+      nuglance.category: dev-tools
 
   vaultwarden:
     image: vaultwarden/server:latest
     labels:
-      dynglance.name: Vaultwarden
-      dynglance.icon: si:vaultwarden
-      dynglance.url: https://vaultwarden.domain.com
-      dynglance.category: dev-tools
+      nuglance.name: Vaultwarden
+      nuglance.icon: si:vaultwarden
+      nuglance.url: https://vaultwarden.domain.com
+      nuglance.category: dev-tools
 ```
 
 Then you can use the `category` property to filter the containers:
@@ -2004,21 +2004,21 @@ Whether to only show running containers. If set to `true` only containers that a
 #### Labels
 | Name | Description |
 | ---- | ----------- |
-| dynglance.name | The name displayed in the UI. If not specified, the name of the container will be used. |
-| dynglance.icon | See [Icons](#icons) for more information on how to specify icons |
-| dynglance.url | The URL that the user will be redirected to when clicking on the container. Only `http://`, `https://` and relative links are used; any other scheme, such as `javascript:`, is ignored and the name is shown without a link. |
-| dynglance.same-tab | Whether to open the link in the same or a new tab. Default is `false`. |
-| dynglance.description | A short description displayed in the UI. Default is empty. |
-| dynglance.hide | Whether to hide the container. If set to `true` the container will not be displayed. Defaults to `false`. |
-| dynglance.id | The custom ID of the container. Used to group containers under a single parent. |
-| dynglance.parent | The ID of the parent container. Used to group containers under a single parent. |
-| dynglance.category | The category of the container. Used to filter containers by category. |
+| nuglance.name | The name displayed in the UI. If not specified, the name of the container will be used. |
+| nuglance.icon | See [Icons](#icons) for more information on how to specify icons |
+| nuglance.url | The URL that the user will be redirected to when clicking on the container. Only `http://`, `https://` and relative links are used; any other scheme, such as `javascript:`, is ignored and the name is shown without a link. |
+| nuglance.same-tab | Whether to open the link in the same or a new tab. Default is `false`. |
+| nuglance.description | A short description displayed in the UI. Default is empty. |
+| nuglance.hide | Whether to hide the container. If set to `true` the container will not be displayed. Defaults to `false`. |
+| nuglance.id | The custom ID of the container. Used to group containers under a single parent. |
+| nuglance.parent | The ID of the parent container. Used to group containers under a single parent. |
+| nuglance.category | The category of the container. Used to filter containers by category. |
 
 ### Docker Controller
 
 Display and manage your Docker containers and images interactively. Start, stop, restart, and remove containers; pull and remove images directly from the dashboard.
 
-Anyone who can open the page sees the widget, but only signed-in users can use it: users signed in to DynGlance ([authentication](authentication.md)), and Home Assistant users who open DynGlance from the sidebar. Everyone else gets a read-only view: the containers and images are listed without the buttons and the pull field, and the server refuses their requests too. Without authentication set up, only sidebar users can use it.
+Anyone who can open the page sees the widget, but only signed-in users can use it: users signed in to NuGlance ([authentication](authentication.md)), and Home Assistant users who open NuGlance from the sidebar. Everyone else gets a read-only view: the containers and images are listed without the buttons and the pull field, and the server refuses their requests too. Without authentication set up, only sidebar users can use it.
 
 Example:
 
@@ -2031,12 +2031,12 @@ Example:
 
 > [!NOTE]
 >
-> The widget requires access to `docker.sock`. If you're running DynGlance inside a container, this can be done by mounting the socket as a volume:
+> The widget requires access to `docker.sock`. If you're running NuGlance inside a container, this can be done by mounting the socket as a volume:
 >
 > ```yaml
 > services:
->   dynglance:
->     image: ghcr.io/trooperthorn/ha_app_dynglance
+>   nuglance:
+>     image: ghcr.io/trooperthorn/ha_app_nuglance
 >     volumes:
 >       - /var/run/docker.sock:/var/run/docker.sock
 > ```
@@ -2068,7 +2068,7 @@ It accepts the same local paths and `tcp://`, `http://` and `https://` addresses
 
 > [!WARNING]
 >
-> This widget starts, stops, restarts and removes containers and pulls and removes images, so whatever address you give it needs write access to the Docker API. Anyone who can reach a plain `tcp://` or `http://` Docker API without a proxy in front of it has full control of that Docker host. Prefer a local socket, or a proxy such as docker-socket-proxy reachable only from DynGlance, with only the endpoints this widget uses enabled (`CONTAINERS=1`, `IMAGES=1` and `POST=1`).
+> This widget starts, stops, restarts and removes containers and pulls and removes images, so whatever address you give it needs write access to the Docker API. Anyone who can reach a plain `tcp://` or `http://` Docker API without a proxy in front of it has full control of that Docker host. Prefer a local socket, or a proxy such as docker-socket-proxy reachable only from NuGlance, with only the endpoints this widget uses enabled (`CONTAINERS=1`, `IMAGES=1` and `POST=1`).
 
 ##### `format-container-names`
 When set to `true`, automatically converts container names such as `container_name_1` into `Container Name 1`.
@@ -2262,7 +2262,7 @@ The default `cache` is `30s` and the default `update-interval` is `30s`. Each en
 The base address of Home Assistant, without `/api`; an address ending in `/api` is rejected. Inside the Home Assistant app use `http://homeassistant:8123`, the Core container's name on the internal network. If you turned on SSL in Home Assistant's `http:` settings, use `https://` and set `allow-insecure: true` if the certificate is not valid for that name. Standalone, use the address you open Home Assistant with, for example `http://homeassistant.local:8123`.
 
 ##### `token`
-A long-lived access token. Leave it out to use the `HA_TOKEN` environment variable. Don't paste a token into `dynglance.yml`; use `${env:...}` or `${secret:...}` if you need a different one per widget. If Home Assistant answers `401`, the widget shows an error, keeps the last values it read and stops sending requests until the config is reloaded or the app restarts. Home Assistant logs every rejected request as a failed login and shows a **Login attempt failed** notification; if you set `login_attempts_threshold` in its `http:` settings, repeated failures ban the app's address. To limit this, the widget reads the first entity alone and only reads the rest when the token is accepted.
+A long-lived access token. Leave it out to use the `HA_TOKEN` environment variable. Don't paste a token into `nuglance.yml`; use `${env:...}` or `${secret:...}` if you need a different one per widget. If Home Assistant answers `401`, the widget shows an error, keeps the last values it read and stops sending requests until the config is reloaded or the app restarts. Home Assistant logs every rejected request as a failed login and shows a **Login attempt failed** notification; if you set `login_attempts_threshold` in its `http:` settings, repeated failures ban the app's address. To limit this, the widget reads the first entity alone and only reads the rest when the token is accepted.
 
 ##### `entities`
 The entities to show, in order. Each one has these properties:
@@ -2553,7 +2553,7 @@ The title used to indicate the site.
 
 `url`
 
-The URL of the monitored service, which must be reachable by DynGlance, and will be used as the link to go to when clicking on the title. If `check-url` is not specified, this is used as the status check. A `tcp://host:port` URL is checked by opening a TCP connection, and the title is then shown without a link.
+The URL of the monitored service, which must be reachable by NuGlance, and will be used as the link to go to when clicking on the title. If `check-url` is not specified, this is used as the status check. A `tcp://host:port` URL is checked by opening a TCP connection, and the title is then shown without a link.
 
 `check-url`
 
@@ -2630,10 +2630,10 @@ Display a list of posts from a specific subreddit.
 
 > [!WARNING]
 >
-> Reddit does not allow unauthorized API access from VPS IPs, if you're hosting DynGlance on a VPS you will get a 403
+> Reddit does not allow unauthorized API access from VPS IPs, if you're hosting NuGlance on a VPS you will get a 403
 > response. As a workaround you can either [register an app on Reddit](https://ssl.reddit.com/prefs/apps/) and use the
 > generated ID and secret in the widget configuration to authenticate your requests (see `app-auth` property), use a proxy
-> (see `proxy` property) or route the traffic from DynGlance through a VPN.
+> (see `proxy` property) or route the traffic from NuGlance through a VPN.
 
 Example:
 
@@ -2716,7 +2716,7 @@ r/selfhosted/comments/bsp01i/welcome_to_rselfhosted_please_read_this_first/
 `{SUBREDDIT}` - the subreddit name
 
 ##### `request-url-template`
-A custom request URL that will be used to fetch the data. This is useful when you're hosting DynGlance on a VPS where Reddit is blocking the requests and you want to route them through a proxy that accepts the URL as either a part of the path or a query parameter.
+A custom request URL that will be used to fetch the data. This is useful when you're hosting NuGlance on a VPS where Reddit is blocking the requests and you want to route them through a proxy that accepts the URL as either a part of the path or a query parameter.
 
 Placeholders:
 
@@ -2728,7 +2728,7 @@ https://your.proxy/?url={REQUEST-URL}
 ```
 
 ##### `proxy`
-A custom HTTP/HTTPS proxy URL that will be used to fetch the data. This is useful when you're hosting DynGlance on a VPS where Reddit is blocking the requests and you want to bypass the restriction by routing the requests through a proxy. Example:
+A custom HTTP/HTTPS proxy URL that will be used to fetch the data. This is useful when you're hosting NuGlance on a VPS where Reddit is blocking the requests and you want to bypass the restriction by routing the requests through a proxy. Example:
 
 ```yaml
 proxy: http://user:pass@proxy.com:8080
@@ -2791,7 +2791,7 @@ Example:
   repositories:
     - go-gitea/gitea
     - jellyfin/jellyfin
-    - trooperthorn/ha_app_dynglance
+    - trooperthorn/ha_app_nuglance
     - codeberg:redict/redict
     - gitlab:fdroid/fdroidclient
     - dockerhub:gotify/server
@@ -2847,7 +2847,7 @@ To include prereleases you can specify the repository as an object and use the `
 ```yaml
 repositories:
   - gitlab:inkscape/inkscape
-  - repository: trooperthorn/ha_app_dynglance
+  - repository: trooperthorn/ha_app_nuglance
     include-prereleases: true
   - codeberg:redict/redict
 ```
@@ -2861,17 +2861,17 @@ Shows only the repository or image name without the owner or organization when s
 ##### `token`
 Without authentication Github allows for up to 60 requests per hour. You can easily exceed this limit and start seeing errors if you're tracking lots of repositories or your cache time is low. To circumvent this you can [create a read only token from your Github account](https://github.com/settings/personal-access-tokens/new) and provide it here.
 
-You can also specify the value for this token through an ENV variable using the syntax `${GITHUB_TOKEN}` where `GITHUB_TOKEN` is the name of the variable that holds the token. If you've installed DynGlance through docker you can specify the token in your docker-compose:
+You can also specify the value for this token through an ENV variable using the syntax `${GITHUB_TOKEN}` where `GITHUB_TOKEN` is the name of the variable that holds the token. If you've installed NuGlance through docker you can specify the token in your docker-compose:
 
 ```yaml
 services:
-  dynglance:
-    image: ghcr.io/trooperthorn/ha_app_dynglance
+  nuglance:
+    image: ghcr.io/trooperthorn/ha_app_nuglance
     environment:
       - GITHUB_TOKEN=<your token>
 ```
 
-and then use it in your `dynglance.yml` like this:
+and then use it in your `nuglance.yml` like this:
 
 ```yaml
 - type: releases
@@ -2879,7 +2879,7 @@ and then use it in your `dynglance.yml` like this:
   repositories: ...
 ```
 
-This way you can safely check your `dynglance.yml` in version control without exposing the token.
+This way you can safely check your `nuglance.yml` in version control without exposing the token.
 
 ##### `gitlab-token`
 Same as the above but used when fetching GitLab releases.
@@ -2897,7 +2897,7 @@ Example:
 
 ```yaml
 - type: repository
-  repository: trooperthorn/ha_app_dynglance
+  repository: trooperthorn/ha_app_nuglance
   pull-requests-limit: 5
   issues-limit: 3
   commits-limit: 3
@@ -3025,10 +3025,10 @@ An array of RSS/atom feeds. The title can optionally be changed.
 The maximum number of articles to show from that specific feed. Useful if you have a feed which posts a lot of articles frequently and you want to prevent it from excessively pushing down articles from other feeds.
 
 ###### `item-link-prefix`
-If an RSS feed isn't returning item links with a base domain and DynGlance has failed to automatically detect the correct domain you can manually add a prefix to each link with this property.
+If an RSS feed isn't returning item links with a base domain and NuGlance has failed to automatically detect the correct domain you can manually add a prefix to each link with this property.
 
 ###### `thumbnail-link-prefix`
-If a feed returns relative thumbnail URLs (starting with `/`) and DynGlance has failed to automatically detect the correct domain, you can manually set the prefix that will be added to each thumbnail URL with this property.
+If a feed returns relative thumbnail URLs (starting with `/`) and NuGlance has failed to automatically detect the correct domain, you can manually set the prefix that will be added to each thumbnail URL with this property.
 
 ###### `headers`
 Optionally specify the headers that will be sent with the request. Example:
@@ -3171,7 +3171,7 @@ bangs:
 See the [Icons](#icons) section for full syntax reference including `si:`, `di:`, `sh:`, `mdi:` prefixes, URLs, and `auto-invert`.
 
 ### Server Stats
-Display statistics such as CPU usage, memory usage and disk usage of the server DynGlance is running on or other servers.
+Display statistics such as CPU usage, memory usage and disk usage of the server NuGlance is running on or other servers.
 
 Example:
 
@@ -3204,7 +3204,7 @@ In the event that the CPU temperature goes over 80°C, a flame icon will appear 
 | servers | array | no |  |
 
 ##### `servers`
-If not provided it will display the statistics of the server DynGlance is running on.
+If not provided it will display the statistics of the server NuGlance is running on.
 
 ##### Properties for every server
 | Name | Type | Required | Default |
@@ -3256,7 +3256,7 @@ If set to `true` you'll have to manually make each mountpoint visible by adding 
           hide: false
 ```
 
-This is useful if you're running DynGlance inside of a container which usually mounts a lot of irrelevant filesystems.
+This is useful if you're running NuGlance inside of a container which usually mounts a lot of irrelevant filesystems.
 
 ###### `mountpoint-order`
 The order the mountpoints are listed in. Possible values are `usage` (fullest first), `name` (by name, or by path for mountpoints without one) and `path`. The second disk bar always shows the second fullest disk.
@@ -3297,9 +3297,9 @@ Whether to hide this mountpoint from the widget.
 ###### `url`
 The URL and port of the server to fetch the statistics from. For `node-exporter` the `/metrics` path is added if it's missing.
 
-DynGlance asks node_exporter only for the `cpu`, `filesystem`, `hwmon`, `loadavg`, `meminfo`, `os`, `stat` and `uname` collectors, and uses the full metrics page if node_exporter refuses that, for example because one of them is disabled. Only Linux hosts are supported. `tmpfs` and `ramfs` mountpoints are hidden unless listed under `mountpoints`.
+NuGlance asks node_exporter only for the `cpu`, `filesystem`, `hwmon`, `loadavg`, `meminfo`, `os`, `stat` and `uname` collectors, and uses the full metrics page if node_exporter refuses that, for example because one of them is disabled. Only Linux hosts are supported. `tmpfs` and `ramfs` mountpoints are hidden unless listed under `mountpoints`.
 
-For `glances`, give the address of the Glances web server, for example `http://192.168.1.10:61208`. DynGlance tries API version 5 first, then 4, and reads the `system`, `load`, `mem`, `memswap`, `fs`, `uptime` and `sensors` plugins; a disabled plugin leaves its part of the widget empty. With API version 4 the uptime is text, so the boot time isn't shown.
+For `glances`, give the address of the Glances web server, for example `http://192.168.1.10:61208`. NuGlance tries API version 5 first, then 4, and reads the `system`, `load`, `mem`, `memswap`, `fs`, `uptime` and `sensors` plugins; a disabled plugin leaves its part of the widget empty. With API version 4 the uptime is text, so the boot time isn't shown.
 
 ###### `username` and `password`
 Only for `glances` servers started with a password: sent as HTTP basic auth. `username` defaults to `glances`. When `password` is set, `token` is not used.
@@ -3378,7 +3378,7 @@ Two widgets side by side in a `full` column:
 ![](images/split-column-widget-preview.png)
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -3405,7 +3405,7 @@ You can also achieve a number of different full page layouts using just this wid
 ![](images/split-column-widget-3-columns.png)
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -3435,7 +3435,7 @@ pages:
 ![](images/split-column-widget-4-columns.png)
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -3469,7 +3469,7 @@ Masonry layout with up to 5 columns where all columns have equal width (and the 
 ![](images/split-column-widget-masonry.png)
 
 <details>
-<summary>View <code>dynglance.yml</code></summary>
+<summary>View <code>nuglance.yml</code></summary>
 <br>
 
 ```yaml
@@ -3575,7 +3575,7 @@ The ID of the todo list. If you want to have multiple todo lists, you must speci
 Controls where tasks are persisted. Accepted values:
 
 - `local` (default) - tasks are stored in the browser's localStorage, same as before. No server-side setup required.
-- `server` - tasks are stored in a SQLite database on the server. Tasks persist across browsers and server restarts. Requires `server.db-path` to be set (or uses the default `/app/assets/dynglance.db`).
+- `server` - tasks are stored in a SQLite database on the server. Tasks persist across browsers and server restarts. Requires `server.db-path` to be set (or uses the default `/app/assets/nuglance.db`).
 
 ##### `collapse-after`
 
@@ -3585,7 +3585,7 @@ Example with server storage:
 
 ```yaml
 server:
-  db-path: /data/dynglance.db
+  db-path: /data/nuglance.db
 
 pages:
   - name: Home
@@ -3761,7 +3761,7 @@ Preview of `grid-cards`:
 ![](images/videos-widget-grid-cards-preview.png)
 
 ##### `include-shorts`
-When set to `false` (default), DynGlance attempts to use YouTube's unofficial `UULF` playlist to exclude Shorts from the feed. This playlist does not exist for all channels - if it returns a 404, DynGlance automatically falls back to the standard channel feed (which includes Shorts). Setting this to `true` always uses the channel feed directly.
+When set to `false` (default), NuGlance attempts to use YouTube's unofficial `UULF` playlist to exclude Shorts from the feed. This playlist does not exist for all channels - if it returns a 404, NuGlance automatically falls back to the standard channel feed (which includes Shorts). Setting this to `true` always uses the channel feed directly.
 
 ##### `video-url-template`
 Used to replace the default link for videos. Useful when you're running your own YouTube front-end. Example:
@@ -3813,12 +3813,12 @@ Each bar represents a 2 hour interval. The yellow background represents sunrise 
 | ha-url | string | no | http://homeassistant:8123 |
 
 ##### `location`
-The name of the city and country to fetch weather information for. Attempting to launch the applcation with an invalid location will result in an error. You can use the [gecoding API page](https://open-meteo.com/en/docs/geocoding-api) to search for your specific location. DynGlance will use the first result from the list if there are multiple.
+The name of the city and country to fetch weather information for. Attempting to launch the applcation with an invalid location will result in an error. You can use the [gecoding API page](https://open-meteo.com/en/docs/geocoding-api) to search for your specific location. NuGlance will use the first result from the list if there are multiple.
 
 Two other forms skip the name lookup:
 
 * Coordinates as `latitude,longitude` in decimal degrees, for example `location: 52.37, 4.89`. Latitude must be between -90 and 90 and longitude between -180 and 180. The widget shows the coordinates as the location name; use `hide-location: true` to hide them.
-* `location: home-assistant` uses the home location and name set in Home Assistant (**Settings** > **System** > **General**). DynGlance reads them once from Home Assistant's `/api/config` at `ha-url`, using the long-lived access token in the `HA_TOKEN` environment variable (the app's **Home Assistant long-lived token** option, see [Home Assistant integration](home-assistant.md)). The result is kept until DynGlance restarts or reloads its configuration. Without a token the widget shows an error.
+* `location: home-assistant` uses the home location and name set in Home Assistant (**Settings** > **System** > **General**). NuGlance reads them once from Home Assistant's `/api/config` at `ha-url`, using the long-lived access token in the `HA_TOKEN` environment variable (the app's **Home Assistant long-lived token** option, see [Home Assistant integration](home-assistant.md)). The result is kept until NuGlance restarts or reloads its configuration. Without a token the widget shows an error.
 
 ```yaml
 - type: weather
@@ -3848,7 +3848,7 @@ Greenville, United States
 ```
 
 ##### `ha-url`
-The address of Home Assistant, used only with `location: home-assistant`. The default, `http://homeassistant:8123`, is the address of Home Assistant Core inside the Home Assistant app network. When DynGlance runs outside Home Assistant, set it to your instance's address, such as `http://homeassistant.local:8123`. If Home Assistant serves HTTPS, use an `https://` address that matches its certificate.
+The address of Home Assistant, used only with `location: home-assistant`. The default, `http://homeassistant:8123`, is the address of Home Assistant Core inside the Home Assistant app network. When NuGlance runs outside Home Assistant, set it to your instance's address, such as `http://homeassistant.local:8123`. If Home Assistant serves HTTPS, use an `https://` address that matches its certificate.
 
 # External Integrations
 ### Currently Playing
@@ -4054,7 +4054,7 @@ When set to `true`, halves the number of columns. Useful when placing the widget
 When `true` (default), each card displays a dark gradient overlay at the bottom containing the title, year, duration (movies only), and relative time since it was added. Set to `false` to show only the poster thumbnail without any overlay text.
 
 #####  `public-url`
-Public-facing base URL used for clickable item links and public image thumbnails for this host. When set, DynGlance will use this value when building URLs; when not set DynGlance defaults to the `url`.
+Public-facing base URL used for clickable item links and public image thumbnails for this host. When set, NuGlance will use this value when building URLs; when not set NuGlance defaults to the `url`.
 
 #### API Access & Tokens
 

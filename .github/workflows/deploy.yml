@@ -72,7 +72,7 @@ jobs:
         with:
           images: |
             ghcr.io/${{ env.IMAGE_REPO }}
-            ${{ env.DOCKERHUB_USERNAME != '' && format('docker.io/{0}/dynglance', env.DOCKERHUB_USER_LOWER) || '' }}
+            ${{ env.DOCKERHUB_USERNAME != '' && format('docker.io/{0}/nuglance', env.DOCKERHUB_USER_LOWER) || '' }}
           tags: |
             type=raw,value=${{ inputs.version }},enable=${{ inputs.version != '' }}
             type=raw,value=latest,enable=${{ inputs.version != '' }}
@@ -123,12 +123,12 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           APP_VERSION: ${{ inputs.version }}
-        run: go build -ldflags="-X github.com/Panonim/dynglance/internal/dynglance.buildVersion=${APP_VERSION}" -o dynglance .
+        run: go build -ldflags="-X github.com/trooperthorn/ha_app_nuglance/internal/nuglance.buildVersion=${APP_VERSION}" -o nuglance .
 
       - name: Create tarball
-        run: tar -czf dynglance-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz dynglance
+        run: tar -czf nuglance-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz nuglance
 
       - name: Upload release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ inputs.version }}" dynglance-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz --clobber
+        run: gh release upload "${{ inputs.version }}" nuglance-${{ matrix.goos }}-${{ matrix.goarch }}.tar.gz --clobber
