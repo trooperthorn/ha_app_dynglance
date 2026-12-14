@@ -73,7 +73,11 @@ func Main() int {
 			return 1
 		}
 
-		if _, err := newConfigFromYAML(contents); err != nil {
+		config, err := newConfigFromYAML(contents)
+		if err == nil {
+			err = prepareCacheDir(config)
+		}
+		if err != nil {
 			fmt.Printf("Config file is invalid: %v\n", err)
 			return 1
 		}

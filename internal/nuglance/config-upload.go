@@ -215,8 +215,11 @@ func (a *application) validateConfigUpload(path string, contents []byte) error {
 		return err
 	}
 
-	_, err = newConfigFromYAML(expanded)
-	return err
+	config, err := newConfigFromYAML(expanded)
+	if err != nil {
+		return err
+	}
+	return prepareCacheDir(config)
 }
 
 // writeConfigFileWithBackup backs up path, then renames a fully written temp file over it so the

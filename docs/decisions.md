@@ -920,3 +920,10 @@ Everything, slug included, at the owner's choice: `ha-addon/nuglance/config.yaml
 ## 2026-12-14: The app's cache-dir and db-path default to /data
 
 `ha-addon/nuglance/run.sh` exports `NUGLANCE_DATA_DIR=/data`; `newApplication` in `internal/nuglance/nuglance.go` then defaults `cache-dir` to `/data/cache` and `db-path` to `/data/nuglance.db`. Without it the defaults were `.cache` under the working directory `/app` and `/app/assets/nuglance.db`, which the app's AppArmor profile doesn't let it write: an uploaded `nuglance.yml` without a `server:` section stopped loading with `creating cache-dir: mkdir /app/.cache: permission denied`. Set values still win, and the standalone image keeps its defaults.
+
+## 2026-12-14: The upload check and config:validate create cache-dir
+
+`prepareCacheDir` in `internal/nuglance/nuglance.go`, called by `newApplication`, `validateConfigUpload` (`config-upload.go`) and `config:validate` (`main.go`). Before, both checks stopped after `newConfigFromYAML`, so an upload whose `cache-dir` couldn't be created was written and then failed at the reload.
+
+- **Not `newApplication` itself:** building the widgets fetches every icon over the network and initialising OIDC calls the provider, which a check shouldn't do.
+- **Still checked only at load:** the other errors `newApplication` can return, among them `secret-key` length, `config-upload` password rules, `trusted-proxies` entries, `allowed-hosts`, theme presets and OIDC. An upload that breaks one of them is written and then refused by the reload, which keeps serving the previous config.
