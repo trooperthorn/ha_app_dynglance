@@ -16,6 +16,7 @@ const state = {
     readyPages: [],
     recipes: [],
     recipeForm: null, // {column, recipe} while a ready-made widget is being filled in
+    appsForm: null, // {column, apps, error} while Home Assistant apps are being picked
     copyablePages: [],
     page: 0,
     editing: null, // {column, widget}
@@ -283,14 +284,23 @@ function render() {
                     state.editing = { column: c, widget: column.widgets.length - 1 };
                     markDirty(); render();
                 } }, "Add widget"),
-                state.recipes.length ? el("select", { "aria-label": "Add a ready-made widget", onchange: (event) => {
+                el("select", { "aria-label": "Add a ready-made widget", onchange: (event) => {
+                    state.editing = null;
+                    if (event.target.value === "apps") {
+                        state.recipeForm = null;
+                        state.appsForm = { column: c, apps: null, error: "" };
+                        render();
+                        loadApps();
+                        return;
+                    }
                     const recipe = state.recipes[Number(event.target.value)];
                     if (!recipe) return;
-                    state.editing = null;
+                    state.appsForm = null;
                     state.recipeForm = { column: c, recipe };
                     render();
                 } }, el("option", { value: "" }, "Add a ready-made widget..."),
-                    ...state.recipes.map((recipe, i) => el("option", { value: i, title: recipe.description }, recipe.title))) : null)));
+                    el("option", { value: "apps" }, "Your Home Assistant apps"),
+                    ...state.recipes.map((recipe, i) => el("option", { value: i, title: recipe.description }, recipe.title))))));
     });
 
     columns.append(el("button", { type: "button", class: "builder-add-column", onclick: () => {
@@ -416,6 +426,62 @@ function renderRecipeForm(editor) {
     editor.append(add);
 }
 
+async function loadApps() {
+    const form = state.appsForm;
+    const data = await request("builder/apps");
+    if (state.appsForm !== form) return;
+    form.apps = data.apps || [];
+    form.error = data.error || "";
+    renderEditor();
+}
+
+function renderAppsForm(editor) {
+    const form = state.appsForm;
+    editor.append(el("div", { class: "builder-column-header" },
+        el("strong", {}, `Column ${form.column + 1}: add your Home Assistant apps`),
+        el("button", { type: "button", onclick: () => { state.appsForm = null; render(); } }, "Cancel")));
+    if (form.error) {
+        editor.append(el("p", { class: "settings-result-error" }, form.error));
+        return;
+    }
+    if (!form.apps) {
+        editor.append(el("p", {}, "Reading the apps from the Supervisor..."));
+        return;
+    }
+    if (!form.apps.length) {
+        editor.append(el("p", {}, "The Supervisor lists no apps."));
+        return;
+    }
+    editor.append(el("p", {}, "Pick the apps to link. Each link opens the app's page in your Home Assistant; the list doesn't follow apps you install or remove later."));
+    const boxes = form.apps.map((app) => {
+        const id = `app-${app.slug}`;
+        const box = el("input", { id, type: "checkbox" });
+        box.checked = true;
+        const note = [app.state, app.updateAvailable ? "update available" : ""].filter(Boolean).join(", ");
+        editor.append(el("div", { class: "builder-field" }, box, el("label", { for: id }, app.name, note ? ` (${note})` : "")));
+        return [app.slug, box];
+    });
+    const add = el("button", { type: "button" }, "Add to column");
+    add.addEventListener("click", async () => {
+        add.disabled = true;
+        const slugs = boxes.filter(([, box]) => box.checked).map(([slug]) => slug);
+        const data = await request("builder/apps", { slugs });
+        add.disabled = false;
+        if (data.error) {
+            show(data.error, true);
+            return;
+        }
+        const widgets = currentPage().columns[form.column].widgets;
+        widgets.push(data.widget);
+        state.appsForm = null;
+        state.editing = { column: form.column, widget: widgets.length - 1 };
+        markDirty();
+        render();
+        show(`Added links to ${slugs.length} apps. Check them, then Save.`);
+    });
+    editor.append(add);
+}
+
 function renderEditor() {
     const editor = $("builder-widget-editor");
     editor.replaceChildren();
@@ -426,6 +492,12 @@ function renderEditor() {
         return;
     }
     state.recipeForm = null;
+    if (state.appsForm && !state.editing && page && page.columns[state.appsForm.column]) {
+        editor.hidden = false;
+        renderAppsForm(editor);
+        return;
+    }
+    state.appsForm = null;
     const target = state.editing && page && page.columns[state.editing.column]?.widgets[state.editing.widget];
     if (!target) {
         editor.hidden = true;

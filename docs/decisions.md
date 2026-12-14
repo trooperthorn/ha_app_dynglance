@@ -897,3 +897,13 @@ Third of the three Settings PRs.
 - **Hour format.** Home Assistant's config has no time format (`core_config.py`, `as_dict`); it is each user's own frontend setting (`frontend/reference/hass-object.md`), so the form asks for it.
 - **Fresh answer.** The request goes straight to Home Assistant, not through the shared fetcher, which would answer a second press from its cache.
 - **Not `homeassistant_api`.** Reading through the Supervisor's Core proxy would need `homeassistant_api: true`, which makes the app an administrator of Home Assistant. The token the user already gives for widgets is enough.
+
+## 2026-12-13: Settings adds your Home Assistant apps
+
+`ha-addon/dynglance/config.yaml` (`hassio_api`), `internal/dynglance/settings_apps.go`, `static/js/settings-builder.js`; described in `docs/docs/home-assistant.md` (Settings, "Your Home Assistant apps"; "Security rating").
+
+- **Change.** "Your Home Assistant apps" is the first entry of each column's ready-made widget list. It lists the installed apps with their state and pending updates; the picked ones become a Bookmarks widget named Apps, one link per app to `https://my.home-assistant.io/redirect/supervisor_app/?app=<slug>` (the link the contributors docs give in `apps/guides/repository.md`).
+- **Permission.** `hassio_api: true` with the default `hassio_role`, chosen over `manager`. The default role reads only paths ending in `/info` (`apps/supervisor-api/index.md`), and the rating table lowers the rating only for `manager` and `admin` (`apps/reference/security-rating.md`), so the app keeps 8 of 8. `GET /addons`, the documented list, needs `manager`.
+- **Source and its risk.** The list is the `addons` field of `GET /supervisor/info`, which the Supervisor API marks deprecated with no removal date. If a Supervisor drops it, Settings says so and suggests adding links by hand; it doesn't fall back to a wider role.
+- **Safety.** The token goes to `http://supervisor` through a client that ignores `HTTP_PROXY`, and is redacted from errors. The server builds the widget from a fresh list, so only installed apps, under the Supervisor's names, are written; slugs must match `^[a-z0-9_]{1,64}$`, and `${...}` in a name is escaped so it can't read a secret when the config loads. Config text still can't read `SUPERVISOR_TOKEN`.
+- **Not included.** Icons (`/addons/<app>/icon` isn't an info path, so the default role can't read it) and a direct link to an app's web UI (no documented path; the app page has its Open web UI button). The bookmarks are a snapshot: they don't change as apps are installed or removed.
