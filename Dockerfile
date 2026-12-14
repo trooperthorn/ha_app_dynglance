@@ -15,7 +15,7 @@ COPY . .
 # Build with cache
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build \
+    CGO_ENABLED=0 go build -o nuglance \
     -ldflags="-X github.com/trooperthorn/ha_app_nuglance/internal/nuglance.buildVersion=${APP_VERSION}" .
 
 FROM alpine:3.24
